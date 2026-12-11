@@ -366,6 +366,8 @@ toast 會話返俾用戶知存咗去邊。未有歌詞嘅歌一樣可以喺編�
 - `Music.Player_1.0.4_x64-setup.exe.sig`（安裝程式嘅 minisign 簽名檔）
 v1.0.4 嘅 release 一發佈，裝咗 1.0.3 嘅 app 開機檢查就會見到 1.0.4，可以直接更新，唔使再人手安裝。
 
+**本機 build 私人鑰匙錯誤（2026-12-12）：**喺 Windows 跑 `install.bat`，安裝程式已經成功產出（`Finished 1 bundle at: ...\Music Player_1.0.4_x64-setup.exe`），但最後失敗：`A public key has been found, but no private key. Make sure to set TAURI_SIGNING_PRIVATE_KEY`。成因：`tauri.conf.json` 有 updater 公開鑰匙 + `createUpdaterArtifacts: true`，build 會嘗試簽 updater 檔案；但私人鑰匙只係放喺 GitHub Secrets 畀 release workflow 用，**唔會**放喺本機 / repo / install.bat。修法：`install.bat` 而家用 `src-tauri/tauri.local.conf.json`（`{"bundle": {"createUpdaterArtifacts": false}}`）覆寫設定，本機 build 唔再簽 updater 檔案；萬一仍然見到呢句錯但安裝程式已經出咗，install.bat 會檢查 `src-tauri\target\release\bundle\nsis\Music Player_*_x64-setup.exe` 係咪存在，存在就當成功，**直接行嗰個安裝程式就得，唔使再跑多次 install.bat**。GitHub workflow 唔用呢個覆寫，繼續用 secret 簽名，release 先會有 `latest.json` 同 `.sig`。`tauri.conf.json` 嘅公開鑰匙、端點、`createUpdaterArtifacts: true` 全部保留，冇削弱。
+
 端點未設定好 / 未發佈過任何版本嗰陣，更新檢查會優雅失敗：說明頁顯示「尚未設定更新伺服器」，唔會 crash、唔會 hang。
 
 ### 2. 封面配對規則（v14–v18，原樣保留）

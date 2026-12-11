@@ -40,18 +40,37 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-call npm run tauri build
+echo.
+echo NOTE: Local build skips updater-artifact signing.
+echo The updater public key is in tauri.conf.json, but the private
+echo key lives ONLY as a GitHub secret for the release workflow.
+echo This local build uses tauri.local.conf.json to turn off
+echo createUpdaterArtifacts, so no private key is needed here.
+echo The GitHub release build is NOT affected: it uses the secret.
+echo.
+call npm run tauri build -- --config src-tauri/tauri.local.conf.json
 if errorlevel 1 (
-  echo Build FAILED. Please screenshot the red error above.
-  pause
-  exit /b 1
+  echo.
+  echo Build reported an error. Checking if the installer was
+  echo produced anyway before giving up...
+  dir /b "src-tauri\target\release\bundle\nsis\Music Player_*_x64-setup.exe" >nul 2>&1
+  if errorlevel 1 (
+    echo Build FAILED. Please screenshot the red error above.
+    pause
+    exit /b 1
+  )
+  echo Installer was produced anyway. Treating this as success.
+  echo If you see a private-key error above, ignore it: the
+  echo installer is already built, and updater signing only
+  echo happens in the GitHub release workflow.
 )
 
 echo.
 echo ==================================================
 echo  DONE!
-echo  Installer is at:
-echo  src-tauri\target\release\bundle\nsis\Music Player_1.0.0_x64-setup.exe
+echo  Installer is in:
+echo  src-tauri\target\release\bundle\nsis\
+echo  (file name: Music Player_^<version^>_x64-setup.exe)
 echo  Portable exe is at:
 echo  src-tauri\target\release\music-player.exe
 echo ==================================================

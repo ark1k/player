@@ -89,6 +89,7 @@ release 都喺呢一個 repo，repo 名就叫 `player`）。
 
 ## 常見問題
 
+- **本機 build 最尾出現 `A public key has been found, but no private key. Make sure to set TAURI_SIGNING_PRIVATE_KEY`，Build FAILED**：唔使擔心，呢個唔係你部機有問題。`tauri.conf.json` 入面有 updater 公開鑰匙，加上 `bundle.createUpdaterArtifacts: true`，所以 build 嗰陣會嘗試簽 updater 檔案；但私人鑰匙**只係**放喺 GitHub Secrets（`TAURI_SIGNING_PRIVATE_KEY`）畀 release workflow 用，唔會放喺你部機、唔會放喺 repo、唔會放喺 install.bat。`install.bat` 而家會用 `src-tauri/tauri.local.conf.json`（`{"bundle": {"createUpdaterArtifacts": false}}`）覆寫設定，本機 build 唔會再簽 updater 檔案，亦唔需要私人鑰匙；萬一仍然見到呢句錯但安裝程式已經出咗，install.bat 會檢查 `src-tauri\target\release\bundle\nsis\Music Player_*_x64-setup.exe` 係咪存在，存在就當成功，直接行嗰個安裝程式就得，**唔使再跑多次 install.bat**。GitHub release workflow 唔受影響：佢唔用呢個覆寫，繼續用 secret 簽名，release 先會有 `latest.json` 同 `.sig`。千祈唔好為咗本地 build 而將私人鑰匙放喺本機環境變數或者放喺 project 入面。
 - **`cargo` 找不到**：重開 PowerShell，或確認 `%USERPROFILE%\.cargo\bin` 在 PATH。
 - **linker `link.exe` 找不到**：未安裝 Visual Studio C++ build tools，見上方需求 5。
 - **WebView2 缺失**：安裝程式會自動下載；亦可手動安裝 Evergreen Bootstrapper。
