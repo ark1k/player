@@ -1,0 +1,14 @@
+{
+  "description": "Music Player — Windows 桌面版 (Tauri v2)。前端為靜態檔案，無需打包器。",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  },
+  "name": "music-player-windows",
+  "private": true,
+  "scripts": {
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "tauri": "tauri"
+  },
+  "version": "1.0.3"
+}

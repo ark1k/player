@@ -1,0 +1,1078 @@
+// Music Player — Windows 桌面版 (Tauri v2 + WebView2)
+//! 前端沿用網頁版 v18 的單一 index.html（src/index.html），
+//! 不重寫 UI；原生後端負責：
+//!   * 參考式音樂庫掃描 + SQLite 索引（不複製音訊）
+//!   * 播放清單 / 設定持久化（%APPDATA%/Music Player/）
+//!   * Discord Rich Presence 原生 RPC
+//!   * 系統匣 + 迷你播放器視窗 + 全域媒體鍵
+//!   * 背景省電模式（見 perf.rs 與 src/performance.js）
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod discord;
+mod library;
+mod lyrics;
+mod perf;
+mod store;
+
+use discord::{Activity, DiscordClient, DiscordStatus};
+use library::{read_track_meta, scan_folder, ScanResult, TrackMeta};
+use perf::{PerfState, PowerMode, ResourceUsage};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use store::{Store, StoredPlaylist, StoredTrack};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+
+struct AppState {
+    store: Store,
+    discord: DiscordClient,
+    perf: PerfState,
+    /// 檔案監看 debounce：最後一次變更時間，背景計時器每 5 秒檢查一次。
+    /// 用 Arc 包住，令檔案監看執行緒可以長期持有，不受 State 借用期限制。
+    last_fs_change: std::sync::Arc<Mutex<Option<Instant>>>,
+    /// 封面縮圖快取上限（bytes），預設 200 MB，可在「效能」頁清除。
+    thumb_cache_cap: u64,
+    /// 拖放診斷：Rust 側最後一次收到的拖放事件（任何路徑）。
+    /// 用途：用戶話拖放「完全冇反應」時，分辨係「事件根本收唔到」
+    /// 定係「收到但處理失敗」。前端每 3 秒經 get_app_diag_cmd 讀
+    /// 一次，顯示喺 Settings → 說明，兼彈 toast；invoke 唔依賴
+    /// 任何前端事件監聽，就算監聽器註冊失敗都仲睇到。
+    drop_diag: Mutex<Option<DropDiag>>,
+    /// 全域媒體鍵註冊結果：(按鍵名, "已註冊" / 失敗原因）。舊版
+    /// 用 let _ = 吞咗註冊錯誤，註冊失敗都完全唔知。
+    media_key_reg: Mutex<Vec<(String, String)>>,
+    /// Rust 側最後一次收到媒體鍵：(動作名, unix 秒）。
+    media_key_last: Mutex<Option<(String, u64)>>,
+}
+
+/// 拖放診斷記錄：Rust 側最後一次收到的拖放事件。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct DropDiag {
+    /// 收到事件的 unix 秒（前端轉做本地時間顯示）。
+    at_secs: u64,
+    /// 事件階段：window-enter / window-drop / window-leave /
+    /// command（前端 tauri://drag-drop 路）/ html5（瀏覽器層拖放）。
+    stage: String,
+    /// 收到幾多條路徑 / 項目。
+    count: usize,
+    /// 第一條路徑（或第一個檔名），用嚟證明事件真係有路徑。
+    first_path: String,
+    /// 處理結果，例如 "已掃描 12 首（新增 3 首）" 或錯誤訊息。
+    result: String,
+}
+
+/// 應用診斷（拖放 + 媒體鍵），供前端 Settings → 說明顯示。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct AppDiag {
+    drop: Option<DropDiag>,
+    media_key_reg: Vec<(String, String)>,
+    media_key_last: Option<(String, u64)>,
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn record_drop_diag(state: &AppState, stage: &str, count: usize, first_path: &str, result: &str) {
+    if let Ok(mut g) = state.drop_diag.lock() {
+        *g = Some(DropDiag {
+            at_secs: now_secs(),
+            stage: stage.to_string(),
+            count,
+            first_path: first_path.to_string(),
+            result: result.to_string(),
+        });
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ScanRequest {
+    path: String,
+    max_depth: Option<usize>,
+}
+
+// ---------- 歌庫 ----------
+
+#[tauri::command]
+fn scan_folder_cmd(path: String, state: State<AppState>) -> Result<ScanResult, String> {
+    let root = PathBuf::from(&path);
+    if !root.is_dir() {
+        return Err(format!("資料夾不存在：{path}"));
+    }
+    // 掃描在呼叫執行緒同步進行；前端應在背景呼叫，避免阻塞 UI。
+    // 只讀取標籤，不複製檔案。
+    let result = scan_folder(&root, 8);
+    let stored: Vec<StoredTrack> = result
+        .tracks
+        .iter()
+        .map(|t: &TrackMeta| StoredTrack {
+            path: t.path.clone(),
+            title: t.title.clone(),
+            artist: t.artist.clone(),
+            album: t.album.clone(),
+            duration_secs: t.duration_secs,
+            folder: t.folder.clone(),
+            sample_rate_hz: t.sample_rate_hz,
+            bit_depth: t.bit_depth,
+            bitrate_kbps: t.bitrate_kbps,
+            cover_path: t.cover_path.clone(),
+            pinned_cover: None,
+            lyrics_text: None,
+        })
+        .collect();
+    state.store.upsert_tracks(&stored)?;
+    state.store.add_folder(&path)?;
+    Ok(result)
+}
+
+#[tauri::command]
+fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> {
+    state.store.load_tracks()
+}
+
+#[tauri::command]
+fn load_playlists_cmd(state: State<AppState>) -> Result<Vec<StoredPlaylist>, String> {
+    state.store.load_playlists()
+}
+
+#[tauri::command]
+fn save_playlists_cmd(playlists: Vec<StoredPlaylist>, state: State<AppState>) -> Result<(), String> {
+    state.store.save_playlists(&playlists)
+}
+
+#[tauri::command]
+fn save_setting_cmd(key: String, value: String, state: State<AppState>) -> Result<(), String> {
+    // 效能相關設定即時同步到 PerfState，令背景節流立即生效。
+    match key.as_str() {
+        "perf.power_saving" => state
+            .perf
+            .power_saving
+            .store(value == "true", std::sync::atomic::Ordering::Relaxed),
+        "perf.spectrum_in_background" => state
+            .perf
+            .spectrum_in_background
+            .store(value == "true", std::sync::atomic::Ordering::Relaxed),
+        "perf.low_update_in_background" => state
+            .perf
+            .low_update_in_background
+            .store(value == "true", std::sync::atomic::Ordering::Relaxed),
+        "perf.pause_animations_when_idle" => state
+            .perf
+            .pause_animations_when_idle
+            .store(value == "true", std::sync::atomic::Ordering::Relaxed),
+        _ => {}
+    }
+    state.store.set_setting(&key, &value)
+}
+
+#[tauri::command]
+fn load_settings_cmd(state: State<AppState>) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    state.store.get_all_settings()
+}
+
+#[tauri::command]
+fn list_folders_cmd(state: State<AppState>) -> Result<Vec<String>, String> {
+    state.store.list_folders()
+}
+
+// ---------- 原生檔案選擇器 ----------
+// Windows 版播放的關鍵：前端 <input webkitdirectory> 只能拿到 File 物件，
+// 沒有磁碟絕對路徑，只能做 blob URL；WebView2 播 blob FLAC 會失敗
+// （loadedmetadata 永遠不觸發、play() 被拒）。所以「加入歌曲 / 資料夾」
+// 在 Tauri 下改走原生對話框，拿到絕對路徑後經 asset 協定播放。
+
+#[tauri::command]
+fn pick_folder_cmd(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().blocking_pick_folder();
+    Ok(picked.map(|p| p.to_string()))
+}
+
+#[tauri::command]
+fn pick_files_cmd(app: AppHandle) -> Result<Vec<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("音樂檔案", &["flac", "mp3", "wav", "ogg", "m4a", "aac", "opus", "aiff", "aif"])
+        .blocking_pick_files();
+    Ok(picked
+        .map(|v| v.into_iter().map(|p| p.to_string()).collect())
+        .unwrap_or_default())
+}
+
+/// 讀取單一音訊檔的標籤（供「加入歌曲」原生流程用）。
+/// 內嵌封面會抽出到縮圖快取並回傳 cover_path，同資料夾同名歌詞亦一併回傳。
+#[tauri::command]
+fn track_meta_cmd(path: String) -> Result<TrackMeta, String> {
+    let p = PathBuf::from(&path);
+    if !p.is_file() {
+        return Err(format!("檔案不存在：{path}"));
+    }
+    Ok(read_track_meta(&p))
+}
+
+/// 讀取單一音訊檔的標籤並即時寫入 SQLite 音樂庫。
+/// 根因修復：舊版「加入歌曲」只呼叫 track_meta_cmd，標籤讀完就丟，
+/// 從來沒有寫入資料庫，所以單首加入的歌關閉程式後必定消失；
+/// 只有整個資料夾掃描（scan_folder_cmd）才有 upsert。
+/// 現在單首加入亦即時持久化，重開後可由 load_library_cmd 還原。
+#[tauri::command]
+fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, String> {
+    let p = PathBuf::from(&path);
+    if !p.is_file() {
+        return Err(format!("檔案不存在：{path}"));
+    }
+    let meta = read_track_meta(&p);
+    let stored = StoredTrack {
+        path: meta.path.clone(),
+        title: meta.title.clone(),
+        artist: meta.artist.clone(),
+        album: meta.album.clone(),
+        duration_secs: meta.duration_secs,
+        folder: meta.folder.clone(),
+        sample_rate_hz: meta.sample_rate_hz,
+        bit_depth: meta.bit_depth,
+        bitrate_kbps: meta.bitrate_kbps,
+        cover_path: meta.cover_path.clone(),
+        pinned_cover: None,
+        lyrics_text: None,
+    };
+    state.store.upsert_tracks(&[stored])?;
+    Ok(meta)
+}
+
+/// 原生拖放入口：前端收到 Tauri 拖放事件（絕對路徑）後呼叫。
+/// 資料夾 → 遞迴掃描並寫入資料庫；音訊檔 → 讀標籤並寫入資料庫；
+/// 圖片 → 以 FolderImage 回傳供前端配對；歌詞檔 → 以路徑回傳，
+/// 前端再經 read_lyric_cmd 讀內容配對。絕不經 blob URL、不觸發
+/// WebView2 的「上傳檔案到此網站」確認（該確認是瀏覽器在網頁以
+/// getAsFileSystemHandle() 讀拖放檔案時彈出的；原生路徑不會彈出）。
+/// 注意：路徑原樣傳入、原樣存入——不做任何 slice / strip / 正規化，
+/// 絕對路徑（例如 F:\music\…）的磁碟機字母一定保留。
+#[tauri::command]
+fn add_dropped_paths_cmd(paths: Vec<String>, state: State<AppState>) -> Result<ScanResult, String> {
+    let r = add_dropped_paths(&state.store, &paths);
+    let first = paths.first().cloned().unwrap_or_default();
+    match &r {
+        Ok(result) => record_drop_diag(
+            &state,
+            "command",
+            paths.len(),
+            &first,
+            &format!(
+                "前端事件路：已掃描 {} 首（{} 個資料夾），圖片 {} 張，歌詞 {} 個",
+                result.tracks.len(),
+                result.folders_scanned,
+                result.images.len(),
+                result.lyrics.len()
+            ),
+        ),
+        Err(e) => record_drop_diag(&state, "command", paths.len(), &first, &format!("前端事件路處理失敗：{e}")),
+    }
+    r
+}
+
+/// 拖放 / 媒體鍵診斷：前端每 3 秒讀一次，顯示喺 Settings → 說明。
+/// 呢條路經 invoke，唔依賴任何前端事件監聽——就算 tauri://drag-drop
+/// 或 mp-drop-done 監聽器註冊失敗，Rust 側收到嘅拖放一樣睇到。
+#[tauri::command]
+fn get_app_diag_cmd(state: State<AppState>) -> AppDiag {
+    AppDiag {
+        drop: state.drop_diag.lock().ok().and_then(|g| g.clone()),
+        media_key_reg: state
+            .media_key_reg
+            .lock()
+            .ok()
+            .map(|g| g.clone())
+            .unwrap_or_default(),
+        media_key_last: state.media_key_last.lock().ok().and_then(|g| g.clone()),
+    }
+}
+
+/// 前端 HTML5 拖放路回報：瀏覽器層收到拖放（即係原生路徑未攔截到），
+/// 記低佢，等用戶喺診斷度睇到「事件有入到網頁，但冇絕對路徑、加唔到歌」。
+#[tauri::command]
+fn note_html5_drop_cmd(count: usize, first_name: String, state: State<AppState>) {
+    record_drop_diag(
+        &state,
+        "html5",
+        count,
+        &first_name,
+        "瀏覽器層收到拖放（原生路徑未攔截），未有絕對路徑所以加唔到歌；請改用「加入歌曲 / 加入整個資料夾」按鈕",
+    );
+}
+
+/// 拖放共用實作（command 與視窗事件共用）：傳入的路徑字串原封不動
+/// 經 PathBuf 轉成檔案系統路徑，scan / read_track_meta 再以
+/// to_string_lossy() 原樣寫回，絕對路徑不會被截短或去頭。
+fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, String> {
+    use library::{FolderImage, AUDIO_EXTS, GENERIC_COVERS, IMAGE_EXTS, LYRIC_EXTS};
+    let mut result = ScanResult { tracks: vec![], images: vec![], lyrics: vec![], folders_scanned: 0 };
+    for raw in paths {
+        let p = PathBuf::from(raw);
+        if p.is_dir() {
+            let sub = scan_folder(&p, 8);
+            let stored: Vec<StoredTrack> = sub
+                .tracks
+                .iter()
+                .map(|t: &TrackMeta| StoredTrack {
+                    path: t.path.clone(),
+                    title: t.title.clone(),
+                    artist: t.artist.clone(),
+                    album: t.album.clone(),
+                    duration_secs: t.duration_secs,
+                    folder: t.folder.clone(),
+                    sample_rate_hz: t.sample_rate_hz,
+                    bit_depth: t.bit_depth,
+                    bitrate_kbps: t.bitrate_kbps,
+                    cover_path: t.cover_path.clone(),
+                    pinned_cover: None,
+                    lyrics_text: None,
+                })
+                .collect();
+            store.upsert_tracks(&stored)?;
+            store.add_folder(raw)?;
+            result.folders_scanned += sub.folders_scanned;
+            result.tracks.extend(sub.tracks);
+            result.images.extend(sub.images);
+            result.lyrics.extend(sub.lyrics);
+        } else if p.is_file() {
+            let ext = p
+                .extension()
+                .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            if AUDIO_EXTS.contains(&ext.as_str()) {
+                let meta = read_track_meta(&p);
+                let stored = StoredTrack {
+                    path: meta.path.clone(),
+                    title: meta.title.clone(),
+                    artist: meta.artist.clone(),
+                    album: meta.album.clone(),
+                    duration_secs: meta.duration_secs,
+                    folder: meta.folder.clone(),
+                    sample_rate_hz: meta.sample_rate_hz,
+                    bit_depth: meta.bit_depth,
+                    bitrate_kbps: meta.bitrate_kbps,
+                    cover_path: meta.cover_path.clone(),
+                    pinned_cover: None,
+                    lyrics_text: None,
+                };
+                store.upsert_tracks(&[stored])?;
+                result.tracks.push(meta);
+            } else if IMAGE_EXTS.contains(&ext.as_str()) {
+                let name = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default();
+                result.images.push(FolderImage {
+                    path: p.to_string_lossy().to_string(),
+                    folder: library::parent_folder(raw),
+                    file_name: name.clone(),
+                    is_generic_cover: GENERIC_COVERS.contains(&name.as_str()),
+                });
+            } else if LYRIC_EXTS.contains(&ext.as_str()) {
+                result.lyrics.push(p.to_string_lossy().to_string());
+            }
+        }
+    }
+    Ok(result)
+}
+
+/// Rust 拖放完成後發俾前端的 payload：原拖放路徑（供前端去重用）
+/// 加上掃描結果（ScanResult 本身已是 Serialize）。前端收到後合併
+/// 入歌單並 toast 講明加咗幾多首。
+#[derive(Debug, Clone, Serialize)]
+struct DropDonePayload {
+    paths: Vec<String>,
+    #[serde(flatten)]
+    result: ScanResult,
+}
+
+/// 中央歌詞資料夾資訊：實際用緊邊條路徑、係咪後備路徑、exe 所在目錄。
+/// 前端喺「設定 → 說明」顯示，等用戶搵到啲 .lrc 檔。
+#[derive(Debug, Clone, Serialize)]
+struct LyricsDirInfo {
+    path: String,
+    fallback: bool,
+    exe_dir: Option<String>,
+}
+
+#[tauri::command]
+fn get_lyrics_dir_cmd() -> Result<LyricsDirInfo, String> {
+    let (dir, fallback) = lyrics::lyrics_dir();
+    Ok(LyricsDirInfo {
+        path: dir.to_string_lossy().to_string(),
+        fallback,
+        exe_dir: lyrics::exe_dir().map(|p| p.to_string_lossy().to_string()),
+    })
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct CentralLyric {
+    path: String,
+    text: String,
+}
+
+/// 讀取中央歌詞資料夾入面對應呢首歌嘅 .lrc（讀取優先次序第 1 位）。
+/// 搵唔到就返 None，前端再按次序試同名檔 → DB 快取 → 上網搵。
+#[tauri::command]
+fn get_central_lyric_cmd(song_path: String, artist: String) -> Result<Option<CentralLyric>, String> {
+    let p = PathBuf::from(&song_path);
+    match lyrics::find_central_lyric(&p, &artist) {
+        Some(path) => {
+            // 濾走擁有權標記行，前端同其他播放器唔應該見到佢。
+            let text = lyrics::strip_marker(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?);
+            Ok(Some(CentralLyric {
+                path: path.to_string_lossy().to_string(),
+                text,
+            }))
+        }
+        None => Ok(None),
+    }
+}
+
+/// 寫入中央歌詞 + DB 快取：只喺編輯 / 新加 / 匯出嗰陣呼叫。
+/// 上網搵返嚟嘅歌詞唔會行呢條路（淨係留喺記憶體）。檔名按防撞規則決定，
+/// 兩首同名唔同資料夾嘅歌唔會共用一個 .lrc 檔。
+#[tauri::command]
+fn save_central_lyric_cmd(
+    song_path: String,
+    artist: String,
+    text: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    if text.trim().is_empty() {
+        return Err("歌詞為空白".to_string());
+    }
+    if text.len() > 200_000 {
+        return Err("歌詞太長".to_string());
+    }
+    let p = PathBuf::from(&song_path);
+    let out = lyrics::central_lyric_path_for(&p, &artist);
+    // 第一行寫擁有權標記，等以後分得出呢個檔屬於邊首歌（防撞判斷用）。
+    let with_marker = format!("[x-song-path:{}]\n{}", song_path, lyrics::strip_marker(&text));
+    std::fs::write(&out, &with_marker).map_err(|e| e.to_string())?;
+    // DB 快取：同一首歌以後就算中央 .lrc 唔見咗，都仲讀到呢個版本。
+    let _ = state.store.set_lyrics_cache(&song_path, &text);
+    Ok(out.to_string_lossy().to_string())
+}
+
+/// 讀取歌詞檔內容（供原生拖放的 .lrc/.txt 用）。
+#[tauri::command]
+fn read_lyric_cmd(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+/// 將單獨拖放的圖片釘選為某首歌的封面，並寫入資料庫（重開保留）。
+#[tauri::command]
+fn set_pinned_cover_cmd(song_path: String, cover_path: String, state: State<AppState>) -> Result<(), String> {
+    state.store.set_pinned_cover(&song_path, &cover_path)
+}
+
+/// 從音樂庫刪除一首歌（只刪索引，不刪檔案本身），並同步清出播放清單。
+#[tauri::command]
+fn delete_track_cmd(path: String, state: State<AppState>) -> Result<(), String> {
+    state.store.delete_track(&path)
+}
+
+/// 清空音樂庫索引（只刪索引與播放清單內的歌，不刪檔案本身）。
+#[tauri::command]
+fn clear_library_cmd(state: State<AppState>) -> Result<(), String> {
+    state.store.clear_library()
+}
+
+// ---------- 背景 / 效能 ----------
+
+#[tauri::command]
+fn set_background_mode_cmd(background: bool, state: State<AppState>) -> Result<PowerMode, String> {
+    state.perf.set_background(background);
+    Ok(state.perf.mode())
+}
+
+#[tauri::command]
+fn get_resource_usage_cmd(state: State<AppState>) -> Result<ResourceUsage, String> {
+    Ok(state.perf.resource_usage())
+}
+
+#[tauri::command]
+fn get_update_interval_cmd(state: State<AppState>) -> Result<u64, String> {
+    Ok(state.perf.update_interval_ms())
+}
+
+#[tauri::command]
+fn spectrum_allowed_cmd(state: State<AppState>) -> Result<bool, String> {
+    Ok(state.perf.spectrum_allowed())
+}
+
+/// 清除封面縮圖快取（%APPDATA%/Music Player/thumbs/），釋放磁碟空間。
+/// 只刪縮圖，不刪音樂庫索引、不刪歌曲。
+#[tauri::command]
+fn clear_cover_cache_cmd(state: State<AppState>) -> Result<u64, String> {
+    let dir = store::Store::cache_dir();
+    let mut freed: u64 = 0;
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let p = entry.path();
+            if p.is_file() {
+                freed += entry.metadata().map(|m| m.len()).unwrap_or(0);
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+    let _ = state;
+    Ok(freed)
+}
+
+#[tauri::command]
+fn cache_size_cmd() -> Result<u64, String> {
+    let dir = store::Store::cache_dir();
+    let mut total: u64 = 0;
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            total += entry.metadata().map(|m| m.len()).unwrap_or(0);
+        }
+    }
+    Ok(total)
+}
+
+// ---------- Discord ----------
+
+#[tauri::command]
+fn discord_connect_cmd(client_id: String, state: State<AppState>) -> Result<DiscordStatus, String> {
+    state.discord.set_client_id(&client_id);
+    state.store.set_setting("discord.client_id", &client_id)?;
+    Ok(state.discord.connect())
+}
+
+#[tauri::command]
+fn discord_set_activity_cmd(activity: Activity, force: bool, state: State<AppState>) -> Result<DiscordStatus, String> {
+    // 背景節流在 discord.rs 內再守一次（15 秒），此處不再重送。
+    let _ = state.perf.discord_throttle_secs();
+    Ok(state.discord.set_activity(&activity, force))
+}
+
+#[tauri::command]
+fn discord_clear_cmd(state: State<AppState>) -> Result<DiscordStatus, String> {
+    Ok(state.discord.clear_activity())
+}
+
+#[tauri::command]
+fn discord_status_cmd(state: State<AppState>) -> Result<DiscordStatus, String> {
+    Ok(if state.discord.is_connected() {
+        DiscordStatus::Connected
+    } else {
+        DiscordStatus::DiscordNotRunning
+    })
+}
+
+// ---------- 視窗 / 匣 ----------
+
+#[tauri::command]
+fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
+    let win = app
+        .get_webview_window("mini-player")
+        .ok_or("找不到迷你播放器視窗")?;
+    let visible = win.is_visible().map_err(|e| e.to_string())?;
+    if visible {
+        win.hide().map_err(|e| e.to_string())?;
+        Ok(false)
+    } else {
+        win.show().map_err(|e| e.to_string())?;
+        win.set_focus().map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+}
+
+#[tauri::command]
+fn quit_app_cmd(app: AppHandle) {
+    app.exit(0);
+}
+
+/// 最小化 / 最大化切換：前端 JS 的 getCurrentWindow() 有機會在
+/// Tauri 未注入時攞到 null（setupTitleBar 只在 script 尾跑一次），
+/// 令最小化、最大化撳落去完全冇反應（關閉行得通係因為佢走 Rust
+/// quit_app_cmd）。呢兩個指令由 Rust 直接攞 "main" 視窗，唔依賴
+/// 前端攞到的 window 物件，係可靠的後備路徑。
+/// 拖動主視窗：前端 mousedown 後備路。視窗最大化嗰陣先還原再拖——
+/// JS startDragging() 對最大化視窗冇反應，呢度係唯一可以由最大化
+/// 直接拖郁視窗的路。由前端 doStartDrag() 呼叫（JS 失敗時自動改行呢條路）。
+#[tauri::command]
+fn start_drag_cmd(app: AppHandle) -> Result<(), String> {
+    let win = app.get_webview_window("main").ok_or("找不到主視窗")?;
+    if win.is_maximized().unwrap_or(false) {
+        win.unmaximize().map_err(|e| e.to_string())?;
+    }
+    win.start_dragging().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn minimize_window_cmd(app: AppHandle) -> Result<(), String> {
+    let win = app.get_webview_window("main").ok_or("找不到主視窗")?;
+    win.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn toggle_maximize_window_cmd(app: AppHandle) -> Result<bool, String> {
+    let win = app.get_webview_window("main").ok_or("找不到主視窗")?;
+    let maximized = win.is_maximized().map_err(|e| e.to_string())?;
+    if maximized {
+        win.unmaximize().map_err(|e| e.to_string())?;
+    } else {
+        win.maximize().map_err(|e| e.to_string())?;
+    }
+    Ok(!maximized)
+}
+
+fn main() {
+    let store = Store::open().expect("無法開啟音樂庫資料庫");
+    // 還原上次儲存的 Discord Client ID 與效能設定。
+    let discord = DiscordClient::new();
+    if let Ok(Some(id)) = store.get_setting("discord.client_id") {
+        discord.set_client_id(&id);
+    }
+    let perf = PerfState::default();
+    if let Ok(Some(v)) = store.get_setting("perf.power_saving") {
+        perf.power_saving
+            .store(v == "true", std::sync::atomic::Ordering::Relaxed);
+    }
+    if let Ok(Some(v)) = store.get_setting("perf.spectrum_in_background") {
+        perf.spectrum_in_background
+            .store(v == "true", std::sync::atomic::Ordering::Relaxed);
+    }
+
+    let app_state = AppState {
+        store,
+        discord,
+        perf,
+        last_fs_change: std::sync::Arc::new(Mutex::new(None)),
+        thumb_cache_cap: 200 * 1024 * 1024,
+        drop_diag: Mutex::new(None),
+        media_key_reg: Mutex::new(Vec::new()),
+        media_key_last: Mutex::new(None),
+    };
+    let _ = app_state.thumb_cache_cap;
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            // 單一實例：第二個實例只喚醒已有視窗，不多開進程。
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // 自動更新（v1.0.1 起）：端點與公開鑰匙見 tauri.conf.json。
+        // 端點仲係 <OWNER> 佔位符嗰陣更新檢查會失敗，前端會如實顯示
+        // 「尚未設定更新伺服器」，唔會 crash。
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        // 更新安裝完成後要重新啟動：relaunch 屬於 process 插件，
+        // updater 插件本身冇呢個 API（舊寫法 U.relaunch() 係唔存在
+        // 嘅，叫咗都唔會有反應）。
+        .plugin(tauri_plugin_process::init())
+        .manage(app_state)
+        .invoke_handler(tauri::generate_handler![
+            pick_folder_cmd,
+            pick_files_cmd,
+            track_meta_cmd,
+            upsert_track_cmd,
+            add_dropped_paths_cmd,
+            read_lyric_cmd,
+            get_lyrics_dir_cmd,
+            get_central_lyric_cmd,
+            save_central_lyric_cmd,
+            set_pinned_cover_cmd,
+            delete_track_cmd,
+            clear_library_cmd,
+            scan_folder_cmd,
+            load_library_cmd,
+            load_playlists_cmd,
+            save_playlists_cmd,
+            save_setting_cmd,
+            load_settings_cmd,
+            list_folders_cmd,
+            set_background_mode_cmd,
+            get_resource_usage_cmd,
+            get_update_interval_cmd,
+            spectrum_allowed_cmd,
+            clear_cover_cache_cmd,
+            cache_size_cmd,
+            discord_connect_cmd,
+            discord_set_activity_cmd,
+            discord_clear_cmd,
+            discord_status_cmd,
+            toggle_mini_player_cmd,
+            quit_app_cmd,
+            minimize_window_cmd,
+            toggle_maximize_window_cmd,
+            start_drag_cmd,
+            get_app_diag_cmd,
+            note_html5_drop_cmd
+        ])
+        .setup(|app| {
+            // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
+            // 寫唔入就退回 %APPDATA%/Music Player/lyrics/），等用戶一眼搵到。----
+            let _ = lyrics::ensure_lyrics_dir();
+            // ---- 系統匣 ----
+            let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
+            let show = MenuItem::with_id(app, "show", "顯示播放器", true, None::<&str>)?;
+            let mini = MenuItem::with_id(app, "mini", "迷你播放器", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &mini, &quit])?;
+            let _tray = TrayIconBuilder::with_id("main-tray")
+                .icon(app.default_window_icon().unwrap().clone())
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "quit" => app.exit(0),
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "mini" => {
+                        if let Some(w) = app.get_webview_window("mini-player") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    // 左鍵單擊：顯示主視窗；右鍵：選單。
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                })
+                .build(app)?;
+
+            // ---- 全域媒體鍵（播放/暫停、上一首、下一首）----
+            // 由前端 performance.js / bridge.js 經 Tauri 事件接收，
+            // 再轉發為現有播放控制；此處只註冊快捷鍵，實際播放邏輯在前端。
+            // 注意：舊版用 let _ = 吞咗註冊結果——RegisterHotKey 失敗
+            // （例如已被其他程式佔用）都完全唔知，鍵盤撳落去就「冇反應」。
+            // 而家每個鍵的註冊結果都記入 AppState，經 get_app_diag_cmd
+            // 喺 Settings → 說明睇到。另外 Wooting Fn+K 發出的是標準
+            // HID 媒體鍵（VK_MEDIA_PLAY_PAUSE），Windows 會經 SMTC 派發；
+            // 前端 navigator.mediaSession（playbackState + action handlers）
+            // 係另一條獨立路徑，兩路並行，邊路收到都播到。
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+                // on_shortcut 的 handler 第一個參數就是 AppHandle，直接用它
+                // 發事件，不要再 capture 外面的 app_handle（會借用衝突）。
+                let gs = app.handle().global_shortcut();
+                let record_reg = |app_handle: &AppHandle, name: &str, r: &Result<(), tauri_plugin_global_shortcut::Error>| {
+                    if let Some(state) = app_handle.try_state::<AppState>() {
+                        if let Ok(mut g) = state.media_key_reg.lock() {
+                            g.push((
+                                name.to_string(),
+                                match r {
+                                    Ok(()) => "已註冊".to_string(),
+                                    Err(e) => format!("註冊失敗：{e}"),
+                                },
+                            ));
+                        }
+                    }
+                };
+                let record_hit = |app_handle: &AppHandle, action: &str| {
+                    if let Some(state) = app_handle.try_state::<AppState>() {
+                        if let Ok(mut g) = state.media_key_last.lock() {
+                            *g = Some((action.to_string(), now_secs()));
+                        }
+                    }
+                };
+                let r1 = gs.on_shortcut(
+                    Shortcut::new(Some(Modifiers::empty()), Code::MediaPlayPause),
+                    move |app, _shortcut, _event| {
+                        record_hit(app, "play-pause");
+                        let _ = app.emit("media-key", "play-pause");
+                    },
+                );
+                record_reg(app.handle(), "MediaPlayPause", &r1);
+                let r2 = gs.on_shortcut(
+                    Shortcut::new(Some(Modifiers::empty()), Code::MediaTrackNext),
+                    move |app, _shortcut, _event| {
+                        record_hit(app, "next");
+                        let _ = app.emit("media-key", "next");
+                    },
+                );
+                record_reg(app.handle(), "MediaTrackNext", &r2);
+                let r3 = gs.on_shortcut(
+                    Shortcut::new(Some(Modifiers::empty()), Code::MediaTrackPrevious),
+                    move |app, _shortcut, _event| {
+                        record_hit(app, "previous");
+                        let _ = app.emit("media-key", "previous");
+                    },
+                );
+                record_reg(app.handle(), "MediaTrackPrevious", &r3);
+                // 停止鍵：暫停並回到開頭。global-shortcut 是系統級註冊，
+                // 鍵盤 / 耳機媒體鍵在程式背景、最小化時一樣收到。
+                let r4 = gs.on_shortcut(
+                    Shortcut::new(Some(Modifiers::empty()), Code::MediaStop),
+                    move |app, _shortcut, _event| {
+                        record_hit(app, "stop");
+                        let _ = app.emit("media-key", "stop");
+                    },
+                );
+                record_reg(app.handle(), "MediaStop", &r4);
+            }
+
+            // ---- 背景低頻計時器：每 5 秒一次，只做兩件事 ----
+            // 1) 若檔案監看偵測到變更（debounce），通知前端重新掃描該資料夾；
+            // 2) 重新整理資源讀數供「效能」頁顯示。
+            // 前景時前端用自己的即時計時器；背景時此為唯一活躍計時器。
+            let app_handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(5));
+                let state = app_handle.state::<AppState>();
+                let changed = {
+                    let mut g = state.last_fs_change.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(t) = *g {
+                        if t.elapsed() > Duration::from_secs(2) {
+                            *g = None;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                };
+                if changed {
+                    let _ = app_handle.emit("library-changed", ());
+                }
+                let usage = state.perf.resource_usage();
+                let _ = app_handle.emit("resource-usage", usage);
+            });
+
+            // ---- 檔案監看：只監看使用者加入過的資料夾，變更時 debounce ----
+            // 以 notify 監看；此處以執行緒啟動，事件只記錄時間戳，
+            // 實際重掃由上面 5 秒計時器觸發，避免短時間內重複掃描。
+            let app_handle2 = app.handle().clone();
+            std::thread::spawn(move || {
+                use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+                let (tx, rx) = std::sync::mpsc::channel();
+                let mut watcher: RecommendedWatcher =
+                    match Watcher::new(tx, Config::default().with_poll_interval(Duration::from_secs(5))) {
+                        Ok(w) => w,
+                        Err(_) => return,
+                    };
+                let folders = {
+                    let state = app_handle2.state::<AppState>();
+                    state.store.list_folders().unwrap_or_default()
+                };
+                for f in folders {
+                    let _ = watcher.watch(std::path::Path::new(&f), RecursiveMode::Recursive);
+                }
+                // 監看器需保持存活；收到事件只更新時間戳。
+                // 先把 Arc 複製出來，迴圈內不再借用 State。
+                let fs_flag = {
+                    let state = app_handle2.state::<AppState>();
+                    std::sync::Arc::clone(&state.last_fs_change)
+                };
+                while let Ok(_ev) = rx.recv() {
+                    if let Ok(mut g) = fs_flag.lock() {
+                        *g = Some(Instant::now());
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // 主視窗右上角 ✕ = 直接結束整個程式（使用者要求；舊版是
+            // prevent_close + hide 縮到系統匣，令「關閉」後程式仍在
+            // 背景跑、歌庫狀態亦令人誤以為未儲存）。播放清單 / 設定
+            // 已在每次改動時即時寫入 SQLite，結束時不需再等前端。
+            // 迷你播放器視窗的 ✕ 只關迷你視窗，不結束程式。
+            // 最小化 / 失去焦點 → 進入背景模式：前端 performance.js
+            // 會停頻譜、停動畫、降頻更新；後端 Discord 節流至 15 秒。
+            if window.label() == "mini-player" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                return;
+            }
+            if window.label() == "main" {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        // 舊版直接 exit(0)：程式即刻死，WebView2 嘅
+                        // beforeunload 未必跑得到，debounced / 最後
+                        // 改嘅設定寫庫 invoke 亦未必完成——「較完設定
+                        // 下次開又唔記得」嘅另一成因。而家先阻止關閉，
+                        // 發 app-closing 等前端 flush 設定 / 播放清單，
+                        // 400ms 後先真正結束。
+                        api.prevent_close();
+                        let _ = window.emit("app-closing", ());
+                        let handle = window.app_handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(400));
+                            handle.exit(0);
+                        });
+                    }
+                    // 原生拖放（主路徑）：Rust 直接在視窗事件做掃描 + 寫庫，
+                    // 再發 mp-drop-done 連同結果返前端合併。呢條路唔依賴
+                    // 前端有冇成功註冊 tauri://drag-drop 監聽器——舊版
+                    // 只靠前端監聽器 + 轉發 mp-drop-paths，註冊時序一
+                    // 出問題（__TAURI__ 未注入就靜靜 return），拖放就
+                    // 咩反應都冇。前端的 tauri://drag-drop 路仍然保留，
+                    // 兩路以路徑簽名去重（500ms 內同一批只處理一次）。
+                    WindowEvent::DragDrop(tauri::DragDropEvent::Enter { paths, .. }) => {
+                        let state = window.state::<AppState>();
+                        let first = paths
+                            .first()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .unwrap_or_default();
+                        record_drop_diag(&state, "window-enter", paths.len(), &first, "拖放進入主視窗（原生事件收到）");
+                    }
+                    WindowEvent::DragDrop(tauri::DragDropEvent::Over { .. }) => {}
+                    WindowEvent::DragDrop(tauri::DragDropEvent::Leave) => {
+                        let state = window.state::<AppState>();
+                        record_drop_diag(&state, "window-leave", 0, "", "拖放離開主視窗（未放下）");
+                    }
+                    WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                        let strs: Vec<String> = paths
+                            .iter()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .collect();
+                        let first = strs.first().cloned().unwrap_or_default();
+                        let state = window.state::<AppState>();
+                        match add_dropped_paths(&state.store, &strs) {
+                            Ok(result) => {
+                                record_drop_diag(
+                                    &state,
+                                    "window-drop",
+                                    strs.len(),
+                                    &first,
+                                    &format!(
+                                        "原生事件路：已掃描 {} 首（{} 個資料夾），圖片 {} 張，歌詞 {} 個",
+                                        result.tracks.len(),
+                                        result.folders_scanned,
+                                        result.images.len(),
+                                        result.lyrics.len()
+                                    ),
+                                );
+                                let _ = window.emit(
+                                    "mp-drop-done",
+                                    DropDonePayload { paths: strs, result },
+                                );
+                            }
+                            Err(e) => {
+                                record_drop_diag(&state, "window-drop", strs.len(), &first, &format!("原生事件路處理失敗：{e}"));
+                                let _ = window.emit("mp-drop-failed", e);
+                            }
+                        }
+                    }
+                    WindowEvent::Focused(false) => {
+                        let state = window.state::<AppState>();
+                        state.perf.set_background(true);
+                        let _ = window.emit("app-background", true);
+                    }
+                    // Tauri 2 沒有 WindowEvent::Minimized：最小化會觸發
+                    // Resized，此處以 is_minimized() 判斷，照樣進入背景模式。
+                    WindowEvent::Resized(_) => {
+                        if window.is_minimized().unwrap_or(false) {
+                            let state = window.state::<AppState>();
+                            state.perf.set_background(true);
+                            let _ = window.emit("app-background", true);
+                        }
+                    }
+                    WindowEvent::Focused(true) => {
+                        let state = window.state::<AppState>();
+                        state.perf.set_background(false);
+                        let _ = window.emit("app-background", false);
+                    }
+                    _ => {}
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Music Player 啟動失敗");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    /// 拖放診斷記錄可以序列化，畀前端 Settings → 說明讀取。
+    #[test]
+    fn drop_diag_round_trips_through_json() {
+        let d = DropDiag {
+            at_secs: 1797000000,
+            stage: "window-drop".into(),
+            count: 3,
+            first_path: r"F:\music\song.flac".into(),
+            result: "已掃描 3 首".into(),
+        };
+        let s = serde_json::to_string(&d).unwrap();
+        assert!(s.contains("window-drop") && s.contains("song.flac"));
+        let back: DropDiag = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.count, 3);
+        assert_eq!(back.first_path, r"F:\music\song.flac");
+    }
+
+    /// 拖放共用路徑的往返測試：單個音訊檔 + 整個資料夾 + .lrc 混合拖入，
+    /// 路徑必須原樣寫入 SQLite（絕對路徑不被截短、磁碟機字母不掉），
+    /// 掃描結果與資料庫內容一致，且重複拖入不會重複加歌。
+    #[test]
+    fn dropped_paths_keep_absolute_paths_and_persist_mixed_drop() {
+        let base = std::env::temp_dir().join("mp-test-drop");
+        let _ = std::fs::remove_dir_all(&base);
+        let music = base.join("music");
+        std::fs::create_dir_all(music.join("AlbumB")).unwrap();
+        // 單檔（假 FLAC：Probe 失敗也不應崩潰，歌仍要列出）。
+        std::fs::write(music.join("single.flac"), b"not a flac").unwrap();
+        let mut lrc = std::fs::File::create(music.join("single.lrc")).unwrap();
+        writeln!(lrc, "[00:01.00]hello").unwrap();
+        std::fs::write(music.join("AlbumB").join("song2.flac"), b"not a flac").unwrap();
+        std::fs::write(music.join("AlbumB").join("cover.jpg"), b"not an image").unwrap();
+
+        let appdata = base.join("appdata");
+        std::fs::create_dir_all(&appdata).unwrap();
+        let store = Store::open_in(&appdata).unwrap();
+
+        let file = music.join("single.flac").to_string_lossy().to_string();
+        let folder = music.join("AlbumB").to_string_lossy().to_string();
+        let lrc_path = music.join("single.lrc").to_string_lossy().to_string();
+        // 混合拖入：單檔 + 資料夾 + 歌詞檔。
+        let res = add_dropped_paths(&store, &[file.clone(), folder.clone(), lrc_path.clone()]).unwrap();
+        assert_eq!(res.tracks.len(), 2, "單檔 + 資料夾內一首，共 2 首");
+        // 路徑原樣：輸入咩字串，存入資料庫就係咩字串。
+        let mut got: Vec<String> = res.tracks.iter().map(|t| t.path.clone()).collect();
+        got.sort();
+        assert!(got[0].ends_with("AlbumB/song2.flac") || got[0].ends_with("AlbumB\\song2.flac"));
+        assert!(got[1].ends_with("single.flac"));
+        assert_eq!(res.lyrics.len(), 1);
+        assert_eq!(res.images.len(), 1);
+        let loaded = store.load_tracks().unwrap();
+        assert_eq!(loaded.len(), 2);
+        assert!(loaded.iter().any(|t| t.path == file));
+        // 重複拖入同一批：upsert 以路徑為主鍵，不會重複加歌。
+        let res2 = add_dropped_paths(&store, &[file.clone(), folder.clone()]).unwrap();
+        assert_eq!(res2.tracks.len(), 2);
+        assert_eq!(store.load_tracks().unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

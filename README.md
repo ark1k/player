@@ -1,3 +1,526 @@
-# player
+# Music Player — Windows 版
 
-Music Player (Tauri) - auto-update releases
+輕量本地音樂播放器，Windows 桌面版。介面沿用網頁版 **v18**（書面語），
+後端改為原生 Rust（Tauri v2 + WebView2），解決網頁版做不到的三件事：
+**記住音樂庫**、**Discord 自動偵測**、**背景省電**。
+
+> ⚠️ 本專案在 Linux 虛擬機上完成，**沒有在這裡產出 .exe**。
+> Windows .exe 必須在 Windows 電腦上 build（見 [BUILD_WINDOWS.md](BUILD_WINDOWS.md)）。
+> 專案本身是完整、可 build 的；下面列明已驗證與未驗證的部分。
+
+## 為何選 Tauri 而不是 Electron
+
+|  | Tauri v2（本專案） | Electron |
+|---|---|---|
+| 執行時 | 用 Windows 內建 WebView2，不另帶 Chromium | 每個 App 自帶一份 Chromium（~150–200 MB） |
+| 記憶體（閒置） | 約 30–80 MB | 約 200–400 MB |
+| 後端語言 | Rust，編譯成原生碼，省電模式下幾乎零佔用 | Node.js 常駐，背景仍跑事件循環 |
+| 安裝包 | 約 5–10 MB（WebView2 由系統提供） | 約 80–150 MB |
+| 背景資源 | Rust 後端可完全停下計時器、掛起音訊 | 渲染進程與主進程難以真正停下 |
+
+使用者要求「後台運作唔好食咁多電腦資源」——這正是選 Tauri 的原因。
+Electron 即使閒置也要養住一個 Chromium，Tauri 只養一個 WebView2 加一個
+幾 MB 的 Rust 後端。
+
+## 功能（沿用 v18，全部保留）
+
+- 全部瀏覽器可播放格式：FLAC / MP3 / WAV / OGG / M4A / AAC / Opus / AIFF
+- 串流式介面：左側音樂庫 / 播放清單、底部播放器（磨砂半透明、頂部細進度線、
+  滑鼠懸停顯示 0:00 時間、目前 / 總時間）、全屏播放器（封面 / 歌詞 / 接下來，
+  歌詞與接下來均為左右並排：左封面、右歌詞或隊列）
+- 單擊選取 / 雙擊播放（400ms 內）、整行拖動排序（FLIP 動畫）、
+  讚好心心（對稱置中 SVG，空心 / 實心紅）、新增至播放清單面板、
+  播放清單拼貼封面（1 張全幅、2 張並排、3–4 張 2×2）與自訂圖片、改名
+- 歌詞：LRCLIB 優先（原語言評分：假名=日文、諺文=韓文、漢字=中文、拉丁=英文）、
+  lyrics.ovh 後備、.lrc / .txt 自動配對；32px 大字（20–48px 可調）、隱藏捲軸、
+  未唱歌詞較暗、新亮起歌詞柔和白色光暈（顏色 / 強度可調）
+- 設定：播放、聲音、10 段均衡器、歌詞、主題、外觀、迷你播放器、
+  應用程式圖標（12 個原創 SVG 預設，無標題）、Discord、說明，**新增「效能」頁**
+- 封面主色提取（48×48 飽和度加權）為每首歌著色進度條、播放鍵與當前歌詞
+- 歌單歌手名在歌名下方一行顯示；程式內不設文字選取（搜尋框 / 輸入框除外），
+  歌曲行不再有「點按一下選擇，點按兩下播放」的懸停說明
+
+## Windows 版新增的原生功能
+
+### 1. 參考式音樂庫（foobar2000 模式）——記住歌庫，不複製歌
+- `src-tauri/src/library.rs`：遞迴掃描使用者指定的資料夾，讀取標籤
+  （歌名 / 歌手 / 專輯 / 時長 / 取樣率 kHz / 位元深度 bit / 位元率 kbps），
+  **只存路徑 + 標籤索引，絕不複製、移動音訊檔案**。
+- `src-tauri/src/store.rs`：SQLite 索引存於 `%APPDATA%\Music Player\library.db`，
+  幾千首歌只有數 MB；播放清單 / 設定只有數 KB。重開後音樂庫、播放清單、
+  讚好歌曲、設定全部保留（網頁版重整即失）。
+- 檔案監看：只監看已加入的資料夾，變更時 debounce（2 秒）後通知前端重掃，
+  不會短時間內重複掃描。
+- **持久化已修復**：舊版單首加入的歌只讀標籤不寫庫、播放清單 / 讚好 / 設定
+  只存在記憶體，所以關閉程式後歌會消失。現在單首加入即時寫入 SQLite
+ （`upsert_track_cmd`），播放清單 / 設定在每次改動後 200ms 內寫庫
+  （`save_playlists_cmd` / `save_setting_cmd`），刪除 / 清空亦同步刪庫；
+  資料夾缺失或改名時舊記錄會保留，不會被自動刪除。重開後亦會還原上次
+  播放的歌曲（不自動播放）。
+- **拖放已修復（再修一次）**：舊版拖放走瀏覽器 DataTransfer + `getAsFileSystemHandle()`，
+  WebView2 會彈「將檔案上傳到此網站？」確認，資料夾拖放亦經常讀不到。
+  上一批改由 Tauri 拖放事件（`tauri://drag-drop`，另有 Rust 轉發的
+  `mp-drop-paths` 後備）以絕對路徑呼叫 `add_dropped_paths_cmd`，但用家
+  實測仍然拉唔到檔入去——根因是前端監聽器只在主 script 尾段註冊一次，
+  若嗰陣 `window.__TAURI__` 未注入就會靜靜哋註冊唔到，之後拖放咩反應
+  都冇（`tauri-bridge.js` 自己都有等注入的 retry，證明注入時序唔係保證）。
+  今次再修：(1) 前端改做重試式註冊（每 500ms 試一次，最多 10 秒，
+  `mp-native-ready` 時再試）；(2) Rust 的 `on_window_event` 收到系統
+  拖放後直接在 Rust 做掃描 + 寫庫，再發 `mp-drop-done` 連同結果返前端
+  合併——呢條路完全唔依賴前端監聽器；(3) 三路以路徑簽名去重（500ms 內
+  同一批只處理一次，以前 2 秒去重會令快速重試同一批拖放被靜靜忽略）；
+  (4) 檔案監看的 `library-changed` 以前前端根本冇監聽，現已接上，
+  會由資料庫重讀 + 重掃已知資料夾合併。資料夾遞迴掃描、單個音訊檔讀
+  標籤、混合拖入（檔案 + 資料夾一齊）、.lrc/.txt 配對歌詞、單獨拖放圖片
+  釘選封面，全部即時寫入 SQLite 並經 asset 協定播放，拖放後有 toast
+  講明加咗幾多首。
+
+### 1a. 無邊框視窗：右上角 ✕ 直接結束程式
+- 主視窗與迷你播放器視窗均為無邊框（`decorations: false`），頂部是自訂
+  標題列：左側標題可拖動視窗，右上角為最小化 / 最大化 / 關閉。
+  主視窗按 ✕ 會直接結束整個程式（舊版是縮到系統匣）；系統匣選單的
+  「結束」仍可用。迷你播放器視窗的 ✕ 只關迷你視窗，不結束程式。
+  視窗仍可調整大小，最小 720×480，介面自適應（見下）。
+
+### 1b. 迷你播放器：與主視窗同步的獨立視窗
+- 舊版迷你播放器是主視窗內的一張卡片，而 Tauri 的迷你視窗載入同一份
+  `index.html` 卻跑另一份獨立狀態，所以迷你視窗永遠是 0 首歌。
+  現在以視窗 label 分辨：迷你視窗不自己播歌、不載入自己的歌庫，只顯示
+  主視窗經 Tauri 事件發來的 `mp-state`（歌名 / 歌手 / 封面 / 進度 /
+  播放狀態 / 讚好 / 總數）；迷你視窗的按鈕經 `mp-command` 發回主視窗
+  執行（播放 / 暫停 / 上一首 / 下一首 / 展開）。迷你視窗開啟或取得
+  焦點時會發 `mp-request-state` 問主視窗再發一次完整狀態。
+- 迷你視窗同樣無邊框，可拖動（標題區），滑鼠移到上面會顯示固定在最上層
+  （釘選）、展開完整播放頁、關閉迷你播放器三個按鈕。
+
+### 1c. 媒體鍵（Windows 系統級）
+- Rust 以 `tauri-plugin-global-shortcut` 系統級註冊播放 / 暫停、上一首、
+  下一首、停止媒體鍵，鍵盤 / 耳機媒體鍵在程式背景、最小化時一樣收到。
+  舊版轉發用合成 KeyboardEvent（只填 `key` 不填 `code`），主程式以
+  `e.code === "Space"` 判斷，所以媒體鍵從來沒有生效；現改為直接呼叫
+  `window.__mpMediaKey`。程式內快捷鍵（空白鍵等）不變；Windows 的
+  系統媒體控制（SMTC）則由 WebView2 的 `navigator.mediaSession` 提供。
+
+### 1d. 歌詞右緣不再食字
+- 歌詞欄收窄封面欄、加大右側留白，長歌詞行准許斷字換行，不再被視窗
+  右邊緣切走最後一個字。
+
+### 1e. 細視窗不再穿版（720px 最小視窗）
+- 根因有二：(1) 底部播放器右邊區是 `flex:1 1 0 + justify-content:flex-end`，
+  內容闊過盒子時會向左溢出，壓住中間控制鍵 / 時間 / 音量；(2) 900px
+  以下側欄改做頂部排列，令頁面變高出垂直 scrollbar，760px 以下底部
+  播放器改做三行換行又令高度估算失準，右邊按鈕被切走。
+- 現在底部播放器永遠單行：歌名區縮（標題截斷）、控制區與右邊區固定
+  闊度不縮，音量 slider 在 1100px 以下收起（喇叭靜音掣保留），歌詞 /
+  隊列 / 迷你播放器掣在 900px 以下收起（全屏頁仍用到，輸出裝置掣保留），
+  控制鍵在 900 / 760px 逐級縮細；側欄 900px 收窄至 190px，760px 摺成
+  60px 圖示欄，主內容區不再被切走。由 1280px 拉細到 720×480 都唔會
+  有元素穿出邊緣、互相重疊或出現不必要的 scrollbar。
+
+### 1f. 輸出裝置圖示、主播放掣、循環「1」徽章
+- 輸出裝置切換掣改用使用者提供的圖示（左邊喇叭 + 右邊裝置），音量掣
+  繼續用喇叭圖示，兩個掣唔再共用同一個圖示。
+- 主播放掣（紫色圓形）舊版用兩行獨立 inline style 輪流開關 ▶ 同 ❚❚
+  兩個圖示，唔同步時會一齊顯示，好似有兩個 Play 掣並排；現改為一個
+  `.playing` class 由 CSS 保證兩個圖示互斥，永遠只顯示其中一個（迷你
+  播放器同理）。循環掣的「1」徽章預設由 CSS 收起，只有單曲循環模式
+  先顯示，關閉 / 全部循環唔會有數字徽章。
+- **靜音掣（拉細視窗 bug，再修）**：靜音掣用同一套脆弱做法——兩個
+  svg（喇叭 / 靜音）用 inline `style.display` 輪流開關，拉細視窗、
+  音量 slider 收起後只剩呢個掣，兩個圖示一齊顯示、擠在一起。現改為
+  `.muted` class + 兩個圖示絕對疊放（就算同時顯示都會完全重疊，永遠
+  唔會並排），開機即同步一次；760px 以下全屏掣收起（撳歌名區一樣開到
+  全屏頁），右邊只剩靜音 + 輸出裝置，靜音掣永遠唔會被擠壓 / 切走。
+
+### 1g. 播放仍失敗：CSP 擋住咗 asset 協定（根因已搵到）
+- 症狀：診斷顯示 `audio.error code=4`、`Media load rejected by URL
+  safety check`、`play() NotSupportedError`，但 `canPlayType flac =
+  "probably"`（解碼器本身支援 FLAC），來源是
+  `http://asset.localhost/F%3A%5Cikik's%20file\music\FLAC\…`。
+- 根因：**CSP，不是路徑**。Tauri 2.13 在 Windows 預設用
+  `http://asset.localhost/…`（只有 `use_https_scheme` 先會係 https，
+  見 Tauri 官方文件），但 `tauri.conf.json` 的 CSP 只寫咗
+  `media-src 'self' asset: https: blob:`——`asset:` 只涵蓋 `asset://`
+  協定，`https:` 只涵蓋 https 來源，`http://asset.localhost` 兩邊都
+  唔啱，Chromium 直接以 CSP 違規拒播（錯誤訊息就係 URL safety
+  check）。封面圖亦同樣被擋。`assetProtocol.scope: ["**"]` 本身冇問題。
+- 修正：CSP 的 `media-src` / `img-src` / `connect-src` 全部加入
+  `http://asset.localhost`（連同 `https://asset.localhost` 一齊保留，
+  以防將來改用 https scheme）。另外澄清返：診斷放大後睇到磁碟機字母
+  其實係 `F:`，冇唔見；舊版診斷只顯示來源網址頭 80 字元，長路徑會被
+  截斷，容易令人誤會——而家診斷顯示完整來源網址 + 完整檔案路徑 +
+  版本（Music Player 1.0.0，Tauri 2.13）。
+
+### 1h. 視窗拉唔郁、頂欄食位、最小化 / 最大化撳唔到（再修）
+- 根因有二：(1) `setupTitleBar()` 只在主 script 尾段攞一次 window
+  物件，若嗰陣 `window.__TAURI__` 未注入，`w` 就係 null，最小化 /
+  最大化永遠撳唔到（關閉行得通只係因為佢走 Rust `quit_app_cmd`）；
+  拖動只靠 `.tb-drag` 上的 `data-tauri-drag-region`，若注入時序 /
+  WebView2 拖動區註冊唔到，成個視窗就拉唔郁，冇任何後備。
+  (2) `#titleBar` 是 `position:fixed` 38px、`z-index: 200`，蓋住
+  `#nowOverlay`（`inset:0`）頂部的收起掣 / 歌詞 / 接下來分頁，全部
+  喺標題列下面撳唔到。
+- 修正：最小化 / 最大化每次撳都重新攞 window，攞唔到就改行 Rust 指令
+  （`minimize_window_cmd` / `toggle_maximize_window_cmd`，由 Rust
+  直接攞 "main" 視窗）；拖動除咗屬性之外，`mousedown` 拖動區就主動
+  呼叫 `startDragging()`（官方 API），雙擊拖動區切換最大化；
+  `setupTitleBar()` 可重複呼叫（`__tbBound` 防重綁），`mp-native-ready`
+  時再跑一次。拖動區是 `flex:1` 的 `.tb-drag`，即係頂行中間成個空位
+  都拉得郁，唔只係細 logo / 標題字；最小化 / 最大化 / 關閉掣喺拖動
+  區外面，唔會被食咗。
+- 全屏播放頁由標題列下面開始（`body.mp-tauri #nowOverlay{top:var(--tb-h)}`），
+  收起掣 / 分頁永遠撳到；主程式亦由標題列下面開始，唔會被蓋住。
+- 標題列外觀跟參考圖改靚咗：纖細（34px）、透明融入程式背景（無重
+  邊框 / 大 logo 丸），右上角細掣只在懸停先高亮，關閉懸停變紅；下面
+  的側欄 / 歌庫 / 底部播放器 / 顏色全部不變，唔係成個 UI 重做。
+
+### 1i. 細視窗再穿版（720px，睇埋片）
+- 舊版 ≤760px 側欄摺成 60px 圖示欄，結果得返兩個 icon、成個灰色空盒
+  企喺度；底部播放器喺窄窗仍然會擠埋一齊。
+- 而家 ≤760px 側欄預設完全收起，主畫面攞盡成個闊度，頂欄漢堡掣開 /
+  關側欄抽屜（固定浮層，唔會推開主畫面）；歌庫標題列按鈕會換行 / 縮細，
+  唔會被切走；底部播放器永遠單行。由 1280px 拉細到 720×480 都唔會
+  有元素穿出邊緣、互相重疊或出現不必要的 scrollbar。
+
+### 1j. 位元率顯示「1 kbps」
+- 根因：`library.rs` 將 Lofty 的 `audio_bitrate()`（本身已經係 kbps）
+  再除以 1000，~1000 kbps 的 FLAC 變成 1。現直接用返個值，只在
+  數值不合理地大（> 20000，即係可能係 bps）時先除以 1000；前端
+  `specOf()` / `bitrateOf()` 亦檢查過，冇第二個 /1000。
+- 舊庫修正：已存入 SQLite 的 1 kbps 記錄，重開時背景重掃已知資料夾
+  會順便修正；唔屬於任何已知資料夾的單首歌，啟動時會逐首將
+  `bitrateKbps <= 10` 的重新 upsert 一次——唔會刪庫、唔會重複加歌。
+
+### 1k. 拖放再排錯：診斷代替估（第三輪）
+- 用家確認用緊新版（CSP 嗰個 zip，244 KB）拖放仍然完全冇反應——冇
+  toast、冇提示、冇歌。經查：Rust `on_window_event` 拖放處理、
+  `dragDropEnabled: true`、前端重試式註冊全部喺 code 入面，但
+  Tauri 2.13 的拖放事件實際係由 wry 的 WebView2 子視窗拖放控制器
+  產生（取代 WebView2 自己的拖放處理），而 tao 頂層視窗的
+  `DroppedFile` 事件 Tauri 2.13 係唔會轉發的；一旦控制器注入時序
+  出問題，拖放就會喺原生層消失，前端完全唔知。
+- 修正：(1) Rust 新增拖放診斷（`get_app_diag_cmd`）：`on_window_event`
+  的 Enter / Drop / Leave、前端事件路（`add_dropped_paths_cmd`）
+  全部記低時間、路徑數、第一條路徑、處理結果；(2) 前端每 3 秒經
+  invoke 輪詢診斷（唔依賴任何事件監聽），顯示喺 Settings → 說明
+  「拖放診斷」，Rust 收到拖放但前端事件路冇反應時會補一個 toast；
+  (3) 瀏覽器層收到拖放（即係原生路徑未攔截）唔再靜靜吞咗，會彈
+  toast + 經 `note_html5_drop_cmd` 寫入診斷，講明未有絕對路徑所以
+  加唔到歌；(4) 已在歌庫的資料夾重拖一樣有反應——Rust 回傳的
+  `tracks` 包括已存在的歌，前端會 toast「已加入 X 首（新增 0 首）」，
+  唔會靜靜哋唔出聲。
+- 下次試拖放：如果 Settings → 說明「拖放診斷」有變，即係事件有入到，
+  睇埋首條路徑同結果就知邊度斷；如果完全冇變，即係事件根本未入到程式。
+
+### 1l. 媒體鍵再排錯：SMTC 為主，全域快捷鍵為副
+- 用家用 Wooting 鍵盤 Fn+K（標準 Windows 媒體鍵
+  `VK_MEDIA_PLAY_PAUSE`），撳落去完全冇反應。經查：Rust 的
+  `tauri-plugin-global-shortcut` 註冊鏈本身存在（`Code::MediaPlayPause`
+  → `VK_MEDIA_PLAY_PAUSE`，經 `RegisterHotKey`），`performance.js`
+  的 `media-key` 監聽亦有重試式註冊，`__mpMediaKey` 會直接呼叫
+  `togglePlay`——但註冊結果以前用 `let _ =` 吞咗，失敗都唔知；
+  而前端 `navigator.mediaSession` 從來冇設 `playbackState`，Windows
+  未必當呢個 app 係使用中嘅媒體工作階段，媒體鍵可能派去別處。
+- 修正：(1) Rust 每個媒體鍵的註冊結果（已註冊 / 失敗原因）同最後一次
+  收到的媒體鍵都記入診斷，喺 Settings → 說明「媒體鍵診斷」睇到；
+  (2) 前端補上 `mediaSession.playbackState`（播放時 "playing"、
+  暫停時 "paused"，經 `audio` 的 play / pause 事件同步）同 `stop`
+  handler，`play / pause / previoustrack / nexttrack / stop` 五個
+  handler 齊全，metadata（歌名 / 歌手 / 專輯 / 封面）每首歌更新；
+  (3) Rust 全域快捷鍵保留做後備，兩路並行，前景 / 背景 / 最小化
+  都應該收到。
+
+### 1m. 迷你播放器改做細橫條
+- 跟用家影片右下角的迷你播放器：細橫條，封面喺左、歌名 / 歌手、
+  讚好心心、上一首 / 播停 / 下一首，進度線喺頂邊（3px），簡潔，
+  唔再係以前的大卡片樣。播停掣係白色圓形（深色主題白底黑圖示，
+  淺色主題相反）。
+- 迷你視窗淨係可以橫向拉：`tauri.conf.json` 迷你視窗
+  `height = minHeight = maxHeight = 64`，闊度 300–640 可拉；
+  滑鼠移到橫條上，視窗會由 360 闊向左展開到 560 闊，露出釘住 /
+  展開 / 關閉，移開縮返 360（手動拉闊過 380px 就唔自動縮放）。
+- 同步不變：迷你視窗仍然只顯示主視窗的 `mp-state`（同一首歌、同一
+  進度、同一播停狀態），掣經 `mp-command` 返主視窗執行，新增
+  `toggle-like`（迷你讚好掣）。舊的封面模糊背景設定（封面背景 /
+  模糊指數 / 不透明度）隨橫條設計移除，因為橫條已經冇封面背景。
+
+### 1n. 透明覆蓋式標題列 + 兩條黑線 + 拖放即時出現 + hover scrollbar
+
+**兩條黑線（圖 2832a666）係咩：** 唔係進度線本身，係全屏播放頁底邊同
+底部播放器頂邊之間一條由頁面底色（近黑色）組成嘅罅——舊版 overlay 底邊
+用 `bottom: calc(var(--player-h) + … - 1px)`，依賴 JS 量度出嚟嘅播放器高度
+貼住播放器頂邊，一旦量度同實際高度差幾個 px，條罅就露咗出嚟，仲要俾粉
+紅進度線（本身有 24px 點擊帶，一半懸喺條罅上面）一分為二，睇落就係
+「進度線上面一條、下面近心心一條」兩條黑線。修法：`#nowOverlay` 改為
+`inset: 0` 貼滿成個視窗（頂到底，連播放器後面都包埋），底邊再唔依賴
+`--player-h` 量度；內容改用 `.np-body` 的 `padding-bottom` 嚟避開播放器。
+同時刪咗 `#playerBar` 的 `border-top` 同向上陰影（第二條黑線嘅另一來源）。
+
+**透明覆蓋式標題列：** `#titleBar` 已經係透明、無底邊，只加一層極淡嘅由
+上而下漸變（深色 `rgba(5,3,16,.38)→透明`，淺色用白）等字喺淺色封面上面
+都睇到，唔再係實色條。主畫面背景同全屏播放頁嘅模糊封面背景（`#npBg`）
+直接鋪到視窗最頂邊，喺標題列下面透出嚟——舊版
+`body.mp-tauri #nowOverlay{top: var(--tb-h)}` 喺頁頂留咗 34px 主畫面空隙
+（圖 5c336a21 頂部嗰條就係主畫面歌單行由呢條罅透出嚟），而家 overlay 由
+`top: 0` 開始，頁頂控制改用 `.np-top` 的 `padding-top: calc(var(--tb-h) + 10px)`
+嚟避開標題列，收起掣 / 歌詞 / 接下來分頁全部撳到。
+
+**拖動：** 拖動區係中間成片空白嘅 `.tb-drag`（flex:1，`data-tauri-drag-region`），
+右上角最小化 / 最大化 / 關閉係拖動區外面嘅兄弟元素，仲有 `.tb-nodrag`
+標記（`-webkit-app-region: no-drag`）做雙重保障，拖動永遠唔會擋住撳掣。
+mousedown 後備：先試 JS `startDragging()`，失敗 / 冇 window 物件就改行 Rust
+`start_drag_cmd`（最大化嗰陣會先還原再拖，所以最大化嗰陣撳住頂部一樣拖得郁）。
+標題列顯示亦加咗重試：`__TAURI__` 未注入嗰陣每 500ms 再試一次（最多 5 秒），
+唔會因為注入時機令標題列一直收起。最小化 / 最大化每次撳都重新攞 window
+物件，失敗就改行 Rust 命令（舊修保留）。
+
+**拖放即時出現（唔使手動 refresh）：** 舊版兩路都會即時處理——前端
+`tauri://drag-drop` 一收到就經 `add_dropped_paths_cmd` 再掃一次，同時 Rust
+`on_window_event` 掃完發 `mp-drop-done`；兩路之間用 `__dropSeen`（500ms）去重。
+問題係 `__dropSeen` 係共享嘅——邊路先到都會將簽名寫死，另一路就被當成重複
+而丟棄；萬一先到嗰路合併失敗，歌已經寫入 SQLite，但歌單永遠唔更新，要手動
+refresh 先見到。新分工：(1) Rust `mp-drop-done` 係主路（Rust 已掃描 + 寫庫，
+直接合併，唔再用 `__dropSeen` 去擋）；(2) 前端 `tauri://drag-drop` /
+`mp-drop-paths` 收到後唔再即時掃描，只記低 pending，2.5 秒內主路未處理先行
+command 後備路；(3) 診斷輪詢（每 3 秒）係最後防線：Rust 記低拖放、但前端
+5 秒內完全冇成功合併過，就直接由資料庫重讀。合併嗰陣即時 `renderPlaylist()` +
+`renderSidebar()`（歌數即時更新），全屏開緊接下來播放嗰陣亦即時 `renderQueue()`。
+「加入歌曲 / 加入整個資料夾」按鈕行同一條合併路，一樣即時出現。
+
+**右邊 scrollbar：** 預設隱藏（thumb 完全透明）；滑鼠移到程式上面，thumb 以幼身
+出現（約 4px 可見）；滑鼠再移到 scrollbar 本身上面，變粗（約 8px），`border-width` /
+背景色有 .25s 過渡，就係「由幼至粗」嘅動畫。歌詞區 scrollbar 刻意隱藏，唔受影響；
+滾輪 / 觸控捲動完全唔變。
+
+### 1o. 中央歌詞資料夾 + 歌詞編輯 / 匯出 + DB 快取（Windows 版）
+
+**中央歌詞資料夾：** 程式啟動嗰陣喺 exe 所在目錄建立 `lyrics` 資料夾
+（例如 `D:\Downloads\music-player-windows\lyrics\`）；如果嗰個目錄寫唔入
+（例如裝咗去 Program Files），就改用 `%APPDATA%\Music Player\lyrics\` 做後備，
+實際用緊邊條路徑會喺「設定 → 說明 → 歌詞資料夾」顯示，等用戶搵到啲檔。
+實作：`src-tauri/src/lyrics.rs`（`lyrics_dir()`：先試寫 exe 目錄 / lyrics，
+寫唔入先退回後備；`ensure_lyrics_dir()` 喺 `main.rs` 的 `setup` 入面呼叫）。
+
+**檔名防撞：** 一般情況用 `歌手 - 歌名.lrc`（冇歌手就用 `歌名.lrc`），乾淨易搵；
+如果嗰個名已經俾另一首同名唔同資料夾嘅歌佔咗，就改用 `歌名__<短 hash>.lrc`，
+短 hash 由歌曲完整路徑計出嚟（`DefaultHasher`，確定性），同一條路徑永遠同一個
+hash，兩首唔同嘅歌永遠唔會共用一個 `.lrc` 檔。讀取嗰陣按 `歌名__hash` →
+`歌手 - 歌名__hash` → `歌手 - 歌名` → `歌名` 的次序試。
+
+**歌詞讀取優先次序：** (1) 中央 `lyrics` 資料夾嘅 `.lrc` → (2) 首歌隔離同名
+`.lrc` / `.txt`（舊有行為，保留）→ (3) DB 快取 → (4) 上網搵（LRCLIB）。
+中央 `.lrc` 永遠優先，因為嗰度係用戶改過 / 加過時間軸嘅版本。
+實作：切歌嗰陣 `resolveTrackLyrics()` 查一次中央檔（每首歌每個 session 一次），
+轉去歌詞頁嗰陣亦會補查。
+
+**儲存規則（用戶已定）：上網搵返嚟嘅歌詞唔寫檔**，淨係留喺記憶體顯示；
+淨係**編輯過 / 新加 / 匯出**嗰陣，先寫入中央 `.lrc` + DB 快取。
+`fetchOnlineLyrics` / `tryOvh` 完全冇改，唔會寫檔、唔會寫 DB。
+
+**編輯歌詞：** 歌詞頁 hover 右邊工具列，「在線搜尋歌詞」「載入歌詞檔案」隔離
+有「編輯歌詞」掣。撳入去開編輯器：可以逐行改歌詞文字、改時間戳（`[mm:ss.xx]`）、
+撳一行嘅 ⏱ 將時間戳設做而家播緊嘅時間、逐行加新行（包括「在目前時間加入新行」）、
+逐行刪除；音樂繼續播，可以播住歌嚟對時間軸（頂部顯示目前播放時間，每 250ms 更新）。
+儲存嗰陣寫入中央 `.lrc` + DB 快取，儲存完即刻喺播放器 reload 返新歌詞，唔使重開；
+toast 會話返俾用戶知存咗去邊。未有歌詞嘅歌一樣可以喺編輯器入面逐行新加。
+
+**匯出歌詞：** 對於本身已經有自動跳歌詞嘅歌（上網搵返嚟定係同名檔案讀返嚟都得），
+歌詞頁有「匯出歌詞」掣（淨係喺有時間戳嘅同步歌詞嗰陣先顯示），撳落去就將而家
+顯示緊嘅有時間戳歌詞寫成 `.lrc`，存去中央 `lyrics` 資料夾 + DB 快取，toast 話返
+俾用戶知存咗去邊。純文字歌詞（冇時間軸）匯出唔到，撳掣會提示。
+
+**DB 快取：** SQLite `tracks` 表加咗 `lyrics_text` 欄（migration，舊庫唔使刪，
+開庫嗰陣自動加欄）。編輯 / 新加 / 匯出嗰陣寫入；讀取嗰陣如果中央 `.lrc` 唔存在，
+就用 DB 快取，唔使次次都上網。重掃 / 重新加入永遠唔會覆蓋快取（`upsert_tracks`
+刻意唔包 `lyrics_text`，`set_lyrics_cache` 係唯一寫入入口）；背景重掃亦唔會用
+同名檔歌詞洗走用戶編輯過（中央 / DB）嘅版本。
+
+**未編輯嗰陣，歌詞顯示、highlight、捲動、原語言優先搜尋全部維持不變。**
+
+### 1p. 設定掣撳唔到 / 頂欄拉唔郁 / 設定唔 save / 清空重現 / scrollbar 黑邊 / 拖放要 refresh（再修，根因已搵到）
+上一批聲稱修好晒，但用戶裝咗新版話全部都仲係壞——今次逐項對住現有 code 搵真根因，唔係再套同一招：
+- **設定掣撳唔到**：`#titleBar` z-index 200 高過設定視窗（z-index 90），成條 34px 頂帶會擋住設定視窗頂部（設定視窗頂邊只係 3vh，800px 高視窗就係 24px），頂部嘅掣撳落去只會撳到標題列。修法：標題列本身 `pointer-events:none`（拖動區同右上角掣各自開返），設定視窗 z-index 升到 300、歌詞編輯器 310、加入清單面板 290。
+- **頂欄拉唔郁**：`doStartDrag()` 先 await `isMaximized()` 回來先叫 `startDragging()`，中間已經過咗 mousedown 手勢時限，WebView2 當咗普通點擊。修法：最大化狀態改用快取（撳最大化 / 視窗大小改變嗰陣更新），mousedown 同步叫 `startDragging()`；標題列唔再等 `__TAURI__` 注入先顯示；最大化圖示唔再用 textContent 換走成個 SVG。
+- **設定唔 save（例如音量）**：三重問題。(1) `restoreNativeSettings()` 只喺 `mp-native-ready` 派發先跑，而橋接只喺音樂庫載入成功先派發——載入失敗嗰陣事件永遠唔嚟，`__mpSettingsRestored` 永遠 false，音量之後一路唔 save。修法：橋接載入失敗都派發事件，前端 3 秒後備再試、失敗 1 秒重試最多 10 次。(2) Rust 關閉嗰陣直接 `exit(0)`，beforeunload 未必跑得到，最後改嘅設定寫庫 invoke 未必完成。修法：關閉先發 `app-closing`、等前端 flush 400ms 先 exit；關閉掣先 flush 再等 150ms 先 quit；音量鬆手（change）嗰下即刻寫庫，唔只靠 250ms debounce。(3) 儲存失敗以前靜靜吞咗。而家成功會記低時間 / 次數，失敗會彈 toast + 寫入「設定 → 說明 → 設定儲存」診斷行。
+- **清空完重開又出現**：`clear_library()` 只刪 tracks + playlist_tracks，唔刪 `folders` 表，啟動嗰陣背景重掃已知資料夾會將歌全部加返。修法：清空一併刪 folders（已加測試）。
+- **scrollbar 黑邊**：`::-webkit-scrollbar{width:10px}` 常駐佔位，透明軌道透出頁面近黑色底色，睇落就係一條長期存在嘅黑邊。修法：預設闊度 0（唔佔位、唔透底色），滑鼠移到可捲區域上面先變 8px 軌道 + 幼 thumb，再移到 thumb 上面變粗（border-width .25s 過渡）。
+- **拖放要手動 refresh**：主 script 用 `"use strict"`，`handleDroppedResult` 入面 `__lastHandledDropAt = now` 嗰個變數從來冇 `var` 宣告——嚴格模式下拋 `ReferenceError`，喺 `mergeNativeScan()` 之前就死咗，所以每次拖放都係「Rust 收到、診斷有反應、歌單唔出」，用戶截圖嗰句「收到拖放：1 條路徑」正正係診斷輪詢發嘅 toast，唔係合併路發嘅；輪詢嘅 5 秒後備重讀讀同一個未宣告變數一樣拋錯。修法：正式宣告返個變數；前端 `tauri://drag-drop` 收到即刻行 command 路合併 + 渲染，唔再等 2.5 秒等 Rust `mp-drop-done`（兩路之間用 2 秒簽名去重）。
+- **全屏頁捲到背後歌單**：開全屏嗰陣主畫面未鎖捲動。修法：`openNow()` 加 `body.np-open` + `documentElement.style.overflow="hidden"`，收起嗰陣先還原；全屏頁自己嘅歌詞區仍然可以捲。
+
+## 自動更新（v1.0.1 起，GitHub Releases）
+
+倉庫：**https://github.com/ark1k/player**（public，成個公開——code 同 release 都喺呢一個 repo，唔分開私人 code repo + 公開 release repo；repo 名就叫 `player`，唔叫 music-player）。
+
+程式已內置 Tauri updater（`tauri-plugin-updater` v2，公開鑰匙已寫入 `src-tauri/tauri.conf.json`，端點係 `https://github.com/ark1k/player/releases/latest/download/latest.json`）。開機 5 秒後靜默檢查一次，設定 → 說明亦有「檢查更新」掣；有新版會彈 toast，確認後下載安裝並提示重開。歌庫 / 播放清單 / 設定喺 `%APPDATA%\Music Player\`，更新唔會唔見。
+
+**更新器未正式生效住**，要完成以下步驟先得（Token 嗰部分由 Muse 另外同用戶攞，唔喺呢度處理）：
+1. 用戶（ark1k）喺 GitHub 開一個叫 `player` 嘅 **public** repo。
+2. 將呢個 project 推上去（`git push`）。
+3. 喺 repo Settings → Secrets and variables → Actions 加入 `TAURI_SIGNING_PRIVATE_KEY`（私人鑰匙全文，喺工作區 `music-player-windows-updater-private.key`，**千祈唔好公開、唔好放入 repo、唔好喺對話貼出嚟**）同 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（留空）。
+4. 打一個版本 tag 再 push（例如 `git tag v1.0.3 && git push origin v1.0.3`），`.github/workflows/release.yml` 會喺 Windows runner 上 build NSIS 安裝程式，發佈去 GitHub Releases，同時產生 updater 要嘅 `latest.json`。
+5. **第一次發佈嗰個版本都要人手安裝一次先**（由 Release 下載 NSIS 安裝程式），之後先識自己更新。每次出新版，記得將 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`package.json` 嘅版本號一齊加（例如 1.0.1 → 1.0.2），否則更新器唔會認到新版。
+
+端點未設定好 / 未發佈過任何版本嗰陣，更新檢查會優雅失敗：說明頁顯示「尚未設定更新伺服器」，唔會 crash、唔會 hang。
+
+### 2. 封面配對規則（v14–v18，原樣保留）
+- 內嵌封面優先。
+- **嚴格資料夾範圍**：每條封面規則（釘選 / 專輯名 / 檔名 / 通用）都要求
+  `img.folder === track.folder`；資料夾取自圖片相對路徑目錄，無相對路徑時
+  取釘住歌曲的資料夾。
+- 專輯名圖片只套用同一資料夾內該專輯；通用封面（cover.jpg / folder.jpg 等）
+  只套用該資料夾內唯一的專輯；無專輯的單曲只用同檔名圖片，否則無封面。
+- 單獨加入的圖片是獨立記錄，各自有自己的 object URL / 唯一 id，不按檔名去重，
+  不 revokeObjectURL；兩張同名 cover.jpg 在不同資料夾可共存。
+
+### 3. Discord Rich Presence（原生 RPC）
+- `src-tauri/src/discord.rs`：Rust 直接連本機 Discord 桌面版的本地 RPC
+  （127.0.0.1:6463–6472），不需要瀏覽器、不需要額外橋接程式。
+- 播放 / 暫停 / 切歌時更新，帶歌名、歌手、專輯、進度；沿用設定頁的選項
+  （開關、暫停時顯示、隱藏詳細資訊、狀態文字、應用程式名稱、卡片第 1/2/3 行、
+  專輯封面、徽章、時間、Client ID）。
+- 連接狀態如實回報（已連接 / Discord 未開啟 / 未填 Client ID / 錯誤），絕不假裝成功。
+
+### 4. 系統匣、迷你播放器、全域媒體鍵
+- 關閉主視窗 → 縮到系統匣，不結束程式（選單「結束」才真正退出）。
+- 系統匣左鍵顯示主視窗、右鍵選單（顯示 / 迷你播放器 / 結束）。
+- 迷你播放器是第二個視窗，可拖動、置頂（設定控制）。
+- 全域媒體鍵（播放/暫停、上一首、下一首）即使在背景也有效。
+- 單一實例：重複啟動只會喚醒已有視窗，不會多開進程。
+
+### 5. 背景省電模式（核心要求）
+見 `src/performance.js`（前端）與 `src-tauri/src/perf.rs` / `src-tauri/src/main.rs`（後端）。
+
+### 6. 切歌時全清單閃一下（已修正，Windows 版先行）
+- 成因：每次切歌 / 播放 / 暫停都呼叫 `renderPlaylist()`，把整個歌單
+  `innerHTML` 清空重建，而每行 `.track-item` 都有 `itemIn` 入場動畫，
+  於是全部歌曲同時重播一次淡入，看起來像閃一下。
+- 修正（只改 `src/index.html` 的共用前端）：
+  * 入場動畫只在歌單第一次填入時播放（`.track-list.fresh` / `#queueList.fresh`），
+    其後任何重建都不再逐行淡入；
+  * 切歌時不再重建歌單：`loadTrack()` 改為 `updatePlayingRows(old, new)`，
+    只原地切換舊歌與新歌兩行的 `active` / `playing` class；
+    底部播放器 / 全屏封面 / 歌名 / 進度由 `updateNowPlaying()` 單獨更新，
+    封面主色已按每首歌快取，只在封面來源改變時才抽取；
+    歌詞只換內容（歌詞行本身無入場動畫）；
+    接下來清單只在該頁可見時才重建，否則等切換過去時 `setPane("queue")` 再重建；
+  * 播放 / 暫停時只原地切換 `playing` class；讀到時長後只更新該行的
+    `.t-dur` 文字，不再全量重建。
+- 單擊選取 / 雙擊播放、拖動排序、心心讚好行為不變；加入 / 移除 / 排序 /
+  搜尋等結構改變時仍用全量重建（此時無入場動畫，亦不會閃）。
+- **注意**：此修正目前只在 Windows 版的 `src/index.html`，網頁版（artifact
+  `music-player`）尚未同步，應在之後以 v19 帶回網頁版。
+
+### 7. 播放完全播唔到 + 視窗拉大拉細 UI 唔跟住變（已修正）
+- **播放根因**：「加入整個資料夾」用 `<input webkitdirectory>`，只能拿到
+  File 物件、沒有磁碟絕對路徑，每首歌的 url 都是 blob URL；WebView2
+  播 blob FLAC 會失敗（`loadedmetadata` 永遠不觸發，全部 `--:--`、
+  底部 0:00/0:00、`play()` 被拒）。另外 `restoreLibrary()` 只把 Rust
+  索引放到 `window.__nativeLibrary`，從來沒有 code 讀它放進 `tracks[]`，
+  重開後歌庫根本不會出現。
+- **播放修正**：Tauri 下「加入歌曲 / 加入整個資料夾」改走原生對話框
+  （Rust `pick_files_cmd` / `pick_folder_cmd`，`tauri-plugin-dialog`），
+  拿到絕對路徑後經 Tauri asset 協定（Windows 上是
+  `http://asset.localhost/…`——Tauri 2.13 預設用 http，只有
+  `use_https_scheme` 先會係 https，`convertFileSrc`）播放磁碟檔案；
+  啟動時真正把 Rust 索引載入 `tracks[]`
+  （`loadNativeLibraryIntoTracks`），再背景重掃已知資料夾補回資料夾
+  封面、內嵌封面與歌詞。Rust 掃描時亦會抽出內嵌封面到
+  `%APPDATA%\Music Player\thumbs\`（按歌曲路徑雜湊命名）並回傳
+  `cover_path`，同名 .lrc 歌詞一併回傳；資料庫新增
+  `sample_rate_hz` / `bit_depth` / `bitrate_kbps` / `cover_path` 欄位
+  （舊資料庫自動遷移）。播放失敗時不再只顯示一句通用提示，
+  「設定 → 說明 → 播放診斷」會顯示錯誤碼、canPlayType（flac/x-flac/
+  ogg/mp3）、來源種類與網址；asset 失敗而該首歌同時有 File 時會試一次
+  blob 後備。非 Tauri（瀏覽器）時以上全部不啟用，網頁版流程不變。
+- **視窗修正**：`tauri.conf.json` 最小視窗由 900×560 改為 720×480
+  （`resizable: true` 不變）；`.app` 的 `max-width:1300px` 改為流式
+  `max-width:none; width:100%`，`.np-body` / `.np-top` 的 1280px 上限
+  移除；斷點見 1e：1100px 以下側欄收窄至 220px 兼收起音量 slider，
+  900px 以下側欄收窄至 190px 兼收起歌詞 / 隊列 / 迷你播放器掣，
+  760px 以下側欄摺成圖示欄，底部播放器全程維持單行，歌名截斷；
+  500px 以下控制鍵再縮細。歌詞左右並排在 860px 以下已會改為上下
+  排列（原有規則保留）。
+
+觸發：視窗最小化、隱藏、失去焦點、縮到系統匣，或分頁隱藏。
+背景時：
+- **頻譜完全停止**：v17 頻譜本來只在全屏封面頁開住、播放中、可見時才畫
+  （~30fps、40 柱）；背景時再加一道閘，預設一律不畫，恢復前景才繼續。
+  AudioContext / Analyser 全頁只建立一次，失敗永不重建；暫停時掛起。
+- **動畫暫停**：背景漂移、封面旋轉、脈動等 CSS 動畫全部 `animation-play-state: paused`。
+- **更新降頻**：歌詞同步 / 進度更新由即時改為每 1 秒；沒有歌詞頁可見時不更新。
+- **計時器合併**：停止所有每秒輪詢，只保留一個 5 秒低頻計時器
+  （檔案監看 debounce + 資源讀數推送）；前景時也只有 3 個活躍計時器。
+- **Discord 節流**：最多每 15 秒更新一次，且只在曲目 / 狀態改變時送
+  （discord.rs 與 perf.rs 雙重守則）。
+- **封面主色停止抽取**：背景時不跑 48×48 canvas 提取。
+- **懶載入**：EQ / 混響 / 頻譜音訊圖只在啟用時建立；歌詞搜尋只在需要時查詢；
+  封面縮圖快取上限 200 MB，可一鍵清除（只刪縮圖，不刪歌）。
+- **無逐幀開銷**：不做每幀 getComputedStyle / 漸層重建。
+
+「設定 > 效能」頁（書面語，`src/performance.js` 注入）：
+省電 / 背景模式開關、後台時停用頻譜、後台時降低更新頻率、
+閒置時暫停動畫，以及即時資源讀數（CPU %、記憶體 MB、活躍計時器數，
+由 Rust `sysinfo` 提供），另有封面快取大小與清除按鈕。
+
+## 專案結構
+
+```
+music-player-windows/
+├── README.md                  本檔案
+├── BUILD_WINDOWS.md           Windows build 步驟（必讀）
+├── package.json               @tauri-apps/cli（前端為靜態檔案，無打包器）
+├── src/
+│   ├── index.html             v18 前端原樣（已本地化 jsmediatags，見下）
+│   ├── tauri-bridge.js        原生橋接：持久化、掃描、Discord、迷你播放器
+│   ├── performance.js         效能頁 + 背景省電模式
+│   └── vendor/
+│       └── jsmediatags.min.js 本地化（原為 cdnjs CDN，離線可用）
+└── src-tauri/
+    ├── Cargo.toml             Tauri 2 + rusqlite + lofty + notify + sysinfo
+    ├── tauri.conf.json        視窗、NSIS 打包、assetProtocol、withGlobalTauri
+    ├── build.rs
+    ├── icons/                 icon.png / 128x128.png / 32x32.png
+    └── src/
+        ├── main.rs            視窗、系統匣、媒體鍵、檔案監看、Tauri 指令
+        ├── library.rs         遞迴掃描 + 標籤讀取（不複製檔案）
+        ├── store.rs           SQLite 索引（%APPDATA%/Music Player/library.db）
+        ├── discord.rs         Discord RPC 原生用戶端
+        └── perf.rs            背景模式、節流、資源讀數
+```
+
+## 離線化說明
+v18 前端原本經 CDN 載入 jsmediatags 3.9.5 與 Google Fonts。
+本專案已將 jsmediatags 下載到 `src/vendor/jsmediatags.min.js` 並改用本地路徑，
+離線亦可讀取標籤。Google Fonts 仍為線上載入，離線時會退回系統字體；
+如需完全離線，可將字體檔一併放入 `src/vendor/fonts/` 並改寫 index.html 的
+字體連結（README 保留此待辦，不假裝已完成）。
+
+## 已驗證 / 未驗證（誠實記錄）
+
+已驗證（本 Linux 虛擬機）：
+- v18 前端經 artifact inspection 確認可原樣重用；匯出的 index.html（286,383 bytes）
+  已複製到 `src/index.html`，jsmediatags 已本地化，bridge 腳本已注入。
+- `node --check` 通過：`src/tauri-bridge.js`、`src/performance.js`。
+- 主腳本語法檢查（抽出 `src/index.html` 內聯腳本，`node --check`）：通過，
+  包括切歌閃爍修正（`updatePlayingRows` / `updateRowDuration`）。
+- Rust 工具鏈已安裝（cargo 1.100.1）；`cargo check` 在 Linux VM 上**通過**（安裝 GTK/WebKit 系統庫後，只有 6 個 dead-code 警告）。
+- `cargo test`：**11 項全部通過**——舊有 6 項（壞 FLAC 掃描、內嵌封面路徑、SQLite 往返 + 遷移、混合拖放絕對路徑、位元率單位、拖放診斷往返）加新 5 項：中央歌詞檔名防撞（同名唔同資料夾）、檔名清理（非法字元 / 冇歌手）、搵唔到中央歌詞、標記擁有權檢查 + 濾走、歌詞 DB 快取寫入且重掃唔會洗走。
+- 三項新修（CSP 擋 asset 協定、靜音掣雙圖示、拖放註冊失效）已做 `node --check`（bridge / performance / 抽出的主腳本）與 grep 確認，詳見 §1f / §1g 與拖放一節。
+
+未驗證 / 不能在這裡完成：
+- **沒有產出 Windows .exe**：Tauri Windows build 需要 Windows 電腦
+  （WebView2、NSIS、MSVC）。本機為 Linux，Tauri 的 Windows 打包（NSIS）
+  只能在 Windows 完成；但 Rust 程式碼本身已在 Linux 上通過 `cargo check`，
+  核心模組亦通過功能測試（見 BUILD_WINDOWS.md）。
+- 沒有真實 FLAC / 圖片 / Discord 桌面版可供測試：掃描、封面配對、
+  Discord 連接、媒體鍵、背景資源佔用，必須在 Windows 用真檔案驗證。
+- Google Fonts 未本地化（見上）。
+
+## Build 狀態
+<!-- 由 build 流程填寫：cargo check / npm run tauri build 的實際結果 -->
+- **v1.0.3 自動更新 ACL 修復（2026-12-12）：「更新檢查失敗：Command plugin:updater|check not allowed by ACL」**——根因係 project 完全冇 `src-tauri/capabilities/` 資料夾，Tauri v2 預設唔允許任何插件指令。新增 `src-tauri/capabilities/default.json`（`core:default` + 前端實際用到的視窗操作 + `updater:default` + `process:default` + `dialog:default`，全部 17 個權限標識已對照 project 嘅 ACL 清單驗證），適用於 main 同 mini-player 視窗。版本升到 1.0.3。
+- **v1.0.2 緊急修復（2026-12-12）：「咩都撳唔到、視窗拉唔郁」**——根因唔係 overlay 蓋住，而係主 script 中途死咗：歌詞編輯器嘅 HTML（`#lyricEditor` 等）擺喺主 `<script>` 之後先出現，但 script 喺 4660 行就綁佢哋嘅掣，`$("lyricEdSave")` 係 null，嚴格模式下拋 TypeError，成個 script 即刻停——之後嘅加入 / 設定 / 標題列拖動等綁定全部冇跑到。歌單行因為由 tauri-bridge.js 另外載入所以仲撳到，呢點同用戶條片完全吻合。修法：將歌詞編輯器 HTML 移到主 script 之前；五個綁定加 null 保護；script 尾加 `window.__mpMainScriptOk = true` 標記，以後掣又撳唔到可以即刻知係咪 script 死咗。jsdom 實測：script 零錯誤、標題列顯示返、設定開到閂到、加入掣唔拋錯、全屏頁開到閂到。Rust 程式碼今次冇改過；呢部 Linux VM 而家裝唔到 GTK 開發庫（`gdk-3.0.pc` 搵唔到），`cargo check` / `cargo test` 跑唔到，唔係程式碼問題，上一批嘅 12 項 Rust 測試結果仍然有效。
+- `cargo check`（Linux VM）：**通過**（7 個 dead-code 警告），見 BUILD_WINDOWS.md「驗證記錄」。
+- `cargo build`（Linux）：**成功**（5 分 31 秒，debug 執行檔 284 MB，僅供驗證編譯，不是 Windows .exe）。
+- Windows build：待使用者在 Windows 電腦執行，見 BUILD_WINDOWS.md。
+- Windows build：待使用者在 Windows 電腦執行，見 BUILD_WINDOWS.md。

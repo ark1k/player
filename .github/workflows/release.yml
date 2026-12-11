@@ -1,0 +1,55 @@
+# 自動發佈 Windows 安裝程式 + 更新檔（Tauri updater）
+# 倉庫：https://github.com/ark1k/player（public，成個公開，code 同
+# release 都喺呢一個 repo，唔分開私人 code repo + 公開 release repo）
+# 用法：將呢個 project 推上去，喺倉庫 Settings → Secrets and variables
+# → Actions 加入
+#   TAURI_SIGNING_PRIVATE_KEY = 私人鑰匙全文（見工作區嘅
+#   music-player-windows-updater-private.key，千祈唔好公開、唔好放
+#   入 repo；公開鑰匙已經寫入 tauri.conf.json）
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD = （留空，今次把鑰匙冇設密碼）
+# 然後每次出新版，喺本機打一個版本 tag 再 push：
+#   git tag v1.0.2
+#   git push origin v1.0.2
+# 呢個 workflow 會喺 Windows runner 上 build NSIS 安裝程式，發佈去
+# GitHub Releases，同時產生 updater 要嘅 latest.json。裝咗內置更新
+# 器嘅舊版開機嗰陣就會見到新版，撳確定就自己下載安裝。
+# 注意：第一次發佈嗰個版本都要人手安裝一次先，之後先識自己更新。
+name: 發佈 Windows 版
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安裝 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 安裝 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 安裝依賴
+        run: npm install
+
+      - name: Build 並發佈到 GitHub Releases
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Music Player ${{ github.ref_name }}"
+          releaseBody: "Music Player Windows 版更新。安裝後開機即會自動檢查之後嘅更新。"
+          releaseDraft: false
+          prerelease: false
