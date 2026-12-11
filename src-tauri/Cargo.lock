@@ -2365,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "music-player"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "lofty",
  "notify",

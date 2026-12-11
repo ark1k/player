@@ -402,33 +402,42 @@
         mask-image:linear-gradient(180deg,transparent 0,#000 13%,#000 87%,transparent 100%);
       }
       .lyric-box::-webkit-scrollbar{display:none;width:0;height:0}
-      /* ---------- Windows 版：右邊 scrollbar 預設隱藏，hover 先出現 ----------
-         舊版問題（黑邊根因）：::-webkit-scrollbar 闊 10px 係常駐的——
-         即使 thumb 完全透明，條 10px 軌道槽都會一直佔住右邊位置，
-         而軌道係透明，透出嚟嘅就係頁面近黑色的底色，睇落就係一條
-         長期存在嘅黑色邊。修法：預設闊度 0（唔佔位、唔透底色，黑
-         邊消失），滑鼠移到可捲區域上面先變返 8px 軌道 + 幼 thumb，
-         再移到 thumb 上面，border 收窄令可見部分變粗（border-width
-         有 .25s 過渡，就係「由幼至粗」的動畫）。Firefox 用
-         scrollbar-width: none → thin 做同款。歌詞區 .lyric-box
-         刻意隱藏 scrollbar，上面條規則不變，呢度唔掂佢；
-         滾輪 / 觸控捲動完全唔受影響。 */
-      html,body,.np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar{scrollbar-width:none;scrollbar-color:transparent transparent}
-      html:hover,body:hover,.np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.28) transparent}
-      body.light html:hover,body.light .np-body:hover,body.light .queue-scroll:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover{scrollbar-color:rgba(36,27,58,.32) transparent}
-      ::-webkit-scrollbar{width:0;height:0;background:transparent}
+      /* ---------- Windows 版：overlay 式 scrollbar（參考片 2）----------
+         舊版問題（移位根因）：scrollbar 闊度由 0 → 8px 跳變，Chromium
+         的傳統 scrollbar 會佔用版面空間，內容闊度跟住縮，文字每次
+         都向左移。修法：闊度永遠固定 10px，唔再跳變；再加
+         scrollbar-gutter: stable 預留返條槽，等內容未滿（冇
+         scrollbar）同滿咗（有 scrollbar）嗰陣，內容闊度都一樣，
+         文字唔會移位。thumb 平時透明，滑鼠移到可捲區域先淡入
+         （.25s），移到 thumb 上面再變粗變亮——由幼至粗的動畫靠
+         border-width 收窄做到，闊度本身唔變。軌道永遠透明、無邊
+         框、無陰影，唔會有黑邊。外觀跟參考片：幼身白色圓角 pill
+         （可見約 6px），浮喺內容上面。歌詞區 .lyric-box 刻意隱藏
+         scrollbar，上面條規則不變，呢度唔掂佢；滾輪 / 觸控捲動
+         完全唔受影響。Firefox：scrollbar-width: thin 恆定，顏色
+         由透明變可見。 */
+      html,body,.np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
+      .lyric-box{overscroll-behavior:contain}
+      html:hover,body:hover,.np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
+      html:focus-within,body:focus-within,.np-body:focus-within,.queue-scroll:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
+      body.light html:hover,body.light .np-body:hover,body.light .queue-scroll:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover{scrollbar-color:rgba(36,27,58,.5) transparent}
+      ::-webkit-scrollbar{width:10px;height:10px;background:transparent}
       ::-webkit-scrollbar-track{background:transparent;border:none;box-shadow:none}
       ::-webkit-scrollbar-corner{background:transparent}
       ::-webkit-scrollbar-button{display:none;width:0;height:0}
-      ::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;border:3px solid transparent;background-clip:padding-box;transition:background-color .25s ease,border-width .25s ease}
-      html:hover::-webkit-scrollbar,body:hover::-webkit-scrollbar,.np-body:hover::-webkit-scrollbar,.queue-scroll:hover::-webkit-scrollbar,.set-side:hover::-webkit-scrollbar,.set-panes:hover::-webkit-scrollbar,.pl-sheet-list:hover::-webkit-scrollbar,.lyric-editor-rows:hover::-webkit-scrollbar,.sidebar:hover::-webkit-scrollbar{width:8px;height:8px}
-      html:hover::-webkit-scrollbar-thumb,body:hover::-webkit-scrollbar-thumb,.np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-width:2px}
-      body.light html:hover::-webkit-scrollbar-thumb,body.light .np-body:hover::-webkit-scrollbar-thumb,body.light .queue-scroll:hover::-webkit-scrollbar-thumb,body.light .set-side:hover::-webkit-scrollbar-thumb,body.light .set-panes:hover::-webkit-scrollbar-thumb,body.light .pl-sheet-list:hover::-webkit-scrollbar-thumb,body.light .lyric-editor-rows:hover::-webkit-scrollbar-thumb,body.light .sidebar:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.32);border-width:2px}
-      ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.5);border-width:1px}
-      body.light ::-webkit-scrollbar-thumb:hover{background:rgba(36,27,58,.5);border-width:1px}
+      ::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;border:2px solid transparent;background-clip:padding-box;transition:background-color .25s ease,border-width .25s ease}
+      html:hover::-webkit-scrollbar-thumb,body:hover::-webkit-scrollbar-thumb,.np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
+      body.light html:hover::-webkit-scrollbar-thumb,body.light .np-body:hover::-webkit-scrollbar-thumb,body.light .queue-scroll:hover::-webkit-scrollbar-thumb,body.light .set-side:hover::-webkit-scrollbar-thumb,body.light .set-panes:hover::-webkit-scrollbar-thumb,body.light .pl-sheet-list:hover::-webkit-scrollbar-thumb,body.light .lyric-editor-rows:hover::-webkit-scrollbar-thumb,body.light .sidebar:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.5);border-width:2px}
+      ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.85);border-width:1px}
+      body.light ::-webkit-scrollbar-thumb:hover{background:rgba(36,27,58,.75);border-width:1px}
       /* 全屏播放頁開緊嗰陣，背後主畫面鎖住唔可以捲動：滾輪只會捲
          全屏頁自己嘅內容（例如歌詞），唔會郁到背後嘅歌單。 */
       body.np-open{overflow:hidden}
+      /* 任何彈窗開緊嗰陣，背後主畫面同樣鎖住：滾輪只會捲彈窗自己
+         嘅內容，唔會郁到後面（設定 / 加入清單 / 歌詞編輯器 /
+         播放裝置都係同一把鎖，見 lockBgScroll / unlockBgScroll；
+         全屏頁繼續用上面 np-open 嗰把鎖，兩把鎖互相獨立）。 */
+      body.modal-open{overflow:hidden}
       .lyric-line{
         font-size:calc(var(--lyric-size) * 1.22);line-height:1.42;padding:16px 18px;border-radius:14px;color:var(--text);
         cursor:pointer;font-weight:600;opacity:.45;transform-origin:left center;letter-spacing:.01em;
@@ -507,7 +516,27 @@
       .swatches{display:flex;flex-wrap:wrap;gap:9px}
       .swatch{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);width:64px;padding:4px 0}
       .swatch .dot{width:44px;height:44px;border-radius:50%;border:2px solid var(--border);display:block}
-      .swatch.sel .dot{border-color:var(--accent);box-shadow:0 0 0 3px var(--surface-3)}
+      .swatch.sel .dot{border-color:var(--accent);border-width:3px;box-shadow:0 0 0 3px var(--surface-3)}
+      /* 主題 / 主色圓圈顏色：以 stylesheet class 做主來源，JS 同時
+         以 style.background property 賦值做雙重保障——唔再只依賴
+         innerHTML 字串入面嘅 style attribute。實測：喺真 Chromium
+         入面舊寫法本身 render 得正常，但用戶 Windows 機上面 13
+         個圓圈全部空心；改成呢個寫法之後，顏色由 stylesheet 直接
+         提供，就算 inline style 喺某個 WebView2 狀態下冇套用到，
+         圓圈都一樣顯示返正確顏色。 */
+      .swatch .dot[data-t="0"]{background:linear-gradient(155deg,#241047 0%,#3b1663 42%,#120826 78%,#0a0618 100%)}
+      .swatch .dot[data-t="1"]{background:linear-gradient(155deg,#4a1039 0%,#7c2158 45%,#230722 100%)}
+      .swatch .dot[data-t="2"]{background:linear-gradient(155deg,#0a2a4a 0%,#0d4d6e 48%,#020a18 100%)}
+      .swatch .dot[data-t="3"]{background:linear-gradient(155deg,#0a2e20 0%,#14532d 48%,#03120a 100%)}
+      .swatch .dot[data-t="4"]{background:linear-gradient(155deg,#4a1c07 0%,#9a3412 48%,#1c0a02 100%)}
+      .swatch .dot[data-t="5"]{background:#050505}
+      .swatch .dot[data-t="6"]{background:linear-gradient(155deg,#f3e8ff 0%,#dbeafe 55%,#fdf2f8 100%)}
+      .swatch .dot[data-a="0"]{background:linear-gradient(135deg,#f06fc0,#9d7bff)}
+      .swatch .dot[data-a="1"]{background:linear-gradient(135deg,#fb7185,#f97316)}
+      .swatch .dot[data-a="2"]{background:linear-gradient(135deg,#38bdf8,#6366f1)}
+      .swatch .dot[data-a="3"]{background:linear-gradient(135deg,#34d399,#0ea5e9)}
+      .swatch .dot[data-a="4"]{background:linear-gradient(135deg,#fbbf24,#f43f5e)}
+      .swatch .dot[data-a="5"]{background:linear-gradient(135deg,#a78bfa,#ec4899)}
       .color-row{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
       input[type="color"]{-webkit-appearance:none;appearance:none;width:46px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);padding:3px;cursor:pointer}
       input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
@@ -1844,7 +1873,7 @@
         }
         p.then(function(update){
           if(!update){
-            say("已是最新版本（v1.0.3）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
+            say("已是最新版本（v1.0.4）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
             if(manual) toast("已是最新版本");
             return;
           }
@@ -1968,6 +1997,26 @@
                入，呢度只係將個 input 還原返做顯示值）。 */
             if(settings["discord.client_id"]){
               var dc = $("discordClientId"); if(dc){ dc.value = settings["discord.client_id"]; updateDiscordPreview(); }
+            }
+            /* 背景主題 / 主色 preset：一定要喺 ui.* 迴圈之後先還原——
+               ui.bgColor / ui.accentColor 嘅還原會先套用舊嘅自訂色，
+               之後 preset 再蓋過佢；如果存嘅係 -1（自訂色 / 背景圖），
+               就唔掂，留返 ui.* 還原咗嘅自訂色。舊版完全冇存 preset，
+               撳完重開一定打回原形，呢度補返。 */
+            if(settings["player.theme_preset"] != null){
+              var tp = parseInt(settings["player.theme_preset"], 10);
+              if(isFinite(tp) && tp >= 0 && tp < PRESETS.length && !bgImageUrl){
+                applyBg(PRESETS[tp].css, PRESETS[tp].theme);
+                swWrap.querySelectorAll(".swatch").forEach(function(x, i){ x.classList.toggle("sel", i === tp); });
+              }
+            }
+            if(settings["player.accent_preset"] != null){
+              var ap = parseInt(settings["player.accent_preset"], 10);
+              if(isFinite(ap) && ap >= 0 && ap < ACCENTS.length){
+                setAccent(ACCENTS[ap].a, ACCENTS[ap].b);
+                var acEl = $("accentColor"); if(acEl) acEl.value = ACCENTS[ap].a;
+                accWrap.querySelectorAll(".swatch").forEach(function(x, i){ x.classList.toggle("sel", i === ap); });
+              }
             }
           }finally{
             __restoringSettings = false;
@@ -2234,7 +2283,7 @@
         parts.push("來源：" + (tr && tr.url ? String(tr.url) : "無"));
         parts.push("檔案路徑：" + (tr && tr.path ? tr.path : "無"));
         parts.push("來源種類：" + (tr && tr._srcKind ? tr._srcKind : "未知"));
-        parts.push("版本：Music Player 1.0.3（Tauri 2.13，asset 協定）");
+        parts.push("版本：Music Player 1.0.4（Tauri 2.13，asset 協定）");
         if(e) parts.push("audio.error code=" + e.code + " message=" + (e.message || ""));
         if(err && err.name) parts.push("play() " + err.name + "：" + (err.message || ""));
         try{
@@ -2313,6 +2362,11 @@
           '<div class="set-row-desc" id="mpUpdateLine">更新伺服器已設定：https://github.com/ark1k/player/releases/latest/download/latest.json。未發佈過任何版本嗰陣，檢查會顯示「尚未發佈任何版本」；發佈第一個版本嘅步驟見 README「自動更新」一節。</div>' +
           '<button class="mini-btn" id="btnCheckUpdate" type="button">檢查更新</button></div>';
         pane.appendChild(row6);
+        var row7 = document.createElement("div");
+        row7.className = "set-row";
+        row7.innerHTML = '<div class="set-row-text"><div class="set-row-title">封面主色（Windows 版）</div>' +
+          '<div class="set-row-desc" id="mpCoverAccentLine">尚未抽取封面主色。播放一首有封面嘅歌之後，呢度會顯示抽到嘅顏色；如果顯示「抽取失敗」，即係封面圖片讀唔到或者畫布被污染。</div></div>';
+        pane.appendChild(row7);
         var cu = $("btnCheckUpdate");
         if(cu) cu.addEventListener("click", function(){ checkForUpdates(true); });
         updateLyricsDirLine();
@@ -2681,40 +2735,60 @@
       }
       /* Draw the cover small and pick the dominant colour bucket, weighting
          buckets by saturation so greys / near-black / near-white artwork
-         borders don't win. Blob URLs are same-origin, so the canvas is clean. */
+         borders don't win. Blob URLs are same-origin, so the canvas is clean.
+         硬化（v1.0.4）：舊版 getImageData 一拋錯就直接 cb(null)，而且
+         updateNowPlaying 會將失敗都 cache 埋（_dynDone = true、
+         _dynRgb = null），之後切返嚟呢首歌都唔會再試，永遠停留喺
+         主題主色——用戶見到就係「跟隨封面主色唔 work」。而家：
+         1) getImageData 拋錯（畫布被污染）嗰陣，用
+            crossOrigin="anonymous" 再試一次（Tauri asset 協定有
+            CORS 頭，跨來源都讀到；如果連呢次都失敗先至回 null）；
+         2) 圖片 6 秒都未載入就當失敗，唔好令 _dynPending 永遠卡住；
+         3) 失敗唔 cache（見 updateNowPlaying），下次切返嚟會再試。 */
       function extractCoverColor(src, cb){
-        var img = new Image();
-        img.onload = function(){
-          try{
-            var S = 48;
-            var c = document.createElement("canvas");
-            c.width = S; c.height = S;
-            var cx = c.getContext("2d");
-            cx.drawImage(img, 0, 0, S, S);
-            var data = cx.getImageData(0, 0, S, S).data;
-            var buckets = {};
-            for(var i = 0; i < data.length; i += 4){
-              var r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
-              if(a < 200) continue;
-              if(r > 246 && g > 246 && b > 246) continue;
-              if(r < 10 && g < 10 && b < 10) continue;
-              var hsl = rgbToHsl(r, g, b);
-              var key = (r >> 5) + "," + (g >> 5) + "," + (b >> 5);
-              var bk = buckets[key] || (buckets[key] = { n:0, r:0, g:0, b:0, sat:0 });
-              bk.n++; bk.r += r; bk.g += g; bk.b += b; bk.sat += hsl.s;
+        var finished = false;
+        function finish(rgb){ if(finished) return; finished = true; cb(rgb); }
+        function attempt(crossOrigin){
+          var img = new Image();
+          var timer = setTimeout(function(){ finish(null); }, 6000);
+          img.onload = function(){
+            clearTimeout(timer);
+            try{
+              var S = 48;
+              var c = document.createElement("canvas");
+              c.width = S; c.height = S;
+              var cx = c.getContext("2d");
+              cx.drawImage(img, 0, 0, S, S);
+              var data = cx.getImageData(0, 0, S, S).data;
+              var buckets = {};
+              for(var i = 0; i < data.length; i += 4){
+                var r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+                if(a < 200) continue;
+                if(r > 246 && g > 246 && b > 246) continue;
+                if(r < 10 && g < 10 && b < 10) continue;
+                var hsl = rgbToHsl(r, g, b);
+                var key = (r >> 5) + "," + (g >> 5) + "," + (b >> 5);
+                var bk = buckets[key] || (buckets[key] = { n:0, r:0, g:0, b:0, sat:0 });
+                bk.n++; bk.r += r; bk.g += g; bk.b += b; bk.sat += hsl.s;
+              }
+              var best = null, bestScore = -1;
+              for(var k in buckets){
+                var bk2 = buckets[k];
+                var score = bk2.n * (0.35 + (bk2.sat / bk2.n) / 100);
+                if(score > bestScore){ bestScore = score; best = bk2; }
+              }
+              if(!best){ finish(null); return; }
+              finish({ r: Math.round(best.r / best.n), g: Math.round(best.g / best.n), b: Math.round(best.b / best.n) });
+            }catch(e){
+              /* 畫布被污染（例如封面 URL 同頁面唔同源）：試多次 CORS。 */
+              if(!crossOrigin){ attempt(true); } else { finish(null); }
             }
-            var best = null, bestScore = -1;
-            for(var k in buckets){
-              var bk2 = buckets[k];
-              var score = bk2.n * (0.35 + (bk2.sat / bk2.n) / 100);
-              if(score > bestScore){ bestScore = score; best = bk2; }
-            }
-            if(!best){ cb(null); return; }
-            cb({ r: Math.round(best.r / best.n), g: Math.round(best.g / best.n), b: Math.round(best.b / best.n) });
-          }catch(e){ cb(null); }
-        };
-        img.onerror = function(){ cb(null); };
-        img.src = src;
+          };
+          img.onerror = function(){ clearTimeout(timer); finish(null); };
+          if(crossOrigin) img.crossOrigin = "anonymous";
+          img.src = src;
+        }
+        attempt(false);
       }
       function applyLyricGlow(){
         var base = { r:255, g:255, b:255 };
@@ -3609,10 +3683,12 @@
         $("plSheetName").value = "";
         renderPlSheet();
         $("plSheet").hidden = false;
+        lockBgScroll("plSheet");
       }
       function closePlSheet(){
         $("plSheet").hidden = true;
         sheetTrack = -1;
+        unlockBgScroll("plSheet");
       }
       $("plSheetBackdrop").addEventListener("click", closePlSheet);
       $("plSheetCancel").addEventListener("click", closePlSheet);
@@ -3946,6 +4022,27 @@
         }
       }
       var npHideTimer = null;
+      /* ---------- 彈窗背景捲動鎖（設定 / 加入清單 / 歌詞編輯器 /
+         播放裝置）----------
+         根因：呢啲彈窗只係 toggle hidden，背後主畫面（html / body）
+         完全冇鎖，滾輪事件由彈窗冒泡落去，後面嘅歌單就跟住郁。
+         修法：計數式鎖——邊個彈窗開就 +1，閂就 -1，仲有彈窗開緊
+         就繼續鎖，全部閂晒先還原；咁就算兩個彈窗疊住開都唔會
+         提早解鎖。全屏頁繼續用自己嗰把 np-open 鎖，兩把鎖互相
+         獨立：closeNow 還原嗰陣要檢查呢把鎖仲有冇彈窗開緊。 */
+      var __modalLocks = {};
+      function lockBgScroll(key){
+        __modalLocks[key] = true;
+        document.body.classList.add("modal-open");
+        document.documentElement.style.overflow = "hidden";
+      }
+      function unlockBgScroll(key){
+        delete __modalLocks[key];
+        if(Object.keys(__modalLocks).length) return;
+        document.body.classList.remove("modal-open");
+        if(!document.body.classList.contains("np-open")) document.documentElement.style.overflow = "";
+      }
+      function bgScrollLocked(){ return Object.keys(__modalLocks).length > 0; }
       function openNow(pane){
         if(isMiniWindow){ sendMpCommand("expand"); var _w = currentTauriWindow(); if(_w) _w.hide(); return; }
         if(pane) setPane(pane);
@@ -3970,9 +4067,10 @@
         if(npHideTimer) clearTimeout(npHideTimer);
         npHideTimer = setTimeout(function(){
           ov.classList.remove("displayed"); npHideTimer = null;
-          /* 全屏頁完全收起先還原背後捲動，滑落嗰 580ms 內仍然鎖住。 */
+          /* 全屏頁完全收起先還原背後捲動，滑落嗰 580ms 內仍然鎖住。
+             但如果仲有彈窗開緊（例如設定），就繼續鎖，唔好搶先還原。 */
           document.body.classList.remove("np-open");
-          document.documentElement.style.overflow = "";
+          if(!bgScrollLocked()) document.documentElement.style.overflow = "";
         }, 580);
       }
       function toggleNow(pane){
@@ -4095,28 +4193,42 @@
         }
         /* Per-song cover colour for the player surfaces. Cached per track
            (and per cover source, since a folder cover can replace the
-           placeholder later); extracted once, then applied instantly. */
+           placeholder later); extracted once, then applied instantly.
+           失敗唔 cache：舊版連抽唔到色都設 _dynDone = true，之後切返
+           嚟呢首歌直接行 clearDynamicAccent()，永遠唔再試——用戶見到
+           就係「跟隨封面主色唔 work」。而家只有成功先 cache，失敗
+           留返 _dynDone = false，下次切返嚟會重新抽色。 */
         syncBarLike();
         if(tr.cover){
           if(tr._dynDone && tr._dynCoverSrc === tr.cover){
-            if(tr._dynRgb) applyDynamicAccent(tr._dynRgb); else clearDynamicAccent();
+            if(tr._dynRgb){ applyDynamicAccent(tr._dynRgb); updateCoverAccentLine("已套用 " + (dynCss ? dynCss.main : "") + "（《" + tr.title + "》，已快取）"); } else clearDynamicAccent();
           } else if(!tr._dynPending){
             tr._dynPending = true;
             clearDynamicAccent();
+            updateCoverAccentLine("抽取中…");
             (function(t){
               extractCoverColor(t.cover, function(rgb){
                 t._dynPending = false;
-                t._dynDone = true;
-                t._dynCoverSrc = t.cover;
-                t._dynRgb = rgb;
+                if(rgb){
+                  t._dynDone = true;
+                  t._dynCoverSrc = t.cover;
+                  t._dynRgb = rgb;
+                } else {
+                  /* 失敗唔 cache：下次切返嚟呢首歌會再試一次。 */
+                  t._dynDone = false;
+                  t._dynCoverSrc = null;
+                  t._dynRgb = null;
+                }
                 if(tracks[current] === t){
                   if(rgb) applyDynamicAccent(rgb); else clearDynamicAccent();
+                  updateCoverAccentLine(rgb ? ("已套用 " + (dynCss ? dynCss.main : "") + "（《" + t.title + "》）") : "抽取失敗：封面圖片讀唔到，或者畫布被污染。呢首歌暫時用返主題主色；切去第二首歌再切返嚟會再試。");
                 }
               });
             })(tr);
           }
         } else {
           clearDynamicAccent();
+          updateCoverAccentLine("未套用：目前歌曲沒有封面，沿用主題主色。");
         }
         var cw = $("coverWrap");
         cw.classList.remove("pop");
@@ -4614,6 +4726,7 @@
         $("lyricEdSub").textContent = tr.title + (tr.artist ? " / " + tr.artist : "") + "（儲存後寫入中央歌詞資料夾）";
         renderLyricEdRows();
         $("lyricEditor").hidden = false;
+        lockBgScroll("lyricEditor");
         if(lyricEdTimer) clearInterval(lyricEdTimer);
         lyricEdTimer = setInterval(function(){ $("lyricEdNow").textContent = fmtClockShort(audio.currentTime || 0); }, 250);
       }
@@ -4652,6 +4765,7 @@
       }
       function closeLyricEditor(){
         $("lyricEditor").hidden = true;
+        unlockBgScroll("lyricEditor");
         if(lyricEdTimer){ clearInterval(lyricEdTimer); lyricEdTimer = null; }
       }
       function saveLyricEditor(){
@@ -4849,8 +4963,8 @@
       }
 
       /* ---------------- Settings ---------------- */
-      function openSettings(){ $("settingsModal").hidden = false; $("btnSettings").setAttribute("aria-expanded", "true"); stopVizLoop(); }
-      function closeSettings(){ $("settingsModal").hidden = true; $("btnSettings").setAttribute("aria-expanded", "false"); startVizIfNeeded(); }
+      function openSettings(){ $("settingsModal").hidden = false; $("btnSettings").setAttribute("aria-expanded", "true"); lockBgScroll("settings"); stopVizLoop(); }
+      function closeSettings(){ $("settingsModal").hidden = true; $("btnSettings").setAttribute("aria-expanded", "false"); unlockBgScroll("settings"); startVizIfNeeded(); }
       $("btnSettings").addEventListener("click", openSettings);
       $("btnCloseSettings").addEventListener("click", closeSettings);
       $("settingsBackdrop").addEventListener("click", closeSettings);
@@ -4868,11 +4982,24 @@
       PRESETS.forEach(function(p, i){
         var b = document.createElement("button");
         b.type = "button"; b.className = "swatch" + (i === 0 ? " sel" : "");
-        b.innerHTML = '<span class="dot" style="background:' + p.css + '"></span>' + esc(p.name);
+        /* 圓圈顏色唔再寫入 innerHTML 嘅 style attribute：data-t 由
+           stylesheet 直接畀漸變，JS 再以 style.background property
+           賦值一次，兩層都係同一隻色。 */
+        var dot = document.createElement("span");
+        dot.className = "dot"; dot.setAttribute("data-t", String(i));
+        dot.style.background = p.css;
+        b.appendChild(dot);
+        b.appendChild(document.createTextNode(p.name));
         b.addEventListener("click", function(){
+          /* 揀 preset 嗰陣要清走自訂背景圖，否則 applyBg 會繼續用
+             張圖，撳 preset 睇落完全冇反應。 */
+          if(bgImageUrl){ URL.revokeObjectURL(bgImageUrl); bgImageUrl = null; }
           applyBg(p.css, p.theme);
           swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
           b.classList.add("sel");
+          /* 舊版 bug：preset 撳落去即刻生效，但完全冇寫庫，重開
+             一定打回原形。而家存埋 preset 編號，開機還原返。 */
+          saveNativeSetting("player.theme_preset", String(i));
         });
         swWrap.appendChild(b);
       });
@@ -4888,6 +5015,9 @@
         $("bgLayer").style.background = this.value;
         document.body.classList.remove("light");
         swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
+        /* 自訂純色唔係 preset：記低 -1，等開機嗰陣唔好用 preset 蓋過佢
+           （ui.bgColor 本身已由通用 listener 寫庫）。 */
+        saveNativeSetting("player.theme_preset", "-1");
       });
       $("btnBgImage").addEventListener("click", function(){ $("bgInput").click(); });
       $("bgInput").addEventListener("change", function(){
@@ -4902,12 +5032,16 @@
         layer.style.backgroundPosition = "center";
         document.body.classList.remove("light");
         swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
+        /* 背景圖係 session-only（檔案選擇唔可以還原），但要記低
+           theme_preset = -1，唔好等下次開機用舊 preset 蓋過 ui.bgColor。 */
+        saveNativeSetting("player.theme_preset", "-1");
         toast("背景圖片已套用");
       });
       $("btnBgClear").addEventListener("click", function(){
         if(bgImageUrl){ URL.revokeObjectURL(bgImageUrl); bgImageUrl = null; }
         applyBg(PRESETS[0].css, "dark");
         swWrap.querySelectorAll(".swatch").forEach(function(x, i){ x.classList.toggle("sel", i === 0); });
+        saveNativeSetting("player.theme_preset", "0");
       });
       $("dimRange").addEventListener("input", function(){
         document.documentElement.style.setProperty("--dim", this.value/100);
@@ -4934,12 +5068,21 @@
       ACCENTS.forEach(function(ac, i){
         var btn = document.createElement("button");
         btn.type = "button"; btn.className = "swatch" + (i === 0 ? " sel" : "");
-        btn.innerHTML = '<span class="dot" style="background:linear-gradient(135deg,' + ac.a + ',' + ac.b + ')"></span>' + esc(ac.name);
+        /* 同背景圓圈一樣：data-a 由 stylesheet 畀漸變，JS 再以
+           style.background property 賦值一次。 */
+        var dot2 = document.createElement("span");
+        dot2.className = "dot"; dot2.setAttribute("data-a", String(i));
+        dot2.style.background = "linear-gradient(135deg," + ac.a + "," + ac.b + ")";
+        btn.appendChild(dot2);
+        btn.appendChild(document.createTextNode(ac.name));
         btn.addEventListener("click", function(){
           setAccent(ac.a, ac.b);
           $("accentColor").value = ac.a;
           accWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
           btn.classList.add("sel");
+          /* 舊版 bug：同主題一樣，撳落去即刻生效但冇寫庫，重開
+             打回原形。而家存埋 preset 編號。 */
+          saveNativeSetting("player.accent_preset", String(i));
         });
         accWrap.appendChild(btn);
       });
@@ -4950,6 +5093,9 @@
       $("accentColor").addEventListener("input", function(){
         setAccent(this.value, this.value);
         accWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
+        /* 自訂主色唔係 preset：記低 -1，等開機嗰陣唔好用 preset 蓋過佢
+           （ui.accentColor 本身已由通用 listener 寫庫）。 */
+        saveNativeSetting("player.accent_preset", "-1");
       });
       $("lyricSize").addEventListener("input", function(){
         document.documentElement.style.setProperty("--lyric-size", this.value + "px");
@@ -4983,10 +5129,17 @@
       bindSwitch("swCoverAccent", true, function(v){
         coverAccentOn = v;
         var tr = tracks[current];
-        if(!v){ clearDynamicAccent(); return; }
+        if(!v){ clearDynamicAccent(); updateCoverAccentLine("已關閉：播放頁沿用主題主色。"); return; }
         if(tr && tr._dynRgb) applyDynamicAccent(tr._dynRgb);
         else if(tr) updateNowPlaying();
       });
+      /* 封面主色診斷行（設定 → 說明）：舊版抽色失敗係靜默嘅，用戶
+         只會見到顏色唔變，完全唔知係邊一步出事。而家將結果寫去
+         說明頁，等用戶可以截圖對照。 */
+      function updateCoverAccentLine(text){
+        var el = $("mpCoverAccentLine");
+        if(el) el.textContent = text;
+      }
 
       function bindSwitch(id, initial, onChange){
         var el = $(id);
@@ -5787,6 +5940,7 @@
         $("devicePop").hidden = true;
         $("btnDevice").setAttribute("aria-expanded", "false");
         $("btnDevice").classList.remove("active");
+        unlockBgScroll("devicePop");
       }
       $("btnDevice").addEventListener("click", function(e){
         e.stopPropagation();
@@ -5796,6 +5950,7 @@
           pop.hidden = false;
           $("btnDevice").setAttribute("aria-expanded", "true");
           $("btnDevice").classList.add("active");
+          lockBgScroll("devicePop");
         } else closeDevicePop();
       });
       document.addEventListener("pointerdown", function(e){

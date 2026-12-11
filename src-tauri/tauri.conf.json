@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Music Player",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "identifier": "com.musicplayer.app",
   "build": {
     "frontendDist": "../src",
@@ -66,6 +66,7 @@
     "targets": [
       "nsis"
     ],
+    "createUpdaterArtifacts": true,
     "category": "Music",
     "shortDescription": "輕量本地音樂播放器（參考式音樂庫，不複製歌曲）",
     "longDescription": "Music Player Windows 版：沿用網頁版 v18 介面，原生 Rust 後端提供參考式音樂庫、Discord Rich Presence、系統匣與省電背景模式。",

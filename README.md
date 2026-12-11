@@ -1,4 +1,4 @@
-# Music Player — Windows 版 (ALL VIBECODING)
+# Music Player — Windows 版
 
 輕量本地音樂播放器，Windows 桌面版。介面沿用網頁版 **v18**（書面語），
 後端改為原生 Rust（Tauri v2 + WebView2），解決網頁版做不到的三件事：
@@ -357,8 +357,14 @@ toast 會話返俾用戶知存咗去邊。未有歌詞嘅歌一樣可以喺編�
 1. 用戶（ark1k）喺 GitHub 開一個叫 `player` 嘅 **public** repo。
 2. 將呢個 project 推上去（`git push`）。
 3. 喺 repo Settings → Secrets and variables → Actions 加入 `TAURI_SIGNING_PRIVATE_KEY`（私人鑰匙全文，喺工作區 `music-player-windows-updater-private.key`，**千祈唔好公開、唔好放入 repo、唔好喺對話貼出嚟**）同 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（留空）。
-4. 打一個版本 tag 再 push（例如 `git tag v1.0.3 && git push origin v1.0.3`），`.github/workflows/release.yml` 會喺 Windows runner 上 build NSIS 安裝程式，發佈去 GitHub Releases，同時產生 updater 要嘅 `latest.json`。
-5. **第一次發佈嗰個版本都要人手安裝一次先**（由 Release 下載 NSIS 安裝程式），之後先識自己更新。每次出新版，記得將 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`package.json` 嘅版本號一齊加（例如 1.0.1 → 1.0.2），否則更新器唔會認到新版。
+4. 打一個版本 tag 再 push（例如 `git tag v1.0.4 && git push origin v1.0.4`），`.github/workflows/release.yml` 會喺 Windows runner 上 build NSIS 安裝程式，發佈去 GitHub Releases，同時產生 updater 要嘅 `latest.json`。
+5. **第一次發佈嗰個版本都要人手安裝一次先**（由 Release 下載 NSIS 安裝程式），之後先識自己更新。每次出新版，記得將 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`package.json` 嘅版本號一齊加（例如 1.0.3 → 1.0.4），否則更新器唔會認到新版。
+
+**v1.0.3 教訓（2026-12-12）：**v1.0.3 嘅 release 已經成功發佈，入面有 `Music.Player_1.0.3_x64-setup.exe`，但**欠缺 `latest.json`**，更新端點回傳 404，自動更新仍然未生效。成因：`tauri.conf.json` 嘅 `bundle` 未設定 `createUpdaterArtifacts`（Tauri v2 預設 false），build 嗰陣根本冇產生 updater 用嘅 `latest.json` 同簽名檔。v1.0.4 已補返 `"createUpdaterArtifacts": true`，release.yml 亦明確寫咗 `includeUpdaterJson: true`。**v1.0.4 嘅 release 應該要有 3 樣嘢**，打 tag 之後請對照檢查：
+- `Music.Player_1.0.4_x64-setup.exe`（NSIS 安裝程式）
+- `latest.json`（更新器端點要搵嘅檔案）
+- `Music.Player_1.0.4_x64-setup.exe.sig`（安裝程式嘅 minisign 簽名檔）
+v1.0.4 嘅 release 一發佈，裝咗 1.0.3 嘅 app 開機檢查就會見到 1.0.4，可以直接更新，唔使再人手安裝。
 
 端點未設定好 / 未發佈過任何版本嗰陣，更新檢查會優雅失敗：說明頁顯示「尚未設定更新伺服器」，唔會 crash、唔會 hang。
 
@@ -518,6 +524,14 @@ v18 前端原本經 CDN 載入 jsmediatags 3.9.5 與 Google Fonts。
 
 ## Build 狀態
 <!-- 由 build 流程填寫：cargo check / npm run tauri build 的實際結果 -->
+- **v1.0.4 scrollbar / 主題 / 封面主色 / 自動更新（2026-12-12）：**
+  - **設定開住會捲到背後**：彈窗只係 toggle hidden，背後主畫面完全冇鎖。修法：計數式背景捲動鎖 `lockBgScroll` / `unlockBgScroll`（設定 / 加入清單 / 歌詞編輯器 / 播放裝置四個彈窗共用，疊住開都唔會提早解鎖），`closeNow()` 還原嗰陣會檢查仲有冇彈窗開緊；全屏頁繼續用自己嗰把 `np-open` 鎖。
+  - **scrollbar 一出就推郁文字**：舊版 scrollbar 闊度由 0 → 8px 跳變，傳統 scrollbar 佔版面空間。修法：闊度永遠固定 10px + `scrollbar-gutter: stable` 預留槽位，內容闊度唔再變；thumb 平時透明，hover 先淡入（.25s），移到 thumb 上面再變粗變亮（border-width 收窄，闊度唔變）；軌道永遠透明、無黑邊。外觀跟參考片：幼身白色圓角 pill（可見約 6px），浮喺內容上面。Chrome 實測：設定面板 `.set-row` 闊度 758px，內容未滿 / 塞滿 5000px 之後都一樣，零移位。
+  - **主題頁 13 個圓圈全部空心**：喺真 Chromium 入面舊寫法本身 render 得正常（7 個背景主題 + 6 個主色嘅漸變全部有），用戶 Windows 機上面就全部空心，原因喺用戶環境重現唔到。修法：圓圈顏色改由 stylesheet class（`data-t` / `data-a`）直接提供，JS 再以 `style.background` property 賦值一次，唔再只依賴 innerHTML 字串入面嘅 style attribute；選中狀態加粗到 3px。Chrome 實測：13 個圓圈全部顯示正確顏色，撳 森林綠 / 金橙 會即刻生效（`--accent` 變 #fbbf24，選中狀態正確）。
+  - **主題 / 主色撳完重開打回原形**：舊版 preset 撳落去即刻生效，但完全冇寫庫。修法：撳 preset 存 `player.theme_preset` / `player.accent_preset` 編號，開機喺 `restoreNativeSettings` 還原（喺 ui.* 迴圈之後先套用，唔會俾舊嘅自訂色蓋過）；自訂色 / 背景圖就存 -1，等開機留返自訂色。另外修埋：揀 preset 嗰陣會清走自訂背景圖，否則 `applyBg` 會繼續用張圖，撳 preset 睇落完全冇反應。
+  - **播放頁跟隨封面主色唔 work**：套用嗰邊本身正常（Chrome 實測：set `--accent` 落 `#playerBar`，進度條 / 播放掣 / 音量條即刻變紅），問題喺抽色鏈：(1) `getImageData` 拋錯（畫布被污染）就直接回 null；(2) 失敗都會 cache（`_dynDone = true`、`_dynRgb = null`），之後切返嚟呢首歌都唔會再試。修法：拋錯嗰陣用 `crossOrigin="anonymous"` 再試一次，圖片 6 秒未載入就當失敗，失敗唔 cache（下次切返嚟會再試）；設定 → 說明加咗「封面主色」診斷行，顯示抽到嘅顏色 / 失敗原因，唔再靜默失敗。
+  - **自動更新仍然未生效（v1.0.3 release 欠 latest.json）**：`tauri.conf.json` 嘅 `bundle` 未設定 `createUpdaterArtifacts`（Tauri v2 預設 false）。修法：補返 `"createUpdaterArtifacts": true`，release.yml 明確寫咗 `includeUpdaterJson: true`；端點同公開鑰匙已核對正確。v1.0.4 嘅 release 應該要有 `Music.Player_1.0.4_x64-setup.exe` + `latest.json` + `Music.Player_1.0.4_x64-setup.exe.sig`。
+  - 版本升到 1.0.4（`tauri.conf.json` / `Cargo.toml` / `package.json` / 診斷行版本字串）。**唔好推去 GitHub、唔好打 tag**——parent 另外處理發佈。
 - **v1.0.3 自動更新 ACL 修復（2026-12-12）：「更新檢查失敗：Command plugin:updater|check not allowed by ACL」**——根因係 project 完全冇 `src-tauri/capabilities/` 資料夾，Tauri v2 預設唔允許任何插件指令。新增 `src-tauri/capabilities/default.json`（`core:default` + 前端實際用到的視窗操作 + `updater:default` + `process:default` + `dialog:default`，全部 17 個權限標識已對照 project 嘅 ACL 清單驗證），適用於 main 同 mini-player 視窗。版本升到 1.0.3。
 - **v1.0.2 緊急修復（2026-12-12）：「咩都撳唔到、視窗拉唔郁」**——根因唔係 overlay 蓋住，而係主 script 中途死咗：歌詞編輯器嘅 HTML（`#lyricEditor` 等）擺喺主 `<script>` 之後先出現，但 script 喺 4660 行就綁佢哋嘅掣，`$("lyricEdSave")` 係 null，嚴格模式下拋 TypeError，成個 script 即刻停——之後嘅加入 / 設定 / 標題列拖動等綁定全部冇跑到。歌單行因為由 tauri-bridge.js 另外載入所以仲撳到，呢點同用戶條片完全吻合。修法：將歌詞編輯器 HTML 移到主 script 之前；五個綁定加 null 保護；script 尾加 `window.__mpMainScriptOk = true` 標記，以後掣又撳唔到可以即刻知係咪 script 死咗。jsdom 實測：script 零錯誤、標題列顯示返、設定開到閂到、加入掣唔拋錯、全屏頁開到閂到。Rust 程式碼今次冇改過；呢部 Linux VM 而家裝唔到 GTK 開發庫（`gdk-3.0.pc` 搵唔到），`cargo check` / `cargo test` 跑唔到，唔係程式碼問題，上一批嘅 12 項 Rust 測試結果仍然有效。
 - `cargo check`（Linux VM）：**通過**（7 個 dead-code 警告），見 BUILD_WINDOWS.md「驗證記錄」。

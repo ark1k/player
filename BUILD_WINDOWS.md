@@ -35,7 +35,7 @@ npm run tauri build
 產出位置：
 
 ```
-src-tauri\target\release\bundle\nsis\Music Player_1.0.3_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Music Player_1.0.4_x64-setup.exe
 src-tauri\target\release\music-player.exe   # 免安裝執行檔
 ```
 
@@ -76,7 +76,7 @@ release 都喺呢一個 repo，repo 名就叫 `player`）。
    `music-player-windows-updater-private.key`，**千祈唔好公開、唔好放入
    repo、唔好喺對話貼出嚟**）同 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
    （留空，今次把鑰匙冇設密碼）。
-4. 打一個版本 tag 再 push（例如 `git tag v1.0.3 && git push origin v1.0.3`），
+4. 打一個版本 tag 再 push（例如 `git tag v1.0.4 && git push origin v1.0.4`），
    `.github/workflows/release.yml` 會喺 Windows runner 上 build NSIS 安裝
    程式，發佈去 GitHub Releases，同時產生 updater 要嘅 `latest.json`。
 5. **第一次發佈嗰個版本都要人手安裝一次先**（由 Release 下載 NSIS 安裝
@@ -256,6 +256,12 @@ release 都喺呢一個 repo，repo 名就叫 `player`）。
     會話返存咗去邊，去 `lyrics` 資料夾應該搵到 `.lrc` 檔；重開程式，呢首歌
     應該直接讀中央 `.lrc`，唔使再上網搵。
 13. v1.0.3 更新檢查驗收：去「設定 → 說明」撳「檢查更新」，應該顯示「尚未發佈任何版本」，唔應該再出現「Command plugin:updater|check not allowed by ACL」。同時確認主程式仍然正常：掣撳到、視窗拖得郁、播到歌。
+14. v1.0.4 驗收（scrollbar / 主題 / 封面主色）：
+    - 開「設定」，用滾輪捲設定面板——背後主畫面歌單唔應該郁；閂咗設定之後，主畫面應該捲得返。
+    - 歌單捲到最底再捲返上頂，留意歌名文字：scrollbar 出現 / 消失嗰陣，文字唔應該左右移位；滑鼠移到程式上面，右邊會出現一條幼身白色圓角 scrollbar（參考片 2 嗰款），移到 scrollbar 上面會變粗少少。
+    - 去「設定 → 主題」：7 個背景主題圓圈同 6 個主色圓圈全部應該顯示返自己嗰隻色（唔係空心圓），撳一個主題 / 主色會即刻生效，選中嗰個會有粗粉紅圈。撳完關閉程式再重開，揀咗嘅主題 / 主色應該仲喺度，唔會打回原形。
+    - 播兩首封面顏色唔同嘅歌，開全屏播放頁：底部進度條、播放掣同亮起嗰行歌詞嘅顏色應該跟住封面變；閂咗「播放頁跟隨封面主色」開關，就應該用返主題主色。去「設定 → 說明 → 封面主色」睇下診斷行講咩。
+15. v1.0.4 自動更新驗收：v1.0.4 嘅 GitHub Release 應該要有 3 樣嘢——`Music.Player_1.0.4_x64-setup.exe`、`latest.json`、`Music.Player_1.0.4_x64-setup.exe.sig`。裝咗 1.0.3 嘅舊版開機 5 秒後應該彈出更新提示（或者去「設定 → 說明」撳「檢查更新」，應該見到有新版，唔應該再話「Could not fetch a valid release JSON」）。
 12. v1.0.2 撳掣 / 拖動驗收（最重要）：開程式就應該見到頂部有透明標題列
     （Music Player 字樣 + 右上角最小化 / 最大化 / 關閉）。撳住頂部中間空白位
     拖郁視窗；撳「加入歌曲」「加入整個資料夾」「設定」，全部應該有反應；

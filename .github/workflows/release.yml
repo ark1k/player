@@ -53,3 +53,9 @@ jobs:
           releaseBody: "Music Player Windows 版更新。安裝後開機即會自動檢查之後嘅更新。"
           releaseDraft: false
           prerelease: false
+          # updater 檔案（latest.json + 安裝程式 .sig）一定要上傳去
+          # release，app 先識得檢查更新。tauri-action 預設會上傳，
+          # 但前提係 tauri.conf.json 嘅 bundle 開咗
+          # createUpdaterArtifacts（v1.0.3 漏咗，release 得安裝程式
+          # 冇 latest.json，更新端點 404）。呢度寫明係雙重保障。
+          includeUpdaterJson: true
