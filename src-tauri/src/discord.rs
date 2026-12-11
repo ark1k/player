@@ -166,10 +166,14 @@ mod pipe {
     use std::ffi::OsStr;
     use std::io::{self, Read, Write};
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
     use std::ptr::null_mut;
 
-    type Handle = *mut std::ffi::c_void;
-    const INVALID_HANDLE: Handle = -1isize as Handle;
+    // 注意：唔可以直接存 raw HANDLE（*mut c_void）——佢唔係 Send，
+    // 包住佢嘅 PipeStream 就唔可以做 Box<dyn IpcStream>（IpcStream
+    // 要求 Send），Windows build 會 E0277。OwnedHandle 本身係 Send，
+    // 仲會喺 drop 嗰陣自動 CloseHandle，唔使自己寫 Drop。
+    const INVALID_HANDLE: RawHandle = -1isize as RawHandle;
     const GENERIC_READ: u32 = 0x8000_0000;
     const GENERIC_WRITE: u32 = 0x4000_0000;
     const OPEN_EXISTING: u32 = 3;
@@ -184,33 +188,32 @@ mod pipe {
             lp_security_attributes: *mut std::ffi::c_void,
             dw_creation_disposition: u32,
             dw_flags_and_attributes: u32,
-            h_template_file: Handle,
-        ) -> Handle;
+            h_template_file: RawHandle,
+        ) -> RawHandle;
         fn ReadFile(
-            h_file: Handle,
+            h_file: RawHandle,
             lp_buffer: *mut u8,
             n_number_of_bytes_to_read: u32,
             lp_number_of_bytes_read: *mut u32,
             lp_overlapped: *mut u8,
         ) -> i32;
         fn WriteFile(
-            h_file: Handle,
+            h_file: RawHandle,
             lp_buffer: *const u8,
             n_number_of_bytes_to_write: u32,
             lp_number_of_bytes_written: *mut u32,
             lp_overlapped: *mut u8,
         ) -> i32;
         fn SetNamedPipeHandleState(
-            h_named_pipe: Handle,
+            h_named_pipe: RawHandle,
             lp_mode: *const u32,
             lp_max_collection_count: *const u32,
             lp_collect_data_timeout: *const u32,
         ) -> i32;
-        fn CloseHandle(h_object: Handle) -> i32;
     }
 
     pub struct PipeStream {
-        handle: Handle,
+        handle: OwnedHandle,
     }
 
     impl PipeStream {
@@ -233,11 +236,15 @@ mod pipe {
             if handle.is_null() || handle == INVALID_HANDLE {
                 return Err(io::Error::last_os_error());
             }
+            // 先驗證有效先至轉做 OwnedHandle：from_raw_handle 之後
+            // 所有權歸 OwnedHandle，drop 時自動 CloseHandle，唔可以再
+            // 手動 close，否則 double-close。
+            let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
             // 非阻塞讀：冇資料時 ReadFile 回傳 ERROR_NO_DATA，std 會對應
             // 成 WouldBlock，read_frame_timeout 輪詢等 READY。
             let mode = PIPE_NOWAIT;
             unsafe {
-                SetNamedPipeHandleState(handle, &mode, null_mut(), null_mut());
+                SetNamedPipeHandleState(handle.as_raw_handle(), &mode, null_mut(), null_mut());
             }
             Ok(Self { handle })
         }
@@ -248,7 +255,7 @@ mod pipe {
             let mut read: u32 = 0;
             let ok = unsafe {
                 ReadFile(
-                    self.handle,
+                    self.handle.as_raw_handle(),
                     buf.as_mut_ptr(),
                     buf.len() as u32,
                     &mut read,
@@ -267,7 +274,7 @@ mod pipe {
             let mut written: u32 = 0;
             let ok = unsafe {
                 WriteFile(
-                    self.handle,
+                    self.handle.as_raw_handle(),
                     buf.as_ptr(),
                     buf.len() as u32,
                     &mut written,
@@ -285,13 +292,7 @@ mod pipe {
         }
     }
 
-    impl Drop for PipeStream {
-        fn drop(&mut self) {
-            unsafe {
-                CloseHandle(self.handle);
-            }
-        }
-    }
+    // 唔使自己寫 Drop：OwnedHandle drop 時自動 CloseHandle。
 }
 
 /// 開一條 IPC 串流：Windows 試 discord-ipc-0…9 命名管道；
