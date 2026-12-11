@@ -56,6 +56,20 @@
       input,textarea,select{user-select:text;-webkit-user-select:text}
       img{-webkit-user-drag:none}
       html,body{margin:0;padding:0;width:100%}
+      /* v1.0.5：主歌單改由 .main-col 自己捲動，唔再成份文件捲——
+         視窗 scrollbar 係瀏覽器畫喺所有內容之上，連 z-index 再高嘅
+         固定元素都蓋唔住（實測：z-index 9999 嘅固定遮片都蓋唔住佢），
+         所以捲到底嗰陣條 scrollbar 一定會穿透半透明嘅底部播放器。
+         改由 .main-col 做捲動容器：佢嘅底部停喺播放器頂緣之上
+         （.app 底部 padding 預留咗播放器位置），條 scrollbar 自然
+         唔會伸入播放器下面。側欄一樣改由自己捲動，唔會被切走。 */
+      html,body{height:100%;overflow:hidden}
+      .main-col{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
+      .main-col:hover,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
+      body.light .main-col:hover,body.light .main-col:focus-within{scrollbar-color:rgba(36,27,58,.5) transparent}
+      .main-col:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
+      body.light .main-col:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.5);border-width:2px}
+      .sidebar{min-height:0;overflow-y:auto;overflow-x:hidden}
       body{
         font-family:"Outfit","Noto Sans TC",system-ui,-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;
         color:var(--text);
@@ -67,7 +81,7 @@
       button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
       input{font:inherit;color:inherit}
       button:active{transform:scale(.96)}
-      .app{max-width:none;width:100%;margin:0 auto;padding:20px 18px calc(var(--player-h) + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 34px);display:flex;gap:16px;align-items:flex-start}
+      .app{max-width:none;width:100%;height:100%;margin:0 auto;padding:20px 18px calc(var(--player-h) + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 34px);display:flex;gap:16px;align-items:stretch}
       .main-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:16px}
 
       .card{
@@ -416,18 +430,18 @@
          scrollbar，上面條規則不變，呢度唔掂佢；滾輪 / 觸控捲動
          完全唔受影響。Firefox：scrollbar-width: thin 恆定，顏色
          由透明變可見。 */
-      html,body,.np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
+      html,body,.np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar,.main-col{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
       .lyric-box{overscroll-behavior:contain}
-      html:hover,body:hover,.np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
-      html:focus-within,body:focus-within,.np-body:focus-within,.queue-scroll:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
-      body.light html:hover,body.light .np-body:hover,body.light .queue-scroll:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover{scrollbar-color:rgba(36,27,58,.5) transparent}
+      html:hover,body:hover,.np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover,.main-col:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
+      html:focus-within,body:focus-within,.np-body:focus-within,.queue-scroll:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
+      body.light html:hover,body.light .np-body:hover,body.light .queue-scroll:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover,body.light .main-col:hover{scrollbar-color:rgba(36,27,58,.5) transparent}
       ::-webkit-scrollbar{width:10px;height:10px;background:transparent}
       ::-webkit-scrollbar-track{background:transparent;border:none;box-shadow:none}
       ::-webkit-scrollbar-corner{background:transparent}
       ::-webkit-scrollbar-button{display:none;width:0;height:0}
       ::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;border:2px solid transparent;background-clip:padding-box;transition:background-color .25s ease,border-width .25s ease}
-      html:hover::-webkit-scrollbar-thumb,body:hover::-webkit-scrollbar-thumb,.np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
-      body.light html:hover::-webkit-scrollbar-thumb,body.light .np-body:hover::-webkit-scrollbar-thumb,body.light .queue-scroll:hover::-webkit-scrollbar-thumb,body.light .set-side:hover::-webkit-scrollbar-thumb,body.light .set-panes:hover::-webkit-scrollbar-thumb,body.light .pl-sheet-list:hover::-webkit-scrollbar-thumb,body.light .lyric-editor-rows:hover::-webkit-scrollbar-thumb,body.light .sidebar:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.5);border-width:2px}
+      html:hover::-webkit-scrollbar-thumb,body:hover::-webkit-scrollbar-thumb,.np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb,.main-col:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
+      body.light html:hover::-webkit-scrollbar-thumb,body.light .np-body:hover::-webkit-scrollbar-thumb,body.light .queue-scroll:hover::-webkit-scrollbar-thumb,body.light .set-side:hover::-webkit-scrollbar-thumb,body.light .set-panes:hover::-webkit-scrollbar-thumb,body.light .pl-sheet-list:hover::-webkit-scrollbar-thumb,body.light .lyric-editor-rows:hover::-webkit-scrollbar-thumb,body.light .sidebar:hover::-webkit-scrollbar-thumb,body.light .main-col:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.5);border-width:2px}
       ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.85);border-width:1px}
       body.light ::-webkit-scrollbar-thumb:hover{background:rgba(36,27,58,.75);border-width:1px}
       /* 全屏播放頁開緊嗰陣，背後主畫面鎖住唔可以捲動：滾輪只會捲
@@ -611,9 +625,15 @@
       .bar-thumb{width:52px;height:52px;border-radius:12px;object-fit:cover;flex:0 0 auto;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
       .bar-thumb-fallback{width:52px;height:52px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
       .bar-thumb-fallback svg{width:23px;height:23px}
-      .bar-meta{flex:1 1 auto;min-width:0}
-      .bar-title{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .bar-artist{font-size:13px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      /* v1.0.5：歌名 / 歌手名靜態截斷 + 省略號（跟 Apple Music 網頁版）。
+         舊版雖然每行已有 ellipsis，但 .bar-meta / .bar-info 冇 overflow
+         夾住，個別狀態下長標題仍可穿出盒外、壓住隔離啲掣。而家兩層都
+         加 overflow:hidden 作最後防線，標題行本身亦加 min-width:0；
+         唔用跑馬燈。 */
+      .bar-meta{flex:1 1 auto;min-width:0;overflow:hidden}
+      .bar-info{overflow:hidden}
+      .bar-title{font-weight:700;font-size:15px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .bar-artist{font-size:13px;color:var(--text-dim);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .bar-chev{flex:0 0 auto;color:var(--text-faint);display:inline-flex;transition:transform .35s var(--ease-out)}
       .bar-chev svg{width:20px;height:20px}
       .bar-chev.open{transform:rotate(180deg)}
@@ -724,8 +744,10 @@
       .queue-note{font-size:13px;color:var(--text-faint);margin-bottom:8px}
 
       /* ---------- Drop overlay / toast ---------- */
+      /* v1.0.5：overlay 只蓋歌單內容區，唔蓋頂部功能掣。位置由 JS
+         按 .panel 實際範圍計（showDrop），呢度只係後備值。 */
       #dropOverlay{
-        position:fixed;inset:14px;z-index:60;border:2.5px dashed var(--accent);border-radius:26px;
+        position:fixed;top:150px;left:14px;right:14px;bottom:calc(var(--player-h) + 14px);z-index:60;border:2.5px dashed var(--accent);border-radius:26px;
         background:rgba(10,6,26,.72);display:none;align-items:center;justify-content:center;text-align:center;pointer-events:none;
         font-size:20px;font-weight:800;color:#fff;backdrop-filter:blur(3px);padding:20px;
       }
@@ -822,8 +844,9 @@
       /* ---------- 迷你播放器：細橫條 ---------- */
       #miniPlayer{position:fixed;right:16px;bottom:calc(var(--player-h) + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 14px);z-index:65;width:360px;height:64px;max-width:calc(100vw - 24px);border-radius:16px;overflow:hidden;border:1px solid var(--border);box-shadow:var(--shadow);background:rgba(20,14,40,.92);backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);cursor:grab;animation:riseIn .35s var(--ease-out) both;text-align:left}
       #miniPlayer[hidden]{display:none}
-      .mini-prog-top{position:absolute;top:0;left:0;right:0;height:3px;background:rgba(255,255,255,.14);z-index:2}
-      .mini-prog-top i{display:block;height:100%;background:var(--accent);width:0%}
+      /* v1.0.5：進度線改到底部（舊版喺頂部），跟參考格式。 */
+      .mini-prog{position:absolute;bottom:0;left:0;right:0;height:3px;background:rgba(255,255,255,.14);z-index:2}
+      .mini-prog i{display:block;height:100%;background:var(--accent);width:0%}
       .mini-inner{position:relative;z-index:1;display:flex;align-items:center;gap:10px;height:100%;padding:7px 10px 6px 8px}
       .mini-thumb{width:48px;height:48px;border-radius:10px;object-fit:cover;flex:0 0 auto;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
       .mini-meta{flex:1;min-width:0}
@@ -837,9 +860,11 @@
       #miniPlay{width:40px;height:40px;background:var(--text);color:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.35)}
       #miniPlay:hover{background:var(--text)}
       #miniPlay svg{width:18px;height:18px}
-      .mini-ctls-extra{display:none;align-items:center;gap:2px;flex:0 0 auto}
-      .mini-ctls-extra button{width:30px;height:30px;min-height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--text-dim)}
-      .mini-ctls-extra button:hover{background:var(--surface-3);color:var(--text)}
+      /* v1.0.5：hover 先出現嘅釘選 / 放大 / 關閉，改放喺一個小黑框入面
+         （黑色圓角容器，hover 先顯示，唔 hover 就收起）。 */
+      .mini-ctls-extra{display:none;align-items:center;gap:2px;flex:0 0 auto;background:rgba(8,8,10,.92);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:3px 4px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+      .mini-ctls-extra button{width:30px;height:30px;min-height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
+      .mini-ctls-extra button:hover{background:rgba(255,255,255,.16);color:#fff}
       .mini-ctls-extra svg{width:15px;height:15px}
       .mini-ctls-extra button.on{color:var(--accent)}
       #miniPlayer:hover .mini-ctls-extra{display:flex}
@@ -999,6 +1024,8 @@
       .tb-btn{width:46px;min-height:0;border-radius:0;display:inline-flex;align-items:center;justify-content:center;
         color:var(--text-dim);font-size:12px}
       .tb-btn svg{width:12px;height:12px}
+      .tb-btn.gear{width:40px}
+      .tb-btn.gear svg{width:16px;height:16px}
       .tb-btn:hover{background:rgba(255,255,255,.08);color:var(--text)}
       .tb-btn.close:hover{background:#e81123;color:#fff}
       body.mp-tauri .app{padding-top:calc(var(--tb-h) + 16px)}
@@ -1037,6 +1064,7 @@
       </button>
       <span class="tb-drag" data-tauri-drag-region><span class="tb-logo">♪</span><span class="tb-title">Music Player</span></span>
       <span class="tb-btns tb-nodrag">
+        <button class="tb-btn gear tb-nodrag" id="tbSettings" type="button" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button class="tb-btn tb-nodrag" id="tbMin" type="button" aria-label="最小化"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1 6h10"/></svg></button>
         <button class="tb-btn tb-nodrag" id="tbMax" type="button" aria-label="最大化或還原"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="1.5" width="9" height="9" rx="0.5"/></svg></button>
         <button class="tb-btn close tb-nodrag" id="tbClose" type="button" aria-label="關閉"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
@@ -1119,6 +1147,7 @@
             <button class="set-nav-item" type="button" data-spane="discord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="set-nav-name">Discord</span></button>
             <div class="set-group">其他</div>
             <button class="set-nav-item" type="button" data-spane="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="set-nav-name">說明</span></button>
+            <button class="set-nav-item" type="button" data-spane="diag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="set-nav-name">診斷</span></button>
           </div>
           <div class="set-main">
             <div class="set-main-head">
@@ -1284,7 +1313,7 @@
                 <div class="set-subhead">連接 Discord</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord 應用程式 Client ID</div><div class="set-row-desc">在 Discord 開發者頁面建立應用程式後取得的 Client ID，用於本機 Rich Presence 連接。</div></div><input class="dc-input" id="discordClientId" type="text" inputmode="numeric" maxlength="24" placeholder="例如 123456789012345678" aria-label="Discord Client ID" /></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">連接狀態</div><div class="dc-status" id="discordConnStatus">未連接。開啟 Rich Presence 並填入 Client ID 後，可嘗試連接已開啟的 Discord 桌面版。</div></div><span style="display:flex;gap:8px;flex:0 0 auto"><button class="mini-btn primary" id="btnDiscordConnect" type="button">連接 Discord</button><button class="mini-btn" id="btnDiscordCopy" type="button">複製目前狀態</button></span></div>
-                <p class="dc-note">說明：播放時上方預覽會即時跟隨目前歌曲。網頁版會嘗試透過本機連接（127.0.0.1:6463）將狀態送到 Discord 桌面版；若瀏覽器或 Discord 未開放此連接，狀態會顯示為未連接，設定與預覽會保留，之後的 Windows 版本可直接使用 Discord RPC 連接，不受瀏覽器限制。</p>
+                <p class="dc-note">Windows 版經 Discord 命名管道（discord-ipc）直接連接本機 Discord 桌面版。第一次用之前，要去 discord.com/developers 建立一個 Application，將佢嘅 Application ID 填入上面「Client ID」，再喺 Discord「設定 → 活動隱私」開住「以狀態訊息顯示目前活動」，然後撳「連接 Discord」。Discord 後開都唔使重開播放器，切歌嗰陣會自動再試；連接狀態見「設定 → 診斷 → Discord 連接」。網頁版會嘗試經 127.0.0.1:6463 連接，但瀏覽器同 Discord 未必開放呢個連接。</p>
               </div>
               <!-- Help -->
               <div class="set-pane" id="pane-help">
@@ -1294,7 +1323,7 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">資料夾封面</div><div class="set-row-desc">所有封面配對都以資料夾為範圍：每張圖片只會套用到與它同一個資料夾內的歌曲，絕不會跨資料夾共用。圖片所屬的資料夾以它的相對路徑（webkitRelativePath）的目錄部分判斷；圖片沒有相對路徑時，就以該次單獨加入所釘住那首歌的資料夾為準。成個資料夾一次過加入時亦一樣，只會在同一個資料夾內配對。如果歌曲本身沒有內嵌封面，封面會按每首歌檔案內的專輯標籤套用，不會一次過套用到全部歌曲：圖片檔名與專輯名稱相同，會套用到同一資料夾內該專輯的歌曲；cover.jpg、folder.jpg、album.jpg、front.jpg 等通用封面，只會套用到該資料夾內唯一的專輯。沒有專輯標籤的單曲只會使用同一資料夾內與自己檔名相同的圖片，否則保持無封面，不會共用其他歌曲或其他資料夾的圖片。如果圖片是在歌曲加入之後才單獨加入（該次沒有同時加入歌曲），會當作一次獨立的設定動作，只套用到該圖片自己資料夾內的一首歌：當時有點選而又同資料夾的歌曲就套到該首，否則套到同資料夾內正在播放的一首；若該首已經有單獨加入的圖片，就會改為套到同資料夾內最新加入而未有專屬圖片的歌曲。所以兩張不同的圖片即使同名（例如都叫 cover.jpg），只要分別位於不同資料夾，分開加入時就會各自套用到自己資料夾的那首歌，各自保留自己那張圖：不會被當作重複而忽略，先前歌曲的封面亦不會被撤銷、覆蓋或改走。已套用的圖片之後再加入其他歌曲，既不會消失，亦不會共用。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">檔案只在本機播放</div><div class="set-row-desc">所有檔案只會在你的裝置上播放，不會上傳到任何伺服器。播放器不會複製或儲存歌曲檔案本身；Windows 版會將歌曲路徑與標籤記入本機音樂庫（%APPDATA%\Music Player\library.db），關閉程式後重開仍在，讚好的歌曲、播放清單與設定亦會保留。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌曲資訊</div><div class="set-row-desc">歌曲列表會顯示格式；取樣率（kHz）、位深（bit）與位元率（kbps）會顯示在全屏播放頁的封面下方標籤。播放器會先讀取檔案內嵌的歌名、歌手、專輯與封面資料；檔案沒有這些資料時，會以檔案名拆分歌名與歌手。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord Rich Presence</div><div class="set-row-desc">在「設定 → Discord」開啟後，個人資料卡預覽會即時跟隨目前播放的歌曲、歌手、專輯、封面與進度，並可自訂狀態文本、應用程式名稱、卡片每一行、徽章與是否顯示時間。網頁版會嘗試連接本機 Discord 桌面版；若瀏覽器未開放連接，設定與預覽會保留，Windows 版可直接使用 Discord RPC。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord Rich Presence</div><div class="set-row-desc">在「設定 → Discord」開啟後，個人資料卡預覽會即時跟隨目前歌曲、歌手、專輯、封面與進度，並可自訂狀態文本、應用程式名稱、卡片每一行、徽章與是否顯示時間。Windows 版要先去 discord.com/developers 建立 Application，將 Client ID 填入「設定 → Discord」，再喺 Discord 開住「以狀態訊息顯示目前活動」，先會喺個人檔案顯示；連接狀態見「設定 → 診斷 → Discord 連接」。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">底部播放器</div><div class="set-row-desc">點擊底部播放器左側的歌曲資訊可展開全屏播放頁，再點擊即可收起。底部進度條只有一條幼線，將滑鼠移到進度條上，游標位置會顯示該處的時間（0:00 格式）；目前時間與歌曲總長顯示在進度控制旁。歌名右邊的心形按鈕可將目前歌曲加入或移出「讚好的歌曲」。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">全屏播放頁</div><div class="set-row-desc">全屏播放頁頂部可切換「歌詞」與「接下來播放」；底部播放器的歌詞與清單按鈕同樣是切換按鈕，再按一次會回到封面畫面，而不是收起播放頁。播放頁的進度條、播放按鈕與亮起歌詞的顏色會跟隨目前歌曲封面的主調顏色，可在「設定 → 主題 → 播放頁跟隨封面主色」關閉。</div></div></div>
                 <div class="set-subhead">鍵盤快捷鍵</div>
@@ -1313,6 +1342,11 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調與清除歌詞的按鈕。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會以歌曲的歌名與歌手，先向 LRCLIB 搜尋附同步時間的歌詞，並按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步及歌曲長度是否接近；LRCLIB 找不到時才改向 lyrics.ovh 搜尋純文字歌詞。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。</div></div></div>
+              </div>
+              <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
+              <div class="set-pane" id="pane-diag">
+                <div class="set-subhead">診斷</div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-desc">播放、拖放、媒體鍵、設定儲存、封面主色、歌詞資料夾、Discord 連接與更新檢查嘅狀態集中喺呢度；一般使用教學留喺「說明」頁。</div></div></div>
               </div>
             </div>
           </div>
@@ -1559,7 +1593,7 @@
          視窗會橫向展開，高度固定 64px（tauri.conf.json minHeight =
          maxHeight = 64），只可以橫向拉闊。 -->
     <div id="miniPlayer" hidden>
-      <div class="mini-prog-top"><i id="miniProgFill"></i></div>
+      <div class="mini-prog"><i id="miniProgFill"></i></div>
       <div class="mini-inner">
         <img class="mini-thumb" id="miniThumb" alt="" style="display:none" />
         <span class="bar-thumb-fallback" id="miniThumbFallback" style="width:48px;height:48px;border-radius:10px" aria-hidden="true">
@@ -1873,7 +1907,7 @@
         }
         p.then(function(update){
           if(!update){
-            say("已是最新版本（v1.0.4）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
+            say("已是最新版本（v1.0.5）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
             if(manual) toast("已是最新版本");
             return;
           }
@@ -1998,6 +2032,27 @@
             if(settings["discord.client_id"]){
               var dc = $("discordClientId"); if(dc){ dc.value = settings["discord.client_id"]; updateDiscordPreview(); }
             }
+            /* 自訂背景圖（v1.0.5）：player.bg_image 存嘅係 Rust 複製咗去
+               %APPDATA%\Music Player\backgrounds\ 嘅絕對路徑，唔係
+               blob URL，所以重開可以還原。一定要喺 preset 之前處理：
+               有存圖就唔套 preset；張圖之後刪咗就清設定，套返 preset。 */
+            var savedBgPath = settings["player.bg_image"] ? String(settings["player.bg_image"]) : "";
+            if(savedBgPath){
+              bgImageUrl = nativeAsset(savedBgPath);
+              applyBg("", "dark");
+              swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
+              var bgProbe = new Image();
+              bgProbe.onerror = function(){
+                bgImageUrl = null;
+                saveNativeSetting("player.bg_image", "");
+                var tp2 = parseInt(settings["player.theme_preset"], 10);
+                if(isFinite(tp2) && tp2 >= 0 && tp2 < PRESETS.length){
+                  applyBg(PRESETS[tp2].css, PRESETS[tp2].theme);
+                  swWrap.querySelectorAll(".swatch").forEach(function(x, i){ x.classList.toggle("sel", i === tp2); });
+                } else { applyBg(PRESETS[0].css, "dark"); }
+              };
+              bgProbe.src = bgImageUrl;
+            }
             /* 背景主題 / 主色 preset：一定要喺 ui.* 迴圈之後先還原——
                ui.bgColor / ui.accentColor 嘅還原會先套用舊嘅自訂色，
                之後 preset 再蓋過佢；如果存嘅係 -1（自訂色 / 背景圖），
@@ -2005,7 +2060,7 @@
                撳完重開一定打回原形，呢度補返。 */
             if(settings["player.theme_preset"] != null){
               var tp = parseInt(settings["player.theme_preset"], 10);
-              if(isFinite(tp) && tp >= 0 && tp < PRESETS.length && !bgImageUrl){
+              if(isFinite(tp) && tp >= 0 && tp < PRESETS.length && !savedBgPath){
                 applyBg(PRESETS[tp].css, PRESETS[tp].theme);
                 swWrap.querySelectorAll(".swatch").forEach(function(x, i){ x.classList.toggle("sel", i === tp); });
               }
@@ -2102,6 +2157,9 @@
       /* 掃描結果共用處理：合併入歌單、配對歌詞、單獨圖片釘選封面、
          toast 講明加咗幾多首。JS 拖放路同 Rust mp-drop-done 路共用。 */
       function handleDroppedResult(result, paths){
+        /* v1.0.5：拖放完成（成功 / 搵唔到歌 / 失敗）都要即刻收起 overlay，
+           唔可以 hold 住。 */
+        hideDrop();
         /* 兩路可能先後完成同一批拖放（Rust 路快、JS command 路慢），
            第二個結果只會重複合併 + 重複 toast，所以用處理簽名再去重一次。 */
         var sig = __dropSig(paths), now = Date.now();
@@ -2184,7 +2242,7 @@
         if(!N || !N.addDroppedPaths) return;
         toast("正在加入拖放的檔案…");
         N.addDroppedPaths(paths).then(function(r){ handleDroppedResult(r, paths); })
-          .catch(function(e){ toast("加入拖放檔案失敗：" + (e && e.message ? e.message : e)); });
+          .catch(function(e){ hideDrop(); toast("加入拖放檔案失敗：" + (e && e.message ? e.message : e)); });
       }
       var __mpDropRegistered = false, __mpDropRetries = 0, __mpDropTimer = null;
       function setupNativeDrop(){
@@ -2199,13 +2257,16 @@
            handleDroppedResult 嘅 2 秒簽名去重，邊路先到都即刻出歌。 */
         tauriListen("tauri://drag-drop", function(e){
           var paths = e && e.payload && (e.payload.paths || e.payload);
+          hideDrop(); /* 收到 drop，overlay 任務完成，即刻收起 */
           if(paths && paths.length){ __lastFrontendDropAt = Date.now(); nativeAddDroppedPaths(paths); }
         });
         tauriListen("mp-drop-paths", function(e){
           var paths = e && e.payload;
+          hideDrop(); /* 收到 drop，overlay 任務完成，即刻收起 */
           if(paths && paths.length){ __lastFrontendDropAt = Date.now(); nativeAddDroppedPaths(paths); }
         });
         tauriListen("mp-drop-failed", function(e){
+          hideDrop(); /* 拖放失敗都要收起 overlay，返去正常歌單畫面 */
           var msg = e && e.payload ? String(e.payload) : "未知錯誤";
           toast("加入拖放檔案失敗：" + msg);
         });
@@ -2219,7 +2280,7 @@
           __lastFrontendDropAt = Date.now();
           handleDroppedResult(p, p.paths);
         });
-        tauriListen("tauri://drag-enter", function(){ var o = $("dropOverlay"); if(o) o.classList.add("show"); });
+        tauriListen("tauri://drag-enter", function(){ showDrop(); });
         tauriListen("tauri://drag-leave", function(){ var o = $("dropOverlay"); if(o) o.classList.remove("show"); });
         return true;
       }
@@ -2258,6 +2319,7 @@
             /* Rust 收到拖放，但前端事件路完全冇反應（監聽器漏咗）：
                呢度補一個 toast，等用戶知事件其實有入到。 */
             if(d.drop.at_secs * 1000 > __lastDiagDropAt){
+              hideDrop(); /* 最後防線：Rust 收到拖放但前端事件路漏咗，overlay 一樣要收起 */
               if(Date.now() - __lastFrontendDropAt > 5000) toast("收到拖放：" + d.drop.count + " 條路徑");
               /* 最後防線：Rust 記低拖放，但前端 5 秒內完全冇成功合併
                  過（合併路斷咗），就直接由資料庫重讀，唔使用戶手動
@@ -2265,6 +2327,13 @@
               if(Date.now() - __lastHandledDropAt > 5000) refreshNativeLibrary();
               __lastDiagDropAt = d.drop.at_secs * 1000;
             }
+          }
+          if(d.discord_status != null){
+            var ds = String(d.discord_status || "");
+            var dlabel = ds === '"connected"' ? "已連接" : ds === '"discord_not_running"' ? "未連接" : ds === '"no_client_id"' ? "未連接" : "連接失敗";
+            var dmsg = "Discord：" + dlabel + (d.discord_detail ? "——" + d.discord_detail : "");
+            updateDiscordDiagLine(dmsg);
+            if(discordConnected !== (ds === '"connected"')){ discordConnected = (ds === '"connected"'); updateDiscordConnUI(); }
           }
           var mreg = (d.media_key_reg || []).map(function(r){ return r[0] + "：" + r[1]; }).join("；");
           var mlast = d.media_key_last ? ("最後收到 " + d.media_key_last[0] + "（" + fmtDiagTime(d.media_key_last[1]) + "）") : "未收到任何媒體鍵";
@@ -2283,7 +2352,7 @@
         parts.push("來源：" + (tr && tr.url ? String(tr.url) : "無"));
         parts.push("檔案路徑：" + (tr && tr.path ? tr.path : "無"));
         parts.push("來源種類：" + (tr && tr._srcKind ? tr._srcKind : "未知"));
-        parts.push("版本：Music Player 1.0.4（Tauri 2.13，asset 協定）");
+        parts.push("版本：Music Player 1.0.5（Tauri 2.13，asset 協定）");
         if(e) parts.push("audio.error code=" + e.code + " message=" + (e.message || ""));
         if(err && err.name) parts.push("play() " + err.name + "：" + (err.message || ""));
         try{
@@ -2311,6 +2380,11 @@
         var el = $("mpMediaDiagLine");
         if(el) el.textContent = text;
       }
+      function updateDiscordDiagLine(text){
+        window.__mpDiscordDiag = text;
+        var el = $("mpDiscordDiagLine");
+        if(el) el.textContent = text;
+      }
       /* 中央歌詞資料夾路徑（Windows 版）：啟動嗰陣由 Rust 決定——exe 目錄 /
          lyrics 優先，寫唔入（例如 Program Files）就退回 %APPDATA% 後備。
          呢行等用戶搵到編輯 / 匯出咗嘅 .lrc 檔喺邊。 */
@@ -2329,7 +2403,7 @@
         }).catch(function(){ __lyricsDirShown = false; });
       }
       function ensureDiagLine(){
-        var pane = $("pane-help");
+        var pane = $("pane-diag");
         if(!pane || $("mpDiagLine")) return;
         var row = document.createElement("div");
         row.className = "set-row";
@@ -2367,12 +2441,25 @@
         row7.innerHTML = '<div class="set-row-text"><div class="set-row-title">封面主色（Windows 版）</div>' +
           '<div class="set-row-desc" id="mpCoverAccentLine">尚未抽取封面主色。播放一首有封面嘅歌之後，呢度會顯示抽到嘅顏色；如果顯示「抽取失敗」，即係封面圖片讀唔到或者畫布被污染。</div></div>';
         pane.appendChild(row7);
+        var row8 = document.createElement("div");
+        row8.className = "set-row";
+        row8.innerHTML = '<div class="set-row-text"><div class="set-row-title">Discord 連接（Windows 版）</div>' +
+          '<div class="set-row-desc" id="mpDiscordDiagLine">尚未連接 Discord。喺「設定 → Discord」填好 Client ID 並開啟 Discord 桌面版之後，呢度會顯示連接狀態同原因。</div></div>';
+        pane.appendChild(row8);
         var cu = $("btnCheckUpdate");
         if(cu) cu.addEventListener("click", function(){ checkForUpdates(true); });
         updateLyricsDirLine();
         updateSettingsSaveLine();
       }
       function reportPlaybackError(err){
+        /* v1.0.5：AbortError 唔係播放失敗——只係上一個 play() 被新嘅
+           load / pause 中斷（例如媒體鍵 double-fire 連續切兩首歌）。
+           呢種情況唔應該彈「無法播放此檔案格式」，亦唔應該行 blob 後備
+           （再換 src 只會再中斷多次）。只更新診斷行，等用戶知發生過咩事。 */
+        if(err && err.name === "AbortError"){
+          updateDiagLine(playbackDiagText(err) + " ｜ （已忽略：上一個播放請求被新操作中斷，唔係檔案格式問題）");
+          return;
+        }
         var tr = tracks[current];
         /* 後備鏈：asset 失敗、而該首歌同時有 File（網頁式加入）時，試一次 blob。 */
         if(tr && tr.file && tr._srcKind === "asset" && !tr._triedBlobFallback){
@@ -2386,7 +2473,7 @@
         }
         var text = playbackDiagText(err);
         updateDiagLine(text);
-        toast("播放失敗：" + (audio.error ? "錯誤碼 " + audio.error.code : "無法播放此檔案格式") + "（詳情見「設定 → 說明 → 播放診斷」）");
+        toast("播放失敗：" + (audio.error ? "錯誤碼 " + audio.error.code : "無法播放此檔案格式") + "（詳情見「設定 → 診斷 → 播放診斷」）");
       }
       /* Rust TrackMeta / StoredTrack -> v18 track 物件。
          file 為 null：原生歌沒有 File 物件，標籤、時長、取樣率、位深、
@@ -4156,7 +4243,9 @@
           if($("lyrTitle")){ $("lyrTitle").textContent = "尚未選擇歌曲"; $("lyrArtist").textContent = ""; $("lyrAlbum").textContent = ""; $("lyrCoverImg").style.display = "none"; $("lyrCoverFallback").style.display = "flex"; }
           if($("qTitle")){ $("qTitle").textContent = "尚未選擇歌曲"; $("qArtist").textContent = ""; $("qAlbum").textContent = ""; $("qCoverImg").style.display = "none"; $("qCoverFallback").style.display = "flex"; }
           $("barTitle").textContent = "尚未選擇歌曲";
+          $("barTitle").title = "";
           $("barArtist").textContent = "點擊上方「加入歌曲」開始";
+          $("barArtist").title = "";
           $("barThumb").style.display = "none";
           $("barThumbFallback").style.display = "flex";
           $("npBg").style.backgroundImage = "linear-gradient(155deg,#241047,#120826)";
@@ -4173,7 +4262,9 @@
         if($("qTitle")){ $("qTitle").textContent = tr.title; $("qArtist").textContent = tr.artist || "未知歌手"; $("qAlbum").textContent = tr.album || ""; }
         refreshFmtBadge();
         $("barTitle").textContent = tr.title;
+        $("barTitle").title = tr.title;
         $("barArtist").textContent = (tr.artist || "未知歌手") + (tr.album ? " · " + tr.album : "");
+        $("barArtist").title = $("barArtist").textContent;
         if(tr.cover){
           $("coverImg").src = tr.cover; $("coverImg").style.display = "block";
           $("coverFallback").style.display = "none";
@@ -4332,7 +4423,12 @@
         if(isFinite(audio.duration) && audio.duration > 0){
           var pct = (audio.currentTime / audio.duration) * 1000;
           var seek = $("seek");
-          if(document.activeElement !== seek){ seek.value = pct; setFill(seek, audio.currentTime / audio.duration * 100); }
+          /* v1.0.5：進度條卡死根因——舊版用 document.activeElement !== seek
+             判斷「用戶係咪拖緊」。撳完進度條，個掣會一直留喺 focus，
+             之後每次 timeupdate 都跳過 seek.value / setFill，進度條 UI
+             就永遠停喺撳嗰個位（歌繼續播，時間文字照行）。改用真正嘅
+             拖動旗標 __seekScrubbing：拖緊嗰陣先唔搶位置，放開即刻跟返。 */
+          if(!__seekScrubbing){ seek.value = pct; setFill(seek, audio.currentTime / audio.duration * 100); }
         }
         $("timeCur").textContent = fmtTime(audio.currentTime);
         emitMpState();
@@ -4355,8 +4451,21 @@
         }
       });
       seek.addEventListener("change", function(){
+        __seekScrubbing = false;
         if(isFinite(audio.duration) && audio.duration > 0) audio.currentTime = (seek.value/1000) * audio.duration;
       });
+      /* 拖動旗標（見 timeupdate 註解）：pointerdown / keydown 開始，
+         pointerup / keyup / change / blur / pointercancel 結束。blur
+         係安全網——就算某個結束事件走失咗，掣一失焦就一定唔再係拖緊。 */
+      var __seekScrubbing = false;
+      seek.addEventListener("pointerdown", function(){ __seekScrubbing = true; });
+      seek.addEventListener("mousedown", function(){ __seekScrubbing = true; });
+      seek.addEventListener("pointerup", function(){ __seekScrubbing = false; });
+      seek.addEventListener("mouseup", function(){ __seekScrubbing = false; });
+      seek.addEventListener("pointercancel", function(){ __seekScrubbing = false; });
+      seek.addEventListener("keydown", function(){ __seekScrubbing = true; });
+      seek.addEventListener("keyup", function(){ __seekScrubbing = false; });
+      seek.addEventListener("blur", function(){ __seekScrubbing = false; });
       /* Hover tooltip on the thin progress line: show the time at the hovered position */
       (function(){
         var wrap = $("seekWrap"), tip = $("seekTooltip");
@@ -4855,7 +4964,22 @@
 
       var dragDepth = 0;
       function hideDrop(){ dragDepth = 0; $("dropOverlay").classList.remove("show"); }
-      window.addEventListener("dragenter", function(e){ e.preventDefault(); dragDepth++; $("dropOverlay").classList.add("show"); });
+      /* v1.0.5：overlay 只係歌單內容區——按 .panel 實際範圍定位，
+         頂部功能掣（加入歌曲 / 加入整個資料夾 / 設定）同標題列唔會被蓋住。 */
+      function showDrop(){
+        var o = $("dropOverlay"); if(!o) return;
+        var panel = document.querySelector(".panel");
+        if(panel){
+          var r = panel.getBoundingClientRect();
+          o.style.top = Math.max(0, r.top + 6) + "px";
+          o.style.left = Math.max(0, r.left + 6) + "px";
+          o.style.width = Math.max(0, r.width - 12) + "px";
+          o.style.height = Math.max(0, r.height - 6) + "px";
+        }
+        o.classList.add("show");
+      }
+      window.addEventListener("resize", function(){ var o = $("dropOverlay"); if(o && o.classList.contains("show")) showDrop(); });
+      window.addEventListener("dragenter", function(e){ e.preventDefault(); dragDepth++; showDrop(); });
       window.addEventListener("dragleave", function(e){ dragDepth--; if(dragDepth <= 0) hideDrop(); });
       window.addEventListener("dragover", function(e){ e.preventDefault(); if(e.dataTransfer) e.dataTransfer.dropEffect = "copy"; });
       window.addEventListener("dragend", hideDrop);
@@ -4993,7 +5117,8 @@
         b.addEventListener("click", function(){
           /* 揀 preset 嗰陣要清走自訂背景圖，否則 applyBg 會繼續用
              張圖，撳 preset 睇落完全冇反應。 */
-          if(bgImageUrl){ URL.revokeObjectURL(bgImageUrl); bgImageUrl = null; }
+          if(bgImageUrl){ try{ URL.revokeObjectURL(bgImageUrl); }catch(e){} bgImageUrl = null; }
+          saveNativeSetting("player.bg_image", ""); /* 揀 preset = 唔再用自訂背景圖 */
           applyBg(p.css, p.theme);
           swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
           b.classList.add("sel");
@@ -5012,6 +5137,7 @@
       }
       $("bgColor").addEventListener("input", function(){
         bgImageUrl = null;
+        saveNativeSetting("player.bg_image", ""); /* 揀純色 = 唔再用自訂背景圖 */
         $("bgLayer").style.background = this.value;
         document.body.classList.remove("light");
         swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
@@ -5023,22 +5149,47 @@
       $("bgInput").addEventListener("change", function(){
         var f = this.files && this.files[0]; this.value = "";
         if(!f) return;
-        if(bgImageUrl) URL.revokeObjectURL(bgImageUrl);
-        bgImageUrl = URL.createObjectURL(f);
-        var layer = $("bgLayer");
-        layer.style.background = "none";
-        layer.style.backgroundImage = "url(" + bgImageUrl + ")";
-        layer.style.backgroundSize = "cover";
-        layer.style.backgroundPosition = "center";
-        document.body.classList.remove("light");
-        swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
-        /* 背景圖係 session-only（檔案選擇唔可以還原），但要記低
-           theme_preset = -1，唔好等下次開機用舊 preset 蓋過 ui.bgColor。 */
-        saveNativeSetting("player.theme_preset", "-1");
+        var applyBgUrl = function(url){
+          if(bgImageUrl && bgImageUrl.indexOf("blob:") === 0){ try{ URL.revokeObjectURL(bgImageUrl); }catch(e){} }
+          bgImageUrl = url;
+          var layer = $("bgLayer");
+          layer.style.background = "none";
+          layer.style.backgroundImage = "url(" + bgImageUrl + ")";
+          layer.style.backgroundSize = "cover";
+          layer.style.backgroundPosition = "center";
+          document.body.classList.remove("light");
+          swWrap.querySelectorAll(".swatch").forEach(function(x){ x.classList.remove("sel"); });
+          saveNativeSetting("player.theme_preset", "-1");
+        };
+        /* v1.0.5：舊版只係 URL.createObjectURL(f)——blob URL 熄機就死，
+           所以自訂背景圖永遠唔會 save 低。而家 Windows 版將圖片經 Rust
+           複製去 %APPDATA%\Music Player\backgrounds\ 永久儲存，
+           再將絕對路徑存入 player.bg_image，重開經 asset 協定讀返。 */
+        if(isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.saveBackgroundImage){
+          var reader = new FileReader();
+          reader.onload = function(){
+            window.MusicPlayerNative.saveBackgroundImage(String(reader.result)).then(function(path){
+              applyBgUrl(nativeAsset(path));
+              saveNativeSetting("player.bg_image", path);
+              toast("背景圖片已套用（下次開啟仍會保留）");
+            }).catch(function(e){
+              toast("背景圖片儲存失敗：" + (e && e.message ? e.message : e) + "，今次只會暫時套用");
+              applyBgUrl(URL.createObjectURL(f));
+            });
+          };
+          reader.onerror = function(){ applyBgUrl(URL.createObjectURL(f)); };
+          reader.readAsDataURL(f);
+          return;
+        }
+        applyBgUrl(URL.createObjectURL(f));
         toast("背景圖片已套用");
       });
       $("btnBgClear").addEventListener("click", function(){
-        if(bgImageUrl){ URL.revokeObjectURL(bgImageUrl); bgImageUrl = null; }
+        if(bgImageUrl){ try{ URL.revokeObjectURL(bgImageUrl); }catch(e){} bgImageUrl = null; }
+        if(isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.clearBackgroundImage){
+          window.MusicPlayerNative.clearBackgroundImage().catch(function(){});
+        }
+        saveNativeSetting("player.bg_image", "");
         applyBg(PRESETS[0].css, "dark");
         swWrap.querySelectorAll(".swatch").forEach(function(x, i){ x.classList.toggle("sel", i === 0); });
         saveNativeSetting("player.theme_preset", "0");
@@ -5431,7 +5582,7 @@
       function updateMiniPlayer(){
         var mp = $("miniPlayer");
         if(!mp) return;
-        /* 細橫條共用更新：封面 / 歌名 / 歌手 / 頂邊進度線 / 播停 / 讚好。
+        /* 細橫條共用更新：封面 / 歌名 / 歌手 / 底邊進度線 / 播停 / 讚好。
            舊版的封面模糊背景（miniBg）已經隨橫條設計移除。 */
         function setMiniLike(liked){
           var b = $("miniLike"); if(b) b.classList.toggle("liked", !!liked);
@@ -5491,6 +5642,7 @@
       var navBtns = document.querySelectorAll(".set-nav-item");
       function showPane(name){
         currentPane = name;
+        if(name === "diag") ensureDiagLine();
         document.querySelectorAll(".set-pane").forEach(function(p){
           p.classList.toggle("active", p.id === "pane-" + name);
           p.classList.remove("searching");
@@ -5806,19 +5958,71 @@
         if(!p || p.hiddenPaused) return null;
         var now = Date.now();
         var dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : (tr && tr.duration) || 0;
+        /* v1.0.5：timestamps 係秒，唔係毫秒——舊版用咗 Date.now()
+           （毫秒），Discord 會將結束時間解讀做幾萬年後。assets 亦唔送：
+           large_image key 一定要係已上載去 Discord Application 嘅圖，
+           冇圖就唔好送 assets。 */
+        var nowSec = Math.floor(now / 1000);
         var act = {
           details: p.details || undefined,
           state: p.state || undefined,
-          timestamps: (p.time && !p.paused && dur > 0) ? { start: now - Math.floor(audio.currentTime * 1000), end: now + Math.floor(Math.max(0, dur - audio.currentTime) * 1000) } : undefined,
-          assets: p.cover ? { large_text: p.album || p.details || undefined } : undefined,
+          timestamps: (p.time && !p.paused && dur > 0) ? { start: nowSec - Math.floor(audio.currentTime), end: nowSec + Math.floor(Math.max(0, dur - audio.currentTime)) } : undefined,
           instance: false
         };
         return act;
+      }
+      /* Rust DiscordStatus 係 serde enum：unit 變體係字串（"connected" /
+         "discord_not_running" / "no_client_id"），Error(String) 係物件
+         {"error": "..."}。 */
+      function discordStatusText(st){
+        if(!st) return "discord_not_running";
+        if(typeof st === "string") return st;
+        if(st.error) return "error";
+        return "unknown";
+      }
+      function updateDiscordConnUI(){
+        var el = $("discordConnStatus"); if(!el) return;
+        if(discordConnected) setDiscordStatus("已連接到 Discord，正在播放的歌曲會顯示在個人檔案上。", true);
+        else if(el.textContent.indexOf("已連接") === 0) setDiscordStatus("與 Discord 的連接已中斷。Discord 重新開啟後，切歌嗰陣會自動再試。");
       }
       function tryDiscordConnect(){
         if(!discordOn){ toast("請先開啟 Rich Presence"); return; }
         var cid = ($("discordClientId").value || "").trim();
         if(!cid){ setDiscordStatus("未連接：請先填入 Discord 應用程式 Client ID，再嘗試連接。"); toast("請先填入 Discord Client ID"); return; }
+        /* v1.0.5：Windows 版行原生命名管道（Rust discord.rs 經
+           \\?\pipe\discord-ipc-0…9 連 Discord），唔再行 WebSocket。
+           舊版 ws://127.0.0.1:6463 係已棄用嘅 RPC 伺服器，要驗證
+           Origin，而 Tauri WebView 嘅 origin（https://asset.localhost）
+           從來冇註冊過，所以一定連唔到；舊版仲要喺 onopen 多手送多個
+           HANDSHAKE，連握手格式都錯。 */
+        if(isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.discordConnect){
+          setDiscordStatus("正在嘗試連接本機 Discord（命名管道 discord-ipc）…");
+          window.MusicPlayerNative.discordConnect(cid).then(function(st){
+            var code = discordStatusText(st);
+            if(code === "connected"){
+              discordConnected = true;
+              setDiscordStatus("已連接到 Discord，正在播放的歌曲會顯示在個人檔案上。", true);
+              updateDiscordDiagLine("Discord：已連接——正在顯示目前歌曲");
+              sendDiscordActivity(true);
+            } else if(code === "no_client_id"){
+              discordConnected = false;
+              setDiscordStatus("未連接：Client ID 未填寫。");
+            } else if(code === "discord_not_running"){
+              discordConnected = false;
+              setDiscordStatus("未能連接：請先開啟 Discord 桌面版，再按「連接 Discord」。Discord 開咗之後唔使重開播放器，切歌嗰陣會自動再試。");
+              updateDiscordDiagLine("Discord：未連接——Discord 桌面版未開啟（搵唔到 discord-ipc 命名管道）");
+            } else {
+              discordConnected = false;
+              var msg = (st && st.error) ? String(st.error) : "連接失敗";
+              setDiscordStatus("未能連接 Discord：" + msg + "。");
+              updateDiscordDiagLine("Discord：連接失敗——" + msg);
+            }
+          }).catch(function(e){
+            discordConnected = false;
+            setDiscordStatus("未能連接 Discord：" + (e && e.message ? e.message : e));
+          });
+          return;
+        }
         setDiscordStatus("正在嘗試連接本機 Discord（127.0.0.1:6463）…");
         try{
           if(discordWs){ try{ discordWs.close(); }catch(e){} discordWs = null; }
@@ -5831,8 +6035,9 @@
             try{ ws.close(); }catch(e){}
           }, 3500);
           ws.onopen = function(){
-            /* Discord sends READY after identify; send handshake then activity. */
-            try{ ws.send(JSON.stringify({ cmd: "HANDSHAKE", v: 1, client_id: cid, nonce: "mp-hs" })); }catch(e){}
+            /* 唔使再送 HANDSHAKE：WebSocket RPC 嘅 identify 已經喺 URL
+               參數（?v=1&client_id=…），Discord 會主動送 READY 返嚟。
+               舊版呢度多手送多個 HANDSHAKE，格式唔啱。 */
           };
           ws.onmessage = function(ev){
             var msg = null; try{ msg = JSON.parse(ev.data); }catch(e){}
@@ -5855,14 +6060,42 @@
           setDiscordStatus("未能連接本機 Discord：此瀏覽器不允許此連接。設定與預覽會保留，Windows 版可直接使用 Discord RPC。");
         }
       }
-      function sendDiscordActivity(){
+      function sendDiscordActivity(force){
+        /* v1.0.5：Windows 版經 Rust 原生路徑送 presence（命名管道），
+           前端唔再經 WebSocket。Rust 嗰邊會自己節流（15 秒）同重試
+           連接（Discord 後開，切歌 / 播放 / 暫停嗰陣會自動再連）。 */
+        if(isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.updateDiscord){
+          var tr = tracks[current];
+          if(!discordOn || !tr){
+            if(window.MusicPlayerNative.discordClear) window.MusicPlayerNative.discordClear().catch(function(){});
+            return;
+          }
+          var dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : (tr.duration || 0);
+          window.MusicPlayerNative.updateDiscord({
+            title: tr.title || "", artist: tr.artist || "", album: tr.album || null,
+            duration_secs: dur > 0 ? dur : null, position_secs: audio.currentTime || 0,
+            paused: audio.paused, show_when_paused: discordShowPaused, hide_details: discordHideDetails,
+            status_text: null, app_name: discordAppName(),
+            line1: discordHideDetails ? null : (discordField($("discordLine1").value, tr) || null),
+            line2: discordHideDetails ? null : (discordField($("discordLine2").value, tr) || null),
+            line3: discordHideDetails ? null : (discordField($("discordLine3").value, tr) || null),
+            show_album_cover: discordShowCover && !!tr.cover, show_time: discordShowTime
+          }, !!force).then(function(st){
+            var code = discordStatusText(st);
+            var was = discordConnected;
+            discordConnected = (code === "connected");
+            if(discordConnected && !was) updateDiscordConnUI();
+            if(code === "connected") updateDiscordDiagLine("Discord：已連接——正在顯示目前歌曲");
+          }).catch(function(){});
+          return;
+        }
         if(!discordConnected || !discordWs || discordWs.readyState !== 1) return;
         var act = discordPayload();
         try{
           discordWs.send(JSON.stringify({ cmd: "SET_ACTIVITY", args: { pid: 0, activity: act || undefined }, nonce: "mp-" + Date.now() }));
         }catch(e){}
       }
-      bindSwitch("swDiscord", true, function(v){ discordOn = v; updateDiscordPreview(); if(!v && discordWs){ try{ discordWs.close(); }catch(e){} } if(v) sendDiscordActivity(); });
+      bindSwitch("swDiscord", true, function(v){ discordOn = v; updateDiscordPreview(); if(!v && discordWs){ try{ discordWs.close(); }catch(e){} } if(!v && isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.discordClear){ window.MusicPlayerNative.discordClear().catch(function(){}); } if(v) sendDiscordActivity(true); });
       bindSwitch("swDiscordPaused", false, function(v){ discordShowPaused = v; updateDiscordPreview(); sendDiscordActivity(); });
       bindSwitch("swDiscordHide", false, function(v){ discordHideDetails = v; updateDiscordPreview(); sendDiscordActivity(); });
       bindSwitch("swDiscordCover", true, function(v){ discordShowCover = v; updateDiscordPreview(); sendDiscordActivity(); });
@@ -6093,11 +6326,14 @@
          背景 / 最小化時一樣。 */
       if("mediaSession" in navigator){
         try{
-          navigator.mediaSession.setActionHandler("play", function(){ playAudio(); });
-          navigator.mediaSession.setActionHandler("pause", function(){ audio.pause(); });
-          navigator.mediaSession.setActionHandler("previoustrack", prev);
-          navigator.mediaSession.setActionHandler("nexttrack", function(){ next(false); });
-          navigator.mediaSession.setActionHandler("stop", function(){ audio.pause(); audio.currentTime = 0; });
+          /* v1.0.5：SMTC 路徑——同 Rust 全域快捷鍵係兩條獨立路徑，
+             一個掣會兩邊一齊嚟，所以一定要經 handleMediaKey 去重，
+             唔可以直接叫播放控制（見下面 __mpMediaKey 嘅註解）。 */
+          navigator.mediaSession.setActionHandler("play", function(){ handleMediaKey("play"); });
+          navigator.mediaSession.setActionHandler("pause", function(){ handleMediaKey("pause"); });
+          navigator.mediaSession.setActionHandler("previoustrack", function(){ handleMediaKey("previous"); });
+          navigator.mediaSession.setActionHandler("nexttrack", function(){ handleMediaKey("next"); });
+          navigator.mediaSession.setActionHandler("stop", function(){ handleMediaKey("stop"); });
         }catch(e){}
         audio.addEventListener("play", function(){ try{ navigator.mediaSession.playbackState = "playing"; }catch(e){} });
         audio.addEventListener("pause", function(){ try{ navigator.mediaSession.playbackState = "paused"; }catch(e){} });
@@ -6120,7 +6356,6 @@
          最大化。setupTitleBar() 可重複呼叫（__tbBound 防重綁），
          並在 mp-native-ready 時再跑一次。 */
       var __tbBound = false;
-      var __tbRetry = null;
       /* 最大化狀態快取：mousedown 嗰陣唔可以先 await isMaximized()
          再叫 startDragging()——舊版就係咁做：由 mousedown 事件派發
          完、到 promise 回來先叫 startDragging()，中間已經過咗手勢
@@ -6134,21 +6369,14 @@
         /* 標題列唔再等 __TAURI__ 注入先顯示：呢份 index.html 只會
            喺 Windows 版跑，主視窗就應該有標題列；等注入先顯示，
            一旦注入時序出問題，成條頂欄（包括拖動區）就唔見埋。 */
-        if(!isMiniWindow) tb.hidden = false;
-        else if(!__tbRetry){
-          /* __TAURI__ 未注入嗰陣標題列會一直收起，拖動區都唔見埋：
-             每 500ms 再試一次，最多 5 秒，唔會無限輪詢。 */
-          __tbRetry = setInterval(function(){
-            if(window.__TAURI__ && window.__TAURI__.core && !isMiniWindow){
-              tb.hidden = false;
-              if(__tbRetry){ clearInterval(__tbRetry); __tbRetry = null; }
-            }
-          }, 500);
-          setTimeout(function(){ if(__tbRetry){ clearInterval(__tbRetry); __tbRetry = null; } }, 5000);
-        }
+        /* v1.0.5：迷你視窗一定要收起標題列——64px 高嘅視窗容納唔到
+           38px 標題列（橋接 boot() 舊版會喺之後又將佢顯示返出嚟，
+           見 tauri-bridge.js；嗰邊已經修埋，呢度再守一次）。 */
+        if(isMiniWindow){ tb.hidden = true; return; }
+        tb.hidden = false;
         if(__tbBound) return;
         __tbBound = true;
-        var minB = $("tbMin"), maxB = $("tbMax"), closeB = $("tbClose"), menuB = $("tbMenu"), dragEl = tb.querySelector(".tb-drag");
+        var minB = $("tbMin"), maxB = $("tbMax"), closeB = $("tbClose"), menuB = $("tbMenu"), setB = $("tbSettings"), dragEl = tb.querySelector(".tb-drag");
         function syncMaxGlyph(){
           var w = currentTauriWindow();
           if(w && w.isMaximized) w.isMaximized().then(function(m){
@@ -6177,6 +6405,9 @@
           }
           tauriInvoke("toggle_maximize_window_cmd", {}).then(function(){ syncMaxGlyph(); }).catch(function(){});
         }
+        /* v1.0.5：標題列最小化隔離加多個齒輪設定掣，同歌單右上角
+           原有嘅設定掣一樣開設定；原有掣保留，唔刪除。 */
+        if(setB) setB.addEventListener("click", function(){ openSettings(); });
         if(minB) minB.addEventListener("click", doMinimize);
         if(maxB) maxB.addEventListener("click", doToggleMaximize);
         if(closeB) closeB.addEventListener("click", function(){
@@ -6260,7 +6491,15 @@
         });
         if(closeB) closeB.addEventListener("click", function(ev){
           ev.stopPropagation();
-          if(isMiniWindow){ var w = currentTauriWindow(); if(w) w.hide(); return; }
+          /* v1.0.5：迷你視窗關閉嗰陣要返返主視窗（唔係主視窗繼續收起，
+             程式睇落消失咗）。行 Rust show_main_window_cmd：show 主視窗
+             + hide 迷你視窗；橋接未就緒先至直接 hide 迷你視窗做後備。 */
+          if(isMiniWindow){
+            var N2 = window.MusicPlayerNative;
+            if(N2 && N2.showMainWindow) N2.showMainWindow().catch(function(){ var w = currentTauriWindow(); if(w) w.hide(); });
+            else { var w = currentTauriWindow(); if(w) w.hide(); }
+            return;
+          }
           miniOn = false; syncMiniBtn(); updateMiniPlayer();
         });
         if(isMiniWindow){
@@ -6350,10 +6589,7 @@
           tauriListen("mp-command", function(e){
             if(isMiniWindow) return;
             var c = e && e.payload;
-            if(c === "play-pause") togglePlay();
-            else if(c === "next") next(false);
-            else if(c === "previous") prev();
-            else if(c === "stop"){ audio.pause(); audio.currentTime = 0; }
+            if(c === "play-pause" || c === "next" || c === "previous" || c === "stop" || c === "play" || c === "pause") handleMediaKey(c);
             else if(c === "toggle-like"){ if(current >= 0) toggleLike(current); }
             else if(c === "expand"){ var w = currentTauriWindow(); if(w){ w.show(); w.setFocus(); } openNow("cover"); }
           });
@@ -6391,13 +6627,31 @@
       /* 媒體鍵入口：performance.js 收到 Rust 的全域媒體鍵後呼叫此函數。
          舊版轉發用合成 KeyboardEvent（只填 key 不填 code），主程式以
          e.code === "Space" 判斷，所以從來沒有生效；現直接呼叫播放控制。 */
-      window.__mpMediaKey = function(action){
+      /* v1.0.5：媒體鍵唯一入口 + 去重。根因（撳一下媒體鍵彈
+         「無法播放此檔案格式」）：一個掣會經三條路徑一齊嚟——
+           (1) Rust 全域快捷鍵 → media-key 事件 → __mpMediaKey；
+           (2) Windows SMTC → mediaSession handler；
+           (3) 迷你視窗開住嗰陣，迷你嘅 __mpMediaKey 再發 mp-command
+               返主視窗。結果 next() 被叫兩至三次：連續兩次 loadTrack
+               令第二個 audio.src 中斷第一個 play()，AbortError 之後
+               reportPlaybackError 誤判做格式問題。play-pause 亦一樣：
+               兩次 toggle = 播完即停，play() promise 同樣 AbortError。
+         修法：所有路徑經呢度，350ms 內任何重複媒體鍵指令一律丟棄；
+         再加 reportPlaybackError 唔再將 AbortError 當成格式失敗。 */
+      var __lastMediaKeyAt = 0;
+      function handleMediaKey(action){
+        var now = Date.now();
+        if(now - __lastMediaKeyAt < 350) return; /* 另一條路徑已經處理咗同一個掣 */
+        __lastMediaKeyAt = now;
         if(isMiniWindow){ sendMpCommand(action); return; }
         if(action === "play-pause") togglePlay();
+        else if(action === "play"){ if(audio.paused) playAudio(); }
+        else if(action === "pause"){ audio.pause(); }
         else if(action === "next") next(false);
         else if(action === "previous") prev();
         else if(action === "stop"){ audio.pause(); audio.currentTime = 0; }
-      };
+      }
+      window.__mpMediaKey = function(action){ handleMediaKey(action); };
       window.addEventListener("beforeunload", function(){ persistPlaylistsNow(); });
 
       if(window.__mpLoadNativeLibrary) window.__mpLoadNativeLibrary();

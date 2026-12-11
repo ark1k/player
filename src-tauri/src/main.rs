@@ -9,12 +9,14 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod background;
 mod discord;
 mod library;
 mod lyrics;
 mod perf;
 mod store;
 
+use background::{clear_background_image, save_background_image};
 use discord::{Activity, DiscordClient, DiscordStatus};
 use library::{read_track_meta, scan_folder, ScanResult, TrackMeta};
 use perf::{PerfState, PowerMode, ResourceUsage};
@@ -71,6 +73,10 @@ struct AppDiag {
     drop: Option<DropDiag>,
     media_key_reg: Vec<(String, String)>,
     media_key_last: Option<(String, u64)>,
+    /// Discord 連接狀態（connected / discord_not_running / no_client_id / error）。
+    discord_status: String,
+    /// 同上嘅人話原因，畀 Settings → 說明顯示。
+    discord_detail: String,
 }
 
 fn now_secs() -> u64 {
@@ -285,6 +291,7 @@ fn add_dropped_paths_cmd(paths: Vec<String>, state: State<AppState>) -> Result<S
 /// 或 mp-drop-done 監聽器註冊失敗，Rust 側收到嘅拖放一樣睇到。
 #[tauri::command]
 fn get_app_diag_cmd(state: State<AppState>) -> AppDiag {
+    let (ds, dd) = state.discord.status_detail();
     AppDiag {
         drop: state.drop_diag.lock().ok().and_then(|g| g.clone()),
         media_key_reg: state
@@ -294,7 +301,25 @@ fn get_app_diag_cmd(state: State<AppState>) -> AppDiag {
             .map(|g| g.clone())
             .unwrap_or_default(),
         media_key_last: state.media_key_last.lock().ok().and_then(|g| g.clone()),
+        discord_status: serde_json::to_string(&ds).unwrap_or_else(|_| "\"unknown\"".to_string()),
+        discord_detail: dd,
     }
+}
+
+/// 自訂背景圖：前端將 FileReader 讀出嘅 data URL 傳入，Rust 複製到
+/// %APPDATA%/Music Player/backgrounds/custom-bg.<ext> 永久儲存，
+/// 回傳絕對路徑；前端再將呢條路徑存入設定 player.bg_image。
+#[tauri::command]
+fn save_background_image_cmd(data_url: String) -> Result<String, String> {
+    save_background_image(&data_url)
+}
+
+/// 刪走已存嘅自訂背景圖，同時清走設定 player.bg_image。
+#[tauri::command]
+fn clear_background_image_cmd(state: State<AppState>) -> Result<(), String> {
+    clear_background_image()?;
+    state.store.set_setting("player.bg_image", "")?;
+    Ok(())
 }
 
 /// 前端 HTML5 拖放路回報：瀏覽器層收到拖放（即係原生路徑未攔截到），
@@ -568,15 +593,15 @@ fn discord_clear_cmd(state: State<AppState>) -> Result<DiscordStatus, String> {
 
 #[tauri::command]
 fn discord_status_cmd(state: State<AppState>) -> Result<DiscordStatus, String> {
-    Ok(if state.discord.is_connected() {
-        DiscordStatus::Connected
-    } else {
-        DiscordStatus::DiscordNotRunning
-    })
+    Ok(state.discord.status_detail().0)
 }
 
 // ---------- 視窗 / 匣 ----------
 
+/// v1.0.5：開迷你播放器嗰陣收起主視窗，淨係留返迷你播放器喺畫面
+/// （舊版只係 show / hide 迷你視窗，主視窗繼續開住，兩個視窗一齊
+/// 喺畫面度）。反之，收起迷你播放器嗰陣要返返主視窗，唔可以兩個
+/// 都收起、令程式睇落消失咗。
 #[tauri::command]
 fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
     let win = app
@@ -585,12 +610,34 @@ fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
     let visible = win.is_visible().map_err(|e| e.to_string())?;
     if visible {
         win.hide().map_err(|e| e.to_string())?;
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
         Ok(false)
     } else {
         win.show().map_err(|e| e.to_string())?;
         win.set_focus().map_err(|e| e.to_string())?;
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.hide();
+        }
         Ok(true)
     }
+}
+
+/// v1.0.5：由迷你播放器嘅關閉掣呼叫——收起迷你視窗，返返主視窗。
+/// （迷你視窗自己 hide 唔到主視窗，唔經呢度主視窗會繼續收起，
+/// 程式睇落消失咗。）
+#[tauri::command]
+fn show_main_window_cmd(app: AppHandle) -> Result<(), String> {
+    if let Some(main) = app.get_webview_window("main") {
+        main.show().map_err(|e| e.to_string())?;
+        main.set_focus().map_err(|e| e.to_string())?;
+    }
+    if let Some(mini) = app.get_webview_window("mini-player") {
+        let _ = mini.hide();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -712,12 +759,15 @@ fn main() {
             discord_clear_cmd,
             discord_status_cmd,
             toggle_mini_player_cmd,
+            show_main_window_cmd,
             quit_app_cmd,
             minimize_window_cmd,
             toggle_maximize_window_cmd,
             start_drag_cmd,
             get_app_diag_cmd,
-            note_html5_drop_cmd
+            note_html5_drop_cmd,
+            save_background_image_cmd,
+            clear_background_image_cmd
         ])
         .setup(|app| {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
@@ -744,6 +794,9 @@ fn main() {
                         if let Some(w) = app.get_webview_window("mini-player") {
                             let _ = w.show();
                             let _ = w.set_focus();
+                        }
+                        if let Some(m) = app.get_webview_window("main") {
+                            let _ = m.hide();
                         }
                     }
                     _ => {}
@@ -911,6 +964,12 @@ fn main() {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                    // v1.0.5：迷你視窗關閉嗰陣要返返主視窗，唔係程式會
+                    // 得返系統匣圖示、畫面乜都冇。
+                    if let Some(m) = window.app_handle().get_webview_window("main") {
+                        let _ = m.show();
+                        let _ = m.set_focus();
+                    }
                 }
                 return;
             }

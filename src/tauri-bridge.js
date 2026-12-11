@@ -96,6 +96,7 @@
     pickFiles: function () { return invoke('pick_files_cmd'); },
     trackMeta: function (path) { return invoke('track_meta_cmd', { path: path }); },
     toggleMiniPlayer: function () { return invoke('toggle_mini_player_cmd'); },
+    showMainWindow: function () { return invoke('show_main_window_cmd'); },
     upsertTrack: function (path) { return invoke('upsert_track_cmd', { path: path }); },
     addDroppedPaths: function (paths) { return invoke('add_dropped_paths_cmd', { paths: paths }); },
     readLyric: function (path) { return invoke('read_lyric_cmd', { path: path }); },
@@ -112,6 +113,10 @@
     loadSettings: function () { return invoke('load_settings_cmd'); },
     discordConnect: function (clientId) { return invoke('discord_connect_cmd', { clientId: clientId }); },
     discordStatus: function () { return invoke('discord_status_cmd'); },
+    discordClear: function () { return invoke('discord_clear_cmd'); },
+    // 自訂背景圖：data URL → Rust 複製到 %APPDATA%/Music Player/backgrounds/ 永久儲存。
+    saveBackgroundImage: function (dataUrl) { return invoke('save_background_image_cmd', { dataUrl: dataUrl }); },
+    clearBackgroundImage: function () { return invoke('clear_background_image_cmd'); },
     getAppDiag: function () { return invoke('get_app_diag_cmd'); },
     noteHtml5Drop: function (count, firstName) { return invoke('note_html5_drop_cmd', { count: count, firstName: firstName }); },
     quit: function () { return invoke('quit_app_cmd'); }
@@ -120,12 +125,20 @@
   // Tauri 就緒後才還原；若 __TAURI__ 尚未注入，等一會再試。
   function boot() {
     if (!isTauri()) return;
-    // 無邊框視窗：顯示自訂標題列（主視窗）/ 迷你視窗模式由 index.html
-    // 按視窗 label 決定；此處只負責在 Tauri 就緒後把標題列顯示出來。
+    // 無邊框視窗：顯示自訂標題列（主視窗）。迷你視窗唔可以顯示——
+    // v1.0.5 根因：舊版呢度唔分視窗，一律 tb.hidden = false，結果
+    // 迷你視窗（得 64px 高）頂部多咗成條 38px 標題列，遮住大半個
+    // 迷你橫條，成個迷你播放器睇落壞咗。依家按 window label 判斷，
+    // 迷你視窗保持收起標題列。
     try {
       document.body.classList.add('mp-tauri');
       var tb = document.getElementById('titleBar');
-      if (tb) tb.hidden = false;
+      var isMiniWin = false;
+      try {
+        var w = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow && window.__TAURI__.window.getCurrentWindow();
+        isMiniWin = !!(w && w.label === 'mini-player');
+      } catch (e) {}
+      if (tb) tb.hidden = isMiniWin;
     } catch (e) {}
     restoreSettings();
     restoreLibrary().then(function () {

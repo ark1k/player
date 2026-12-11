@@ -198,11 +198,11 @@
       '<h3>效能</h3>' +
       '<p class="mp-perf-note">背景省電模式：視窗最小化、隱藏或縮到系統匣時，自動停止頻譜與動畫、降低更新頻率，減少 CPU 與記憶體佔用。</p>' +
       '<div id="mp-perf-readout" class="mp-perf-readout">讀取中…</div>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-power"> 省電 / 背景模式</label>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-spectrum"> 後台時停用頻譜</label>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-lowupdate"> 後台時降低更新頻率（歌詞 / 進度改為每 1 秒更新）</label>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-pauseanim"> 閒置時暫停動畫</label>' +
-      '<div class="mp-perf-row"><span id="mp-perf-cache">封面縮圖快取：計算中…</span> ' +
+      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-power"><span class="mp-perf-row-text"><span class="mp-perf-row-title">省電 / 背景模式</span><span class="mp-perf-row-desc">視窗最小化或隱藏時，自動進入省電模式，減少 CPU 與記憶體佔用。</span></span></label>' +
+      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-spectrum"><span class="mp-perf-row-text"><span class="mp-perf-row-title">後台時停用頻譜</span><span class="mp-perf-row-desc">程式在背景時停止繪畫頻譜，播歌不受影響。</span></span></label>' +
+      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-lowupdate"><span class="mp-perf-row-text"><span class="mp-perf-row-title">後台時降低更新頻率</span><span class="mp-perf-row-desc">背景時歌詞與進度改為每 1 秒更新一次。</span></span></label>' +
+      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-pauseanim"><span class="mp-perf-row-text"><span class="mp-perf-row-title">閒置時暫停動畫</span><span class="mp-perf-row-desc">視窗閒置時暫停背景動畫，回到前景即恢復。</span></span></label>' +
+      '<div class="mp-perf-row"><span class="mp-perf-row-text"><span class="mp-perf-row-title">封面縮圖快取</span><span class="mp-perf-row-desc" id="mp-perf-cache">計算中…</span></span> ' +
       '<button id="mp-perf-clear-cache" type="button">清除快取</button></div>' +
       '<p class="mp-perf-note">快取上限 200 MB，只刪除縮圖，不會刪除歌曲或音樂庫索引。</p>';
     pane.querySelector('#mp-perf-power').checked = state.powerSaving;
@@ -285,7 +285,11 @@
     '.mp-bg-saver .np-bg, .mp-bg-saver [class*="bg-drift"], .mp-bg-saver [class*="animated-bg"] { animation-play-state: paused !important; }' +
     '.mp-pause-anim * { animation-play-state: paused !important; }' +
     '.mp-perf-modal { position: fixed; inset: 0; margin: auto; width: min(560px, 92vw); height: fit-content; max-height: 86vh; overflow: auto; z-index: 9999; background: var(--surface, #171129); color: var(--text, #fff); border: 1px solid var(--border, #333); border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }' +
-    '.mp-perf-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; }' +
+    '.mp-perf-row { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; }' +
+    '.mp-perf-row input[type="checkbox"] { margin-top: 3px; flex: 0 0 auto; }' +
+    '.mp-perf-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }' +
+    '.mp-perf-row-title { font-weight: 700; font-size: 14px; }' +
+    '.mp-perf-row-desc { opacity: .7; font-size: 13px; }' +
     '.mp-perf-readout { font-variant-numeric: tabular-nums; opacity: .85; margin: 8px 0; }' +
     '.mp-perf-note { opacity: .7; font-size: 13px; }';
   document.head.appendChild(style);
