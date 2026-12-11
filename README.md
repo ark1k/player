@@ -1,4 +1,4 @@
-# Music Player — Windows 版
+# Music Player — Windows 版 (ALL VIBECODING)
 
 輕量本地音樂播放器，Windows 桌面版。介面沿用網頁版 **v18**（書面語），
 後端改為原生 Rust（Tauri v2 + WebView2），解決網頁版做不到的三件事：
