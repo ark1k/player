@@ -76,8 +76,20 @@
          auto，下面 overlay scrollbar 嘅 selector 亦剔走 html,body，
          只留真正會捲嘅內部容器（.main-col 等）用 stable，唔移位
          嘅效果照舊，自訂背景圖亦可以去到視窗右邊緣。 */
-      html,body{height:100%;overflow:hidden;scrollbar-gutter:auto;background:#120826}
-      body.light{background:#efe9ff}
+      /* v1.0.9 再補修（背景主題 / 自訂圖換唔到嘅真正根因）：上面
+         html,body 一齊設 background:#120826，body 嘅不透明底色
+         喺繪製次序上畫喺負 z-index 子元素（#bgLayer z:-2、
+         #bgVeil z:-1）之上，成層背景俾 body 蓋住晒——揀任何
+         preset / 自訂純色 / 自訂圖都只係改咗俾蓋住嗰層，所以
+         用戶見到「得返預設同白色用到」（預設色同 body 色接近；
+         白色行 body.light 改咗 body 色先至睇得出）。v1.0.8 狀態機
+         重寫修唔到，因為狀態本身冇錯，係畫面俾蓋住。
+         修法：底色只留喺 html（畫布後備，防右邊黑 bar），body
+         改透明，#bgLayer 先至透得返出嚟；renderBg 會同步將
+         html 底色改做目前背景嘅基底色，未覆蓋嘅邊都唔會係黑。 */
+      html{height:100%;overflow:hidden;scrollbar-gutter:auto;background:#120826}
+      body{height:100%;overflow:hidden;scrollbar-gutter:auto;background:transparent}
+      body.light{background:transparent}
       /* v1.0.6 再補修（右邊黑 bar 仲喺度）：上一修移除咗 root gutter，
          但 html/body 本身冇 background——只要 WebView2 啟動嗰陣視窗
          client area 同 webview 大小差少少（resize 一次先至對齊，
@@ -348,12 +360,18 @@
         opacity:1;pointer-events:auto;
       }
       /* 行尾「…」文字選單（跟參考圖 2 嘅文字堆疊式，只得四項） */
-      #rowMenu{
+      #rowMenu,#sortMenu{
         position:fixed;z-index:295;min-width:238px;padding:6px;border-radius:14px;
         background:var(--menu-bg);border:1px solid var(--border);box-shadow:var(--shadow);
         animation:fadeDown .18s var(--ease-out) both;
       }
-      #rowMenu[hidden]{display:none}
+      #rowMenu[hidden],#sortMenu[hidden]{display:none}
+      /* v1.0.9 排序選單：同「…」選單同一款文字堆疊，揀緊嗰項
+         右邊有剔號，掣上面顯示而家嘅排序名。 */
+      #sortMenu{min-width:196px}
+      .sort-menu-item .sort-check{margin-left:auto;color:var(--accent);font-weight:800;visibility:hidden}
+      .sort-menu-item[aria-checked="true"] .sort-check{visibility:visible}
+      #btnSort .sort-chev{width:13px;height:13px;color:var(--text-faint)}
       .row-menu-item{
         display:flex;align-items:center;gap:11px;width:100%;padding:10px 12px;border-radius:9px;
         text-align:left;font-size:14.5px;font-weight:600;color:var(--text);min-height:42px;
@@ -1420,7 +1438,7 @@
               </div>
               <!-- Help -->
               <div class="set-pane" id="pane-help">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">支援的音樂格式</div><div class="set-row-desc">支援 FLAC、MP3、WAV、OGG、M4A、AAC、Opus、AIFF 等瀏覽器可播放的格式。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">支援的音樂格式</div><div class="set-row-desc">支援 FLAC、MP3、WAV、OGG、M4A（AAC 編碼）、AAC、Opus、AIFF 等瀏覽器可播放的格式；ALAC 編碼的 M4A 因瀏覽器核心無法解碼而不能播放。</div></div></div>
                 <div class="set-subhead">快速開始（使用教學）</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入歌曲</div><div class="set-row-desc">點擊主畫面右上方的「加入歌曲」選取音樂檔案，或點擊「加入整個資料夾」選取整個資料夾（包括子資料夾）。亦可以直接將檔案或整個資料夾拖放到頁面上加入，效果與使用按鈕相同；Windows 版拖放由系統直接處理，不會彈出上傳確認。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">資料夾封面</div><div class="set-row-desc">所有封面配對都以資料夾為範圍：每張圖片只會套用到與它同一個資料夾內的歌曲，絕不會跨資料夾共用。圖片所屬的資料夾以它的相對路徑（webkitRelativePath）的目錄部分判斷；圖片沒有相對路徑時，就以該次單獨加入所釘住那首歌的資料夾為準。成個資料夾一次過加入時亦一樣，只會在同一個資料夾內配對。如果歌曲本身沒有內嵌封面，封面會按每首歌檔案內的專輯標籤套用，不會一次過套用到全部歌曲：圖片檔名與專輯名稱相同，會套用到同一資料夾內該專輯的歌曲；cover.jpg、folder.jpg、album.jpg、front.jpg 等通用封面，只會套用到該資料夾內唯一的專輯。沒有專輯標籤的單曲只會使用同一資料夾內與自己檔名相同的圖片，否則保持無封面，不會共用其他歌曲或其他資料夾的圖片。如果圖片是在歌曲加入之後才單獨加入（該次沒有同時加入歌曲），會當作一次獨立的設定動作，只套用到該圖片自己資料夾內的一首歌：當時有點選而又同資料夾的歌曲就套到該首，否則套到同資料夾內正在播放的一首；若該首已經有單獨加入的圖片，就會改為套到同資料夾內最新加入而未有專屬圖片的歌曲。所以兩張不同的圖片即使同名（例如都叫 cover.jpg），只要分別位於不同資料夾，分開加入時就會各自套用到自己資料夾的那首歌，各自保留自己那張圖：不會被當作重複而忽略，先前歌曲的封面亦不會被撤銷、覆蓋或改走。已套用的圖片之後再加入其他歌曲，既不會消失，亦不會共用。</div></div></div>
@@ -1438,7 +1456,7 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">關閉程式</div><div class="set-row-desc">視窗右上角的 ✕ 會直接結束整個程式，不會縮到系統匣；如需由系統匣結束，可在系統匣圖示按右鍵選「結束」。</div></div></div>
                 <div class="set-subhead">歌曲列表操作</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">選擇與播放</div><div class="set-row-desc">在歌曲列表點按一下只會選擇該歌曲並高亮顯示，點按兩下才會開始播放，避免誤觸。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">調整次序</div><div class="set-row-desc">按住整首歌曲上下拖動即可改變位置，其他歌曲會平滑讓開；在播放清單檢視中拖動，只會調整該清單內的次序。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">排序與調整次序</div><div class="set-row-desc">歌曲列表右上方可以選擇排序方式：自訂順序（預設，即原本的次序）、最近新增（最新加入的排最前）、歌名、歌手或專輯。播放的下一首、上一首與「接下來播放」會跟隨目前顯示的次序；開啟隨機播放時亦會以目前列表洗牌。拖動調整次序只在「自訂順序」時可用：在自訂順序按住整首歌曲上下拖動即可改變位置，其他歌曲會平滑讓開；在播放清單檢視中拖動，只會調整該清單內的次序。排序選擇會儲存，重新開啟程式後保留。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">讚好歌曲</div><div class="set-row-desc">點擊歌曲旁的心形按鈕即可加入預設的「讚好的歌曲」清單，心形變成實心代表已加入，再點擊即可移除。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入播放清單</div><div class="set-row-desc">在全屏播放頁的「接下來播放」清單中，點擊歌曲旁的 + 按鈕會開啟清單選擇面板，可搜尋清單、即時建立新清單，點按清單即可加入或移除，綠色剔號代表歌曲已在該清單內。播放清單的封面會自動以清單內歌曲的封面拼圖，亦可在清單頁面點擊封面自訂圖片，並可改名。</div></div></div>
                 <div class="set-subhead">歌詞</div>
@@ -1462,6 +1480,11 @@
           <h2 id="viewTitle">全部歌曲</h2>
           <span class="count-pill" id="trackCount">0 首</span>
           <span class="spacer"></span>
+          <button class="mini-btn" id="btnSort" type="button" title="排序" aria-label="排序" aria-haspopup="menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/></svg>
+            <span id="sortLabel">自訂順序</span>
+            <svg class="sort-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
           <button class="mini-btn" id="btnClear" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             清空
@@ -1725,6 +1748,7 @@
 
     <!-- 行尾「…」選單：文字堆疊，只得四項，JS 按目前行 / 多選狀態生成 -->
     <div id="rowMenu" hidden role="menu" aria-label="歌曲選項"></div>
+    <div id="sortMenu" hidden role="menu" aria-label="排序"></div>
 
     <!-- Add-to-playlist sheet: tap a playlist to add / remove the song -->
     <div id="plSheet" hidden role="dialog" aria-modal="true" aria-label="新增至播放清單">
@@ -1852,6 +1876,7 @@
          互相覆寫：揀 preset 嗰陣如果之前有自訂圖狀態未清乾淨，
          背景就唔跟住變（用戶回報得返預設同白色用到）。 */
       var bgState = { mode: "preset", preset: 0, lastPreset: 0, color: "#241047", imageUrl: null, imagePath: "" };
+      var __bgLastEvent = "尚未變更背景。";
       var toastTimer = null;
       var npPane = "cover";
       /* ================= Windows 版原生播放（Tauri） =================
@@ -2106,7 +2131,7 @@
         }
         p.then(function(update){
           if(!update){
-            say("已是最新版本（v1.0.8）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
+            say("已是最新版本（v1.0.9）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
             if(manual) toast("已是最新版本");
             return;
           }
@@ -2295,6 +2320,12 @@
                存咗唔識嘅 id（例如之後版本先有）就退返 ui_V1。 */
             if(settings["player.ui_version"] != null){
               applyUiVersion(String(settings["player.ui_version"]));
+            }
+            /* 排序（v1.0.9）：全域一個選擇，player.sort_mode。
+               還原期間唔寫庫（save=false + __restoringSettings）。
+               唔識嘅值退返自訂順序。 */
+            if(settings["player.sort_mode"] != null){
+              setSortMode(String(settings["player.sort_mode"]), false);
             }
           }finally{
             __restoringSettings = false;
@@ -2575,14 +2606,17 @@
         parts.push("來源：" + (tr && tr.url ? String(tr.url) : "無"));
         parts.push("檔案路徑：" + (tr && tr.path ? tr.path : "無"));
         parts.push("來源種類：" + (tr && tr._srcKind ? tr._srcKind : "未知"));
-        parts.push("版本：Music Player 1.0.8（Tauri 2.13，asset 協定）");
+        parts.push("版本：Music Player 1.0.9（Tauri 2.13，asset 協定）");
         if(e) parts.push("audio.error code=" + e.code + " message=" + (e.message || ""));
         if(err && err.name) parts.push("play() " + err.name + "：" + (err.message || ""));
         try{
           parts.push("canPlayType flac=" + JSON.stringify(audio.canPlayType("audio/flac")) +
-            " x-flac=" + JSON.stringify(audio.canPlayType("audio/x-flac")) +
             " ogg=" + JSON.stringify(audio.canPlayType("audio/ogg")) +
-            " mp3=" + JSON.stringify(audio.canPlayType("audio/mpeg")));
+            " mp3=" + JSON.stringify(audio.canPlayType("audio/mpeg")) +
+            " audio/mp4=" + JSON.stringify(audio.canPlayType("audio/mp4")) +
+            " audio/m4a=" + JSON.stringify(audio.canPlayType("audio/m4a")) +
+            " AAC(mp4a.40.2)=" + JSON.stringify(audio.canPlayType('audio/mp4; codecs="mp4a.40.2"')) +
+            " ALAC=" + JSON.stringify(audio.canPlayType('audio/mp4; codecs="alac"')));
         }catch(_e){}
         parts.push("Tauri：" + (isNativeMode() ? "是" : "否"));
         parts.push("UA：" + String(navigator.userAgent || "").slice(0, 120));
@@ -2607,6 +2641,18 @@
         window.__mpDiscordDiag = text;
         var el = $("mpDiscordDiagLine");
         if(el) el.textContent = text;
+      }
+      /* 背景狀態診斷行（設定 → 診斷）：背景換唔到嗰陣用戶可以
+         截圖呢行，睇到目前模式 / 預設 / 圖片路徑 / 最近一次
+         套用或儲存結果，唔使估係邊一步出事。 */
+      function updateBgDiagLine(){
+        var el = $("mpBgDiagLine");
+        if(!el) return;
+        var modeText;
+        if(bgState.mode === "image") modeText = "自訂圖片" + (bgState.imagePath ? "（" + bgState.imagePath + "）" : "（暫時套用，未儲存）");
+        else if(bgState.mode === "color") modeText = "自訂純色（" + bgState.color + "）";
+        else modeText = "主題預設（" + ((typeof PRESETS !== "undefined" && PRESETS[bgState.preset]) ? PRESETS[bgState.preset].name : bgState.preset) + "）";
+        el.textContent = "目前背景：" + modeText + "。" + __bgLastEvent;
       }
       /* 中央歌詞資料夾路徑（Windows 版）：啟動嗰陣由 Rust 決定——exe 目錄 /
          lyrics 優先，寫唔入（例如 Program Files）就退回 %APPDATA% 後備。
@@ -2669,6 +2715,11 @@
         row8.innerHTML = '<div class="set-row-text"><div class="set-row-title">Discord 連接（Windows 版）</div>' +
           '<div class="set-row-desc" id="mpDiscordDiagLine">尚未連接 Discord。喺「設定 → Discord」填好 Client ID 並開啟 Discord 桌面版之後，呢度會顯示連接狀態同原因。</div></div>';
         pane.appendChild(row8);
+        var row9 = document.createElement("div");
+        row9.className = "set-row";
+        row9.innerHTML = '<div class="set-row-text"><div class="set-row-title">背景狀態</div>' +
+          '<div class="set-row-desc" id="mpBgDiagLine">讀取中…</div></div>';
+        pane.appendChild(row9);
         var cu = $("btnCheckUpdate");
         if(cu) cu.addEventListener("click", function(){ checkForUpdates(true); });
         updateLyricsDirLine();
@@ -2696,7 +2747,11 @@
         }
         var text = playbackDiagText(err);
         updateDiagLine(text);
-        toast("播放失敗：" + (audio.error ? "錯誤碼 " + audio.error.code : "無法播放此檔案格式") + "（詳情見「設定 → 診斷 → 播放診斷」）");
+        if(tr && String(tr.ext || "").toUpperCase() === "M4A"){
+          toast("播放失敗：此 M4A 可能為 ALAC 編碼，瀏覽器核心無法解碼（AAC 編碼的 M4A 應可正常播放；詳情見「設定 → 診斷 → 播放診斷」）");
+        } else {
+          toast("播放失敗：" + (audio.error ? "錯誤碼 " + audio.error.code : "無法播放此檔案格式") + "（詳情見「設定 → 診斷 → 播放診斷」）");
+        }
       }
       /* Rust TrackMeta / StoredTrack -> v18 track 物件。
          file 為 null：原生歌沒有 File 物件，標籤、時長、取樣率、位深、
@@ -2716,6 +2771,10 @@
           sampleRate: m.sample_rate_hz || m.sampleRateHz || null,
           bitDepth: m.bit_depth || m.bitDepth || null,
           bitrateKbps: m.bitrate_kbps || m.bitrateKbps || null,
+          /* 加入時間（毫秒）：DB 還原嗰陣有；新掃描 / 新加入嗰陣
+             Rust 嗰邊啱啱寫入、回傳嘅 meta 未必有，merge 嗰陣會
+             用而家時間補，令「最近新增」即刻排到最前。 */
+          addedAt: (typeof m.added_at === "number" ? m.added_at : (typeof m.addedAt === "number" ? m.addedAt : null)),
           lyrics: null
         };
         var coverPath = m.cover_path || m.coverPath;
@@ -2770,7 +2829,13 @@
             }
             if(!existing._lyricsCache && nt._lyricsCache) existing._lyricsCache = nt._lyricsCache;
             if(existing.url !== nt.url) existing.url = nt.url;
-          } else { tracks.push(nt); if(nt.path) byPath[nt.path] = nt; added++; }
+            /* 加入時間永遠唔覆寫：重掃唔可以令舊歌變最近新增。
+               本地未有而掃描結果有（例如 DB 還原後再掃）先補返。 */
+            if(!existing.addedAt && nt.addedAt) existing.addedAt = nt.addedAt;
+          } else {
+            if(!nt.addedAt) nt.addedAt = Date.now();
+            tracks.push(nt); if(nt.path) byPath[nt.path] = nt; added++;
+          }
         });
         (result.images || []).forEach(registerNativeImage);
         /* 背景重掃逐個資料夾合併嗰陣 deferRender：唔好每個資料夾
@@ -2798,6 +2863,7 @@
                 path: m.path, folder: m.folder, title: m.title, artist: m.artist, album: m.album,
                 duration_secs: m.durationSecs, sample_rate_hz: m.sampleRateHz, bit_depth: m.bitDepth,
                 bitrate_kbps: m.bitrateKbps, cover_path: m.coverPath, lyrics_text: null,
+                added_at: (typeof m.addedAt === "number" ? m.addedAt : null),
                 lyrics_cache: m.lyricsCache || null
               }));
             }
@@ -2876,7 +2942,11 @@
               return N.upsertTrack(p).then(function(m){
                 var exists = false;
                 for(var i = 0; i < tracks.length; i++){ if(tracks[i].path === m.path){ exists = true; break; } }
-                if(!exists){ tracks.push(nativeTrackFromMeta(m)); added++; }
+                if(!exists){
+                  var nt2 = nativeTrackFromMeta(m);
+                  if(!nt2.addedAt) nt2.addedAt = Date.now();
+                  tracks.push(nt2); added++;
+                }
               }).catch(function(){});
             });
           });
@@ -3611,7 +3681,7 @@
             title: parsed.title, artist: parsed.artist, album: "",
             cover: null, coverIsFolder: false, folder: folderKeyOf(f), _tagsRead: false,
             ext: extOf(f.name).toUpperCase() || "AUDIO",
-            duration: null, lyrics: null
+            duration: null, lyrics: null, addedAt: Date.now()
           };
           var fc = folderCoverFor(track);
           if(fc){ track.cover = fc; track.coverIsFolder = true; }
@@ -3924,6 +3994,103 @@
         selectTrack(i);
       }
 
+      /* ---------------- 排序（v1.0.9） ----------------
+         五種排序，全域一個選擇（唔分清單），存 player.sort_mode，
+         重開保留。預設「自訂順序」= 以前嘅次序（全部歌曲跟檔案
+         路徑 / 加入次序、播放清單跟加入 / 拖動次序），完全唔變。
+         排序係顯示次序：viewOrder() 排完先俾 render / 搜尋過濾 /
+         多選範圍用；播放次序 baseOrderIds() 都係由 viewOrder()
+         嚟，所以下一首 / 上一首 / 接下來播放 / 開隨機洗牌全部
+         跟顯示次序。拖動改次序只喺自訂順序先得（其他排序拖咗
+         都唔知改邊個次序，索性唔俾拖，見 attachRowDrag）。 */
+      var SORT_MODES = [
+        { id: "custom", label: "自訂順序" },
+        { id: "recent", label: "最近新增" },
+        { id: "title",  label: "歌名" },
+        { id: "artist", label: "歌手" },
+        { id: "album",  label: "專輯" }
+      ];
+      var sortMode = "custom";
+      function sortLabelOf(id){
+        for(var i = 0; i < SORT_MODES.length; i++) if(SORT_MODES[i].id === id) return SORT_MODES[i].label;
+        return SORT_MODES[0].label;
+      }
+      function syncSortBtn(){
+        var el = $("sortLabel");
+        if(el) el.textContent = sortLabelOf(sortMode);
+      }
+      /* 文字比較：數字感知（Track 2 < Track 10），空值（冇歌手 /
+         冇專輯標籤）永遠排最後。Collator 只建一次重用——逐次
+         localeCompare 會每次重建，1010 首歌手排序量到 40ms+，
+         viewOrder 經常俾 render / 播放次序叫，唔可以咁慢；
+         重用之後同一排序約 2ms。 */
+      var sortCollator = null;
+      try{ sortCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }); }catch(e){}
+      function cmpText(a, b){
+        a = String(a || "").trim(); b = String(b || "").trim();
+        if(!a && !b) return 0;
+        if(!a) return 1;
+        if(!b) return -1;
+        return sortCollator ? sortCollator.compare(a, b) : (a < b ? -1 : (a > b ? 1 : 0));
+      }
+      /* 將一串 track index 按目前排序排好。Array.sort 係穩定排序，
+         同值（例如同一秒加入、同一專輯）會保留輸入嘅自訂順序，
+         唔會每次 render 跳嚟跳去。1010 首 sort 一次好平，唔使
+         快取；封面唔會因為排序重新載入（render 路徑不變）。 */
+      function sortedIndices(order){
+        if(sortMode === "custom" || order.length < 2) return order;
+        var mode = sortMode;
+        return order.slice().sort(function(x, y){
+          var a = tracks[x], b = tracks[y];
+          if(!a || !b) return 0;
+          var c = 0;
+          if(mode === "recent"){
+            c = (b.addedAt || 0) - (a.addedAt || 0);
+          } else if(mode === "title"){
+            c = cmpText(a.title, b.title) || cmpText(a.artist, b.artist) || cmpText(a.album, b.album);
+          } else if(mode === "artist"){
+            c = cmpText(a.artist, b.artist) || cmpText(a.album, b.album) || cmpText(a.title, b.title);
+          } else if(mode === "album"){
+            c = cmpText(a.album, b.album) || cmpText(a.artist, b.artist) || cmpText(a.title, b.title);
+          }
+          return c;
+        });
+      }
+      function setSortMode(mode, save){
+        var valid = SORT_MODES.some(function(m){ return m.id === mode; });
+        sortMode = valid ? mode : "custom";
+        syncSortBtn();
+        if(save) saveNativeSetting("player.sort_mode", sortMode);
+        renderPlaylist();
+      }
+      function closeSortMenu(){ var m = $("sortMenu"); if(m) m.hidden = true; }
+      function openSortMenu(anchorBtn){
+        var menu = $("sortMenu");
+        if(!menu.hidden){ closeSortMenu(); return; }
+        closeRowMenu();
+        menu.innerHTML = "";
+        SORT_MODES.forEach(function(m){
+          var b = document.createElement("button");
+          b.type = "button"; b.className = "row-menu-item sort-menu-item";
+          b.setAttribute("role", "menuitemradio");
+          b.setAttribute("aria-checked", sortMode === m.id ? "true" : "false");
+          b.innerHTML = "<span>" + esc(m.label) + '</span><span class="sort-check" aria-hidden="true">✓</span>';
+          b.addEventListener("click", function(){
+            closeSortMenu();
+            if(sortMode !== m.id) setSortMode(m.id, true);
+          });
+          menu.appendChild(b);
+        });
+        menu.hidden = false;
+        var r = anchorBtn.getBoundingClientRect();
+        var mw = menu.offsetWidth, mh = menu.offsetHeight;
+        var left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8));
+        var top = r.bottom + 4;
+        if(top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 4);
+        menu.style.left = left + "px";
+        menu.style.top = top + "px";
+      }
+
       /* ---------------- Drag to reorder ---------------- */
       // Display order of track indices for the current view.
       // Playlist views follow their own trackIds order, so reordering a
@@ -3943,7 +4110,7 @@
         } else {
           for(var j = 0; j < tracks.length; j++) order.push(j);
         }
-        return order;
+        return sortedIndices(order);
       }
       function reorderTracks(srcIdx, dstIdx, after){
         if(srcIdx === dstIdx) return;
@@ -3982,6 +4149,9 @@
       var lastDragEnd = 0;
       function attachRowDrag(li, tidx){
         li.addEventListener("pointerdown", function(e){
+          /* 非自訂順序唔俾拖動改次序：顯示次序由排序決定，拖咗
+             都唔會跟住變，只會令人以為壞咗。返去自訂順序先拖得。 */
+          if(sortMode !== "custom") return;
           if(dragCtx) return;
           if(e.button !== undefined && e.button > 0) return;
           var t = e.target;
@@ -4345,6 +4515,26 @@
       window.addEventListener("resize", closeRowMenu);
       document.addEventListener("scroll", function(e){
         if(!$("rowMenu").hidden && !(e.target && e.target.id === "rowMenu")) closeRowMenu();
+      }, true);
+      /* 排序選單（v1.0.9）：掣喺列表右上方，行為同「…」選單一致
+         ——撳出面 / Esc / 捲動 / resize 都閂。 */
+      if($("btnSort")) $("btnSort").addEventListener("click", function(ev){
+        ev.stopPropagation();
+        openSortMenu($("btnSort"));
+      });
+      document.addEventListener("pointerdown", function(e){
+        var menu = $("sortMenu");
+        if(!menu || menu.hidden) return;
+        if(e.target.closest && (e.target.closest("#sortMenu") || e.target.closest("#btnSort"))) return;
+        closeSortMenu();
+      }, true);
+      document.addEventListener("keydown", function(e){
+        if(e.key === "Escape") closeSortMenu();
+      });
+      window.addEventListener("resize", closeSortMenu);
+      document.addEventListener("scroll", function(e){
+        var menu = $("sortMenu");
+        if(menu && !menu.hidden && !(e.target && e.target.id === "sortMenu")) closeSortMenu();
       }, true);
 
       /* ---------------- Playlist header (cover / name / rename) ---------------- */
@@ -4788,13 +4978,13 @@
           if(!bgScrollLocked()) document.documentElement.style.overflow = "";
         }, 580);
       }
-      function toggleNow(pane){
-        if($("nowOverlay").classList.contains("open")){
-          if(pane && pane !== npPane){ setPane(pane); return; }
-          closeNow();
-        } else {
-          openNow(pane || "cover");
-        }
+      /* 右下角收起 / 展開掣（同底部歌曲資訊）：一撳直接收起返主頁，
+         無論開住歌詞定接下來播放都一樣，唔經封面頁中轉；未開
+         全屏嗰陣一撳開封面頁。歌詞 / 接下來掣本身嘅分頁切換
+         （togglePaneFromBar）不變。 */
+      function toggleNow(){
+        if($("nowOverlay").classList.contains("open")) closeNow();
+        else openNow("cover");
       }
       document.querySelectorAll(".np-seg button").forEach(function(b){
         b.addEventListener("click", function(){ setPane(b.getAttribute("data-pane")); });
@@ -4807,11 +4997,11 @@
         else setPane(pane);
       }
       $("btnCollapse").addEventListener("click", closeNow);
-      $("btnExpand").addEventListener("click", function(){ toggleNow("cover"); });
-      $("barInfo").addEventListener("click", function(){ toggleNow("cover"); });
+      $("btnExpand").addEventListener("click", function(){ toggleNow(); });
+      $("barInfo").addEventListener("click", function(){ toggleNow(); });
       $("barInfo").addEventListener("keydown", function(e){
         if(e.target !== $("barInfo")) return;
-        if(e.key === "Enter"){ e.preventDefault(); toggleNow("cover"); }
+        if(e.key === "Enter"){ e.preventDefault(); toggleNow(); }
       });
       /* Bottom-bar heart, right of the song title: toggles the current song
          in the default 「讚好的歌曲」 playlist. It sits inside the bar-info
@@ -4864,7 +5054,13 @@
       function baseOrderIds(){
         var ids = viewOrder().map(function(i){ return tracks[i].id; });
         var curId = currentTrackId();
-        if(curId && ids.indexOf(curId) < 0) ids = tracks.map(function(t){ return t.id; });
+        if(curId && ids.indexOf(curId) < 0){
+          /* 目前歌曲唔喺睇緊嘅清單：用成個歌庫，但照跟目前排序，
+             播放次序同顯示次序一致。 */
+          var all = [];
+          for(var j = 0; j < tracks.length; j++) all.push(j);
+          ids = sortedIndices(all).map(function(i){ return tracks[i].id; });
+        }
         return ids;
       }
       /* keepFirstId：開隨機嗰陣保留目前播緊嗰首做佇列頭。
@@ -5049,6 +5245,41 @@
       }
 
       /* ---------------- Playback ---------------- */
+      /* M4A 播唔到根因（v1.0.9）：Tauri asset 協定用 infer magic
+         bytes 判斷 content-type，M4A 品牌檔案會 serve 做非標準
+         MIME「audio/m4a」；Chromium 唔認呢個 MIME（canPlayType
+         回空字串），媒體元素直接拒播（錯誤碼 4），就算入面係
+         Chromium 本來解到嘅 AAC 都一樣。修法：原生模式播
+         M4A / AAC / MP4 音檔嗰陣，先經 asset 網址 fetch 成個檔，
+         再用正確 MIME（audio/mp4 / audio/aac）包成 blob 播放。
+         ALAC 編碼嘅 M4A Chromium 本身解唔到，blob 一樣會失敗，
+         嗰陣錯誤提示會講明可能係 ALAC，唔再淨係話格式唔支援。 */
+      var __loadSeq = 0;
+      function mimeFixType(tr){
+        if(!tr || !isNativeMode() || !tr.url || tr.url.indexOf("asset.localhost") < 0) return "";
+        var ext = String(tr.ext || "").toUpperCase();
+        if(ext === "M4A" || ext === "MP4") return "audio/mp4";
+        if(ext === "AAC") return "audio/aac";
+        return "";
+      }
+      function loadViaMimeFixBlob(tr, autoplay, seq){
+        var type = mimeFixType(tr);
+        tr._srcKind = "blob(" + type + ")";
+        fetch(tr.url).then(function(r){
+          if(!r.ok) throw new Error("HTTP " + r.status);
+          return r.arrayBuffer();
+        }).then(function(buf){
+          if(seq !== __loadSeq || tracks[current] !== tr) return;
+          if(tr._mimeBlobUrl){ try{ URL.revokeObjectURL(tr._mimeBlobUrl); }catch(e){} }
+          tr._mimeBlobUrl = URL.createObjectURL(new Blob([buf], { type: type }));
+          audio.src = tr._mimeBlobUrl;
+          if(autoplay) playAudio();
+        }).catch(function(e){
+          if(seq !== __loadSeq || tracks[current] !== tr) return;
+          updateDiagLine(playbackDiagText(e) + " ｜ M4A blob 後備讀取失敗：" + (e && e.message ? e.message : e));
+          toast("播放失敗：讀取檔案失敗（詳情見「設定 → 診斷 → 播放診斷」）");
+        });
+      }
       function loadTrack(i, autoplay){
         if(i < 0 || i >= tracks.length) return;
         var oldCurrent = current;
@@ -5066,9 +5297,19 @@
           if(qp >= 0) queuePos = qp; else buildShuffleQueue();
         }
         if(isNativeMode() && tr.path) saveNativeSetting("player.last_track", tr.path);
-        audio.src = tr.url;
-        tr._srcKind = (tr.url && tr.url.indexOf("asset.localhost") >= 0) ? "asset" : "blob";
-        tr._triedBlobFallback = false;
+        var seq = ++__loadSeq;
+        var useMimeFix = !!mimeFixType(tr);
+        if(useMimeFix){
+          /* 先停低上一首，避免 fetch 期間舊歌繼續播；blob 準備好
+             先至 set src + 播放（loadViaMimeFixBlob 內處理）。 */
+          audio.pause();
+          audio.removeAttribute("src");
+          loadViaMimeFixBlob(tr, autoplay, seq);
+        } else {
+          audio.src = tr.url;
+        }
+        tr._srcKind = useMimeFix ? tr._srcKind : ((tr.url && tr.url.indexOf("asset.localhost") >= 0) ? "asset" : "blob");
+        tr._triedBlobFallback = useMimeFix;
         lyricOffset = 0; $("offsetVal").textContent = "0.0 秒";
         /* 切歌時只更新：底部播放器 / 全屏封面 / 歌名 / 進度（updateNowPlaying，
            封面主色已按每首歌快取，只在封面來源改變時才抽取）、歌詞
@@ -5079,7 +5320,7 @@
         showTrackLyrics();
         updatePlayingRows(oldCurrent, i);
         emitMpState(true);
-        if(autoplay) playAudio();
+        if(autoplay && !useMimeFix) playAudio(); /* M4A blob 路徑喺 loadViaMimeFixBlob 準備好先播 */
         /* 歌詞讀取優先次序（Windows 版）：中央 lyrics 資料夾 .lrc →
            首歌隔離同名 .lrc/.txt（掃描嗰陣已讀入）→ DB 快取（淨係編輯 /
            新加 / 匯出過嘅歌先有）→ 上網搵。中央 .lrc 永遠優先。 */
@@ -6201,13 +6442,13 @@
       $("settingsBackdrop").addEventListener("click", closeSettings);
 
       var PRESETS = [
-        { name:"星夜紫", css:"linear-gradient(155deg,#241047 0%,#3b1663 42%,#120826 78%,#0a0618 100%)", theme:"dark" },
-        { name:"櫻粉夢", css:"linear-gradient(155deg,#4a1039 0%,#7c2158 45%,#230722 100%)", theme:"dark" },
-        { name:"深海藍", css:"linear-gradient(155deg,#0a2a4a 0%,#0d4d6e 48%,#020a18 100%)", theme:"dark" },
-        { name:"森林綠", css:"linear-gradient(155deg,#0a2e20 0%,#14532d 48%,#03120a 100%)", theme:"dark" },
-        { name:"日落橙", css:"linear-gradient(155deg,#4a1c07 0%,#9a3412 48%,#1c0a02 100%)", theme:"dark" },
-        { name:"純黑夜", css:"#050505", theme:"dark" },
-        { name:"晨光白", css:"linear-gradient(155deg,#f3e8ff 0%,#dbeafe 55%,#fdf2f8 100%)", theme:"light" }
+        { name:"星夜紫", css:"linear-gradient(155deg,#241047 0%,#3b1663 42%,#120826 78%,#0a0618 100%)", theme:"dark", base:"#120826" },
+        { name:"櫻粉夢", css:"linear-gradient(155deg,#4a1039 0%,#7c2158 45%,#230722 100%)", theme:"dark", base:"#230722" },
+        { name:"深海藍", css:"linear-gradient(155deg,#0a2a4a 0%,#0d4d6e 48%,#020a18 100%)", theme:"dark", base:"#020a18" },
+        { name:"森林綠", css:"linear-gradient(155deg,#0a2e20 0%,#14532d 48%,#03120a 100%)", theme:"dark", base:"#03120a" },
+        { name:"日落橙", css:"linear-gradient(155deg,#4a1c07 0%,#9a3412 48%,#1c0a02 100%)", theme:"dark", base:"#1c0a02" },
+        { name:"純黑夜", css:"#050505", theme:"dark", base:"#050505" },
+        { name:"晨光白", css:"linear-gradient(155deg,#f3e8ff 0%,#dbeafe 55%,#fdf2f8 100%)", theme:"light", base:"#efe9ff" }
       ];
       var swWrap = $("swatches");
       /* renderBg：按 bgState 一次過設定 #bgLayer 全部 background
@@ -6220,23 +6461,30 @@
         var layer = $("bgLayer");
         if(!layer) return;
         var light = false;
+        var baseColor = "#120826";
         if(bgState.mode === "image" && bgState.imageUrl){
           layer.style.backgroundImage = 'url("' + String(bgState.imageUrl).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '")';
           layer.style.backgroundColor = "#120826";
         } else if(bgState.mode === "color"){
           layer.style.backgroundImage = "none";
           layer.style.backgroundColor = bgState.color;
+          baseColor = bgState.color;
         } else {
           var pr = PRESETS[bgState.preset] || PRESETS[0];
           if(pr.css.indexOf("gradient") >= 0){
             layer.style.backgroundImage = pr.css;
-            layer.style.backgroundColor = "#120826";
+            layer.style.backgroundColor = pr.base || "#120826";
           } else {
             layer.style.backgroundImage = "none";
             layer.style.backgroundColor = pr.css;
           }
           light = pr.theme === "light";
+          baseColor = pr.base || "#120826";
         }
+        /* html 底色同步做目前背景基底色：WebView2 啟動排版未對齊
+           嗰陣未覆蓋嘅邊都係背景色，唔係黑 bar；body 本身必須
+           保持透明，否則會蓋住 #bgLayer（見上面 CSS 註解）。 */
+        document.documentElement.style.backgroundColor = baseColor;
         layer.style.backgroundSize = "cover";
         layer.style.backgroundPosition = "center";
         layer.style.backgroundRepeat = "no-repeat";
@@ -6246,6 +6494,7 @@
         });
         var solid = $("swSolidBg");
         if(solid) solid.setAttribute("aria-checked", bgState.mode === "color" ? "true" : "false");
+        updateBgDiagLine();
       }
       function revokeBgBlob(){
         if(bgState.imageUrl && bgState.imageUrl.indexOf("blob:") === 0){
@@ -6262,6 +6511,7 @@
         bgState.lastPreset = i;
         bgState.imageUrl = null;
         bgState.imagePath = "";
+        __bgLastEvent = "最近一次套用：主題預設「" + PRESETS[i].name + "」（" + new Date().toLocaleTimeString("zh-HK", { hour12: false }) + "）。";
         renderBg();
         saveNativeSetting("player.bg_image", "");
         saveNativeSetting("player.theme_preset", String(i));
@@ -6273,6 +6523,7 @@
         bgState.color = hex;
         bgState.imageUrl = null;
         bgState.imagePath = "";
+        __bgLastEvent = "最近一次套用：自訂純色 " + hex + "（" + new Date().toLocaleTimeString("zh-HK", { hour12: false }) + "）。";
         renderBg();
         saveNativeSetting("player.bg_image", "");
         saveNativeSetting("player.theme_preset", "-1");
@@ -6289,6 +6540,7 @@
           bgState.mode = "image";
           bgState.imageUrl = url;
           bgState.imagePath = path || "";
+          __bgLastEvent = "最近一次套用：自訂圖片" + (persist && path ? "，已儲存至 " + path : "（暫時套用，未儲存）") + "（" + new Date().toLocaleTimeString("zh-HK", { hour12: false }) + "）。";
           renderBg();
           saveNativeSetting("player.theme_preset", "-1");
           saveNativeSetting("ui.swSolidBg", false);
@@ -6296,6 +6548,8 @@
           toast(persist ? "背景圖片已套用（下次開啟仍會保留）" : "背景圖片已套用");
         };
         probe.onerror = function(){
+          __bgLastEvent = "最近一次自訂圖片載入失敗，未有套用（" + url + "）。";
+          updateBgDiagLine();
           toast("背景圖片載入失敗，未有套用（背景保持不變）");
         };
         probe.src = url;
@@ -6336,6 +6590,8 @@
             window.MusicPlayerNative.saveBackgroundImage(String(reader.result)).then(function(path){
               commitBgImage(nativeAsset(path), path, true);
             }).catch(function(e){
+              __bgLastEvent = "最近一次背景圖片儲存失敗：" + (e && e.message ? e.message : e) + "。";
+              updateBgDiagLine();
               toast("背景圖片儲存失敗：" + (e && e.message ? e.message : e) + "，今次只會暫時套用");
               commitBgImage(URL.createObjectURL(f), "", false);
             });

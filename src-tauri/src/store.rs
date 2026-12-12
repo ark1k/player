@@ -25,6 +25,11 @@ pub struct StoredTrack {
     /// 歌詞快取（LRC 全文）：淨係編輯 / 新加 / 匯出嗰陣先寫入。
     /// 上網搵返嚟嘅歌詞唔會寫入呢度。重掃唔會覆蓋佢（upsert 唔掂呢欄）。
     pub lyrics_text: Option<String>,
+    /// 加入音樂庫嘅時間（Unix 毫秒），「最近新增」排序用。
+    /// 淨係首次入庫嗰陣寫入；重掃 / upsert 絕對唔覆蓋，否則
+    /// 背景重掃一次，全部歌都會變成「啱啱新增」。
+    #[serde(default)]
+    pub added_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,7 +60,8 @@ impl Store {
              CREATE TABLE IF NOT EXISTS tracks (
                path TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT,
                duration_secs REAL, folder TEXT, pinned_cover TEXT,
-               updated_at INTEGER DEFAULT (strftime('%s','now'))
+               updated_at INTEGER DEFAULT (strftime('%s','now')),
+               added_at INTEGER
              );
              CREATE TABLE IF NOT EXISTS playlists (
                id TEXT PRIMARY KEY, name TEXT NOT NULL, custom_cover TEXT
@@ -80,9 +86,19 @@ impl Store {
             "ALTER TABLE tracks ADD COLUMN bitrate_kbps INTEGER",
             "ALTER TABLE tracks ADD COLUMN cover_path TEXT",
             "ALTER TABLE tracks ADD COLUMN lyrics_text TEXT",
+            "ALTER TABLE tracks ADD COLUMN added_at INTEGER",
         ] {
             let _ = conn.execute(col, []);
         }
+        // 舊歌補返加入時間：updated_at 淨係首次入庫嗰陣由 DEFAULT
+        // 寫入、之後 upsert 唔掂佢，所以佢其實就係首次加入時間
+        // （秒）。轉做毫秒補入 added_at；同一秒入庫嘅歌（例如一次
+        // 掃成個資料夾）時間相同，前端排序會以原本次序穩定排。
+        let _ = conn.execute(
+            "UPDATE tracks SET added_at = COALESCE(updated_at, CAST(strftime('%s','now') AS INTEGER)) * 1000
+             WHERE added_at IS NULL",
+            [],
+        );
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -96,12 +112,15 @@ impl Store {
     /// 不會因為重掃而令播放清單或釘選封面消失。
     /// 注意：lyrics_text 刻意唔喺度——重掃絕對唔可以覆蓋用戶編輯過的
     /// 歌詞快取；快取只由 set_lyrics_cache（編輯 / 新加 / 匯出）寫入。
+    /// added_at 同理：淨係 INSERT 嗰陣寫（冇俾值就用而家時間，毫秒），
+    /// ON CONFLICT 更新清單唔含佢，重掃唔會令舊歌變成最近新增。
     pub fn upsert_tracks(&self, tracks: &[StoredTrack]) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "INSERT INTO tracks (path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
+                "INSERT INTO tracks (path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,added_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,
+                         COALESCE(?12, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)))
                  ON CONFLICT(path) DO UPDATE SET
                    title=excluded.title, artist=excluded.artist,
                    album=excluded.album, duration_secs=excluded.duration_secs,
@@ -113,7 +132,8 @@ impl Store {
         for t in tracks {
             stmt.execute(params![
                 t.path, t.title, t.artist, t.album, t.duration_secs, t.folder,
-                t.sample_rate_hz, t.bit_depth, t.bitrate_kbps, t.cover_path, t.pinned_cover
+                t.sample_rate_hz, t.bit_depth, t.bitrate_kbps, t.cover_path, t.pinned_cover,
+                t.added_at
             ])
             .map_err(|e| e.to_string())?;
         }
@@ -123,7 +143,7 @@ impl Store {
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
-            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text FROM tracks ORDER BY path")
+            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at FROM tracks ORDER BY path")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -140,6 +160,7 @@ impl Store {
                     cover_path: r.get(9)?,
                     pinned_cover: r.get(10)?,
                     lyrics_text: r.get(11)?,
+                    added_at: r.get(12)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -152,7 +173,8 @@ impl Store {
     pub fn set_lyrics_cache(&self, song_path: &str, text: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO tracks (path, folder, lyrics_text) VALUES (?1, '', ?2)
+            "INSERT INTO tracks (path, folder, lyrics_text, added_at)
+             VALUES (?1, '', ?2, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
              ON CONFLICT(path) DO UPDATE SET lyrics_text=excluded.lyrics_text",
             params![song_path, text],
         )
@@ -386,6 +408,7 @@ mod tests {
                 cover_path: Some("D:\\Music\\thumbs\\x.jpg".into()),
                 pinned_cover: None,
                 lyrics_text: None,
+                added_at: None,
             }])
             .unwrap();
         let loaded = store.load_tracks().unwrap();
@@ -421,6 +444,7 @@ mod tests {
                 cover_path: None,
                 pinned_cover: None,
                 lyrics_text: None,
+                added_at: None,
             }])
             .unwrap();
         assert_eq!(store.load_tracks().unwrap().len(), 1);
@@ -429,6 +453,41 @@ mod tests {
         assert_eq!(store.load_tracks().unwrap().len(), 0);
         // 關鍵：資料夾記錄都要清走，否則啟動重掃會將歌加返。
         assert_eq!(store.list_folders().unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn added_at_set_on_first_insert_and_never_overwritten_by_rescan() {
+        let dir = std::env::temp_dir().join("mp-test-store-added-at");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open_in(&dir).unwrap();
+        let mk = |added_at: Option<i64>| StoredTrack {
+            path: "D:\\Music\\a.flac".into(),
+            title: Some("Song A".into()),
+            artist: None,
+            album: None,
+            duration_secs: None,
+            folder: "D:\\Music".into(),
+            sample_rate_hz: None,
+            bit_depth: None,
+            bitrate_kbps: None,
+            cover_path: None,
+            pinned_cover: None,
+            lyrics_text: None,
+            added_at,
+        };
+        // 冇俾加入時間：首次入庫自動寫入而家時間（毫秒，> 0）。
+        store.upsert_tracks(&[mk(None)]).unwrap();
+        let first = store.load_tracks().unwrap()[0].added_at;
+        assert!(first.is_some() && first.unwrap() > 0);
+        // 重掃（upsert 冇俾值）：加入時間唔可以被覆寫，
+        // 否則背景重掃一次全部歌都會變成最近新增。
+        store.upsert_tracks(&[mk(None)]).unwrap();
+        assert_eq!(store.load_tracks().unwrap()[0].added_at, first);
+        // 重掃就算俾咗新時間都唔可以覆寫首次加入時間。
+        store.upsert_tracks(&[mk(Some(9_999_999_999_999))]).unwrap();
+        assert_eq!(store.load_tracks().unwrap()[0].added_at, first);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -453,6 +512,7 @@ mod tests {
                 cover_path: None,
                 pinned_cover: None,
                 lyrics_text: None,
+                added_at: None,
             }])
             .unwrap();
         // 未編輯過：快取係空。
@@ -478,6 +538,7 @@ mod tests {
                 cover_path: None,
                 pinned_cover: None,
                 lyrics_text: None,
+                added_at: None,
             }])
             .unwrap();
         assert_eq!(

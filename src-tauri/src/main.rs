@@ -131,6 +131,7 @@ fn scan_folder_cmd(path: String, state: State<AppState>) -> Result<ScanResult, S
             cover_path: t.cover_path.clone(),
             pinned_cover: None,
             lyrics_text: None,
+            added_at: None,
         })
         .collect();
     state.store.upsert_tracks(&stored)?;
@@ -250,6 +251,7 @@ fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, S
         cover_path: meta.cover_path.clone(),
         pinned_cover: None,
         lyrics_text: None,
+        added_at: None,
     };
     state.store.upsert_tracks(&[stored])?;
     Ok(meta)
@@ -361,6 +363,7 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                     cover_path: t.cover_path.clone(),
                     pinned_cover: None,
                     lyrics_text: None,
+                    added_at: None,
                 })
                 .collect();
             store.upsert_tracks(&stored)?;
@@ -389,6 +392,7 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                     cover_path: meta.cover_path.clone(),
                     pinned_cover: None,
                     lyrics_text: None,
+                    added_at: None,
                 };
                 store.upsert_tracks(&[stored])?;
                 result.tracks.push(meta);

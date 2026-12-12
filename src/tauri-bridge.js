@@ -71,6 +71,7 @@
                  sampleRateHz: t.sample_rate_hz, bitDepth: t.bit_depth,
                  bitrateKbps: t.bitrate_kbps, coverPath: t.cover_path,
                  lyricsCache: t.lyrics_text || null,
+                 addedAt: (typeof t.added_at === 'number' ? t.added_at : null),
                  url: assetUrl(t.path) };
       });
       return window.__nativeLibrary;
