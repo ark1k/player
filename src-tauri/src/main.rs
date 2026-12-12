@@ -950,6 +950,37 @@ fn main() {
                 }
             });
 
+            // ---- 啟動排版輕推（v1.0.6）----
+            // 用戶回報兩個睇落唔關事嘅問題，其實同源：(1) 最上面條
+            // window bar 唔拉個 window size 一下就拉唔郁成個 window；
+            // (2) 成個 UI 最右邊有條黑 bar。WebView2 啟動嗰陣 webview
+            // 大小 / 排版未同視窗 client area 完全對齊，標題列
+            // hit-test 錯位、右邊留一條未覆蓋嘅邊露出黑色畫布；
+            // 用戶自己 resize 一次就即刻正常。呢度啟動後自動輕推
+            // 視窗闊度 +1 再還原，觸發一次 WM_SIZE 令 WebView2
+            // 重新排版，唔使用戶自己拉。最大化 / 最小化嗰陣唔推。
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(400));
+                    if let Some(win) = handle.get_webview_window("main") {
+                        if win.is_maximized().unwrap_or(false)
+                            || win.is_minimized().unwrap_or(false)
+                        {
+                            return;
+                        }
+                        if let Ok(size) = win.inner_size() {
+                            let _ = win.set_size(tauri::PhysicalSize::new(
+                                size.width + 1,
+                                size.height,
+                            ));
+                            std::thread::sleep(Duration::from_millis(60));
+                            let _ = win.set_size(size);
+                        }
+                    }
+                });
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {

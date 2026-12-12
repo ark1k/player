@@ -157,6 +157,7 @@
         try { localStorage.setItem('mp-perf-settings', JSON.stringify(state)); } catch (e) {}
         applyBackgroundClass();
         restartResourceTimer();
+        syncPerfSwitches();
       }
       __perfRestored = true;
     }).catch(function () {});
@@ -190,106 +191,97 @@
   }
 
   // ---- 「設定 > 效能」頁面 ----
-  function buildPane() {
-    var pane = document.createElement('div');
-    pane.id = 'mp-perf-pane';
-    pane.className = 'mp-perf-pane';
-    pane.innerHTML =
-      '<h3>效能</h3>' +
-      '<p class="mp-perf-note">背景省電模式：視窗最小化、隱藏或縮到系統匣時，自動停止頻譜與動畫、降低更新頻率，減少 CPU 與記憶體佔用。</p>' +
-      '<div id="mp-perf-readout" class="mp-perf-readout">讀取中…</div>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-power"><span class="mp-perf-row-text"><span class="mp-perf-row-title">省電 / 背景模式</span><span class="mp-perf-row-desc">視窗最小化或隱藏時，自動進入省電模式，減少 CPU 與記憶體佔用。</span></span></label>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-spectrum"><span class="mp-perf-row-text"><span class="mp-perf-row-title">後台時停用頻譜</span><span class="mp-perf-row-desc">程式在背景時停止繪畫頻譜，播歌不受影響。</span></span></label>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-lowupdate"><span class="mp-perf-row-text"><span class="mp-perf-row-title">後台時降低更新頻率</span><span class="mp-perf-row-desc">背景時歌詞與進度改為每 1 秒更新一次。</span></span></label>' +
-      '<label class="mp-perf-row"><input type="checkbox" id="mp-perf-pauseanim"><span class="mp-perf-row-text"><span class="mp-perf-row-title">閒置時暫停動畫</span><span class="mp-perf-row-desc">視窗閒置時暫停背景動畫，回到前景即恢復。</span></span></label>' +
-      '<div class="mp-perf-row"><span class="mp-perf-row-text"><span class="mp-perf-row-title">封面縮圖快取</span><span class="mp-perf-row-desc" id="mp-perf-cache">計算中…</span></span> ' +
-      '<button id="mp-perf-clear-cache" type="button">清除快取</button></div>' +
-      '<p class="mp-perf-note">快取上限 200 MB，只刪除縮圖，不會刪除歌曲或音樂庫索引。</p>';
-    pane.querySelector('#mp-perf-power').checked = state.powerSaving;
-    pane.querySelector('#mp-perf-spectrum').checked = !state.spectrumInBackground;
-    pane.querySelector('#mp-perf-lowupdate').checked = state.lowUpdateInBackground;
-    pane.querySelector('#mp-perf-pauseanim').checked = state.pauseAnimationsWhenIdle;
-    pane.querySelector('#mp-perf-power').addEventListener('change', function (e) {
-      state.powerSaving = e.target.checked; save(); applyBackgroundClass(); restartResourceTimer();
+  // v1.0.6：效能頁改做正式設定頁（index.html 入面 data-spane="perf"
+  // 嘅 nav + #pane-perf），唔再靠脆弱嘅文字搜尋注入開獨立彈窗——
+  // 舊版 tryInjectIntoSettings 搵唔到啱嘅掣嗰陣成頁就唔見咗，
+  // 用戶見到嘅效能頁得返解說、冇開關撳。呢度只負責綁定正式頁
+  // 入面嘅開關（.switch，aria-checked）、資源讀數同快取行；
+  // 開關狀態經 save() 存入 SQLite perf.* + localStorage，重開記得。
+  var PERF_SWITCHES = [
+    { id: 'mp-perf-power',     key: 'powerSaving',           invert: false },
+    { id: 'mp-perf-spectrum',  key: 'spectrumInBackground',  invert: true },
+    { id: 'mp-perf-lowupdate', key: 'lowUpdateInBackground', invert: false },
+    { id: 'mp-perf-pauseanim', key: 'pauseAnimationsWhenIdle', invert: false }
+  ];
+  function syncPerfSwitches() {
+    PERF_SWITCHES.forEach(function (cfg) {
+      var el = document.getElementById(cfg.id);
+      if (!el) return;
+      var on = cfg.invert ? !state[cfg.key] : !!state[cfg.key];
+      el.setAttribute('aria-checked', on ? 'true' : 'false');
     });
-    pane.querySelector('#mp-perf-spectrum').addEventListener('change', function (e) {
-      state.spectrumInBackground = !e.target.checked; save();
-      setBackground(isBackground); // 立即重新評估頻譜是否可畫
-    });
-    pane.querySelector('#mp-perf-lowupdate').addEventListener('change', function (e) {
-      state.lowUpdateInBackground = e.target.checked; save();
-    });
-    pane.querySelector('#mp-perf-pauseanim').addEventListener('change', function (e) {
-      state.pauseAnimationsWhenIdle = e.target.checked; save(); applyBackgroundClass();
-    });
-    pane.querySelector('#mp-perf-clear-cache').addEventListener('click', function () {
-      tauriInvoke('clear_cover_cache_cmd').then(function (freed) {
-        var mb = Math.round(freed / 1024 / 1024 * 10) / 10;
-        document.getElementById('mp-perf-cache').textContent = '封面縮圖快取：已清除 ' + mb + ' MB';
-      }).catch(function () {});
-    });
+  }
+  function refreshCacheSize() {
     tauriInvoke('cache_size_cmd').then(function (bytes) {
       var el = document.getElementById('mp-perf-cache');
       if (el) el.textContent = '封面縮圖快取：' + fmtMB(bytes / 1024 / 1024) + ' / 上限 200 MB';
     }).catch(function () {});
-    return pane;
   }
-
-  // 嘗試注入設定對話框的導覽列；若結構不符，改為獨立面板（Ctrl+Shift+P 開啟）。
-  function tryInjectIntoSettings() {
-    var navs = document.querySelectorAll('[class*="setting"] button, [id*="setting"] button, nav button');
-    for (var i = 0; i < navs.length; i++) {
-      var b = navs[i];
-      if (/說明|Discord/.test(b.textContent || '') && b.parentElement) {
-        var item = document.createElement('button');
-        item.type = 'button';
-        item.textContent = '效能';
-        item.className = b.className;
-        item.addEventListener('click', openPerfPanel);
-        b.parentElement.appendChild(item);
-        return true;
-      }
-    }
-    return false;
+  var __perfPaneBound = false;
+  function bindPerfPane() {
+    if (__perfPaneBound) { syncPerfSwitches(); return; }
+    if (!document.getElementById('pane-perf')) return;
+    __perfPaneBound = true;
+    PERF_SWITCHES.forEach(function (cfg) {
+      var el = document.getElementById(cfg.id);
+      if (!el) return;
+      el.addEventListener('click', function () {
+        var now = el.getAttribute('aria-checked') !== 'true';
+        el.setAttribute('aria-checked', now ? 'true' : 'false');
+        state[cfg.key] = cfg.invert ? !now : now;
+        save();
+        applyBackgroundClass();
+        restartResourceTimer();
+        if (cfg.key === 'spectrumInBackground') {
+          // 立即重新評估頻譜是否可畫（唔經 setBackground，避免
+          // isBackground 未變嗰陣俾佢嘅 early-return 擋走）。
+          if (isBackground && !state.spectrumInBackground) {
+            window.__perfSpectrumAllowed = false;
+            document.dispatchEvent(new CustomEvent('mp-spectrum-stop'));
+          } else {
+            window.__perfSpectrumAllowed = true;
+            document.dispatchEvent(new CustomEvent('mp-spectrum-resume'));
+          }
+        }
+      });
+    });
+    var clearBtn = document.getElementById('mp-perf-clear-cache');
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      tauriInvoke('clear_cover_cache_cmd').then(function (freed) {
+        var mb = Math.round(freed / 1024 / 1024 * 10) / 10;
+        var el = document.getElementById('mp-perf-cache');
+        if (el) el.textContent = '封面縮圖快取：已清除 ' + mb + ' MB';
+      }).catch(function () {});
+    });
+    // 入效能頁嗰陣刷新讀數同快取大小。
+    var nav = document.querySelector('.set-nav-item[data-spane="perf"]');
+    if (nav) nav.addEventListener('click', function () { syncPerfSwitches(); updateReadout(); refreshCacheSize(); });
+    syncPerfSwitches();
+    updateReadout();
+    refreshCacheSize();
   }
+  // index.html 主 script 先行、performance.js 後行，正式頁 DOM
+  // 應該已經喺度；保險起見 DOMContentLoaded / mp-native-ready 再綁一次。
+  bindPerfPane();
+  document.addEventListener('DOMContentLoaded', bindPerfPane);
+  document.addEventListener('mp-native-ready', bindPerfPane);
 
   function openPerfPanel() {
-    var old = document.getElementById('mp-perf-modal');
-    if (old) { old.remove(); return; }
-    var modal = document.createElement('div');
-    modal.id = 'mp-perf-modal';
-    modal.className = 'mp-perf-modal';
-    modal.appendChild(buildPane());
-    var close = document.createElement('button');
-    close.type = 'button'; close.textContent = '關閉'; close.className = 'mp-perf-close';
-    close.addEventListener('click', function () { modal.remove(); });
-    modal.appendChild(close);
-    document.body.appendChild(modal);
-    updateReadout();
+    var btn = document.getElementById('btnSettings');
+    if (btn) btn.click();
+    var nav = document.querySelector('.set-nav-item[data-spane="perf"]');
+    if (nav) nav.click();
   }
 
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey && e.shiftKey && (e.key === 'P' || e.key === 'p')) openPerfPanel();
   });
 
-  // 設定對話框是動態開啟的，用 MutationObserver 等它出現再注入。
-  var injected = false;
-  var obs = new MutationObserver(function () {
-    if (!injected && tryInjectIntoSettings()) { injected = true; obs.disconnect(); }
-  });
-  obs.observe(document.documentElement, { childList: true, subtree: true });
-
   // 背景省電 CSS：暫停動畫、停止背景漂移與封面旋轉。
   var style = document.createElement('style');
   style.textContent =
     '.mp-bg-saver .np-bg, .mp-bg-saver [class*="bg-drift"], .mp-bg-saver [class*="animated-bg"] { animation-play-state: paused !important; }' +
     '.mp-pause-anim * { animation-play-state: paused !important; }' +
-    '.mp-perf-modal { position: fixed; inset: 0; margin: auto; width: min(560px, 92vw); height: fit-content; max-height: 86vh; overflow: auto; z-index: 9999; background: var(--surface, #171129); color: var(--text, #fff); border: 1px solid var(--border, #333); border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }' +
-    '.mp-perf-row { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; }' +
-    '.mp-perf-row input[type="checkbox"] { margin-top: 3px; flex: 0 0 auto; }' +
-    '.mp-perf-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }' +
-    '.mp-perf-row-title { font-weight: 700; font-size: 14px; }' +
-    '.mp-perf-row-desc { opacity: .7; font-size: 13px; }' +
     '.mp-perf-readout { font-variant-numeric: tabular-nums; opacity: .85; margin: 8px 0; }' +
     '.mp-perf-note { opacity: .7; font-size: 13px; }';
   document.head.appendChild(style);

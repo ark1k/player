@@ -20,6 +20,7 @@
         "resizable": true,
         "fullscreen": false,
         "decorations": false,
+        "backgroundColor": "#120826",
         "dragDropEnabled": true,
         "label": "main"
       },
@@ -79,7 +80,8 @@
     "windows": {
       "nsis": {
         "displayLanguageSelector": false,
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "./nsis/hooks.nsh"
       },
       "webviewInstallMode": {
         "type": "downloadBootstrapper"

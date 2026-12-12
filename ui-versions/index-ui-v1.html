@@ -74,7 +74,16 @@
          auto，下面 overlay scrollbar 嘅 selector 亦剔走 html,body，
          只留真正會捲嘅內部容器（.main-col 等）用 stable，唔移位
          嘅效果照舊，自訂背景圖亦可以去到視窗右邊緣。 */
-      html,body{height:100%;overflow:hidden;scrollbar-gutter:auto}
+      html,body{height:100%;overflow:hidden;scrollbar-gutter:auto;background:#120826}
+      body.light{background:#efe9ff}
+      /* v1.0.6 再補修（右邊黑 bar 仲喺度）：上一修移除咗 root gutter，
+         但 html/body 本身冇 background——只要 WebView2 啟動嗰陣視窗
+         client area 同 webview 大小差少少（resize 一次先至對齊，
+         同標題列拖唔郁係同一個啟動排版問題），未覆蓋嗰條邊就會
+         露出 color-scheme:dark 嘅純黑畫布。而家 html/body 底色
+         同程式背景同色，任何未覆蓋嘅邊都係程式色、唔係黑 bar；
+         Rust 嗰邊亦加咗啟動後輕推視窗大小令 WebView2 即刻重新
+         排版（見 main.rs setup），唔使用戶自己拉一次視窗。 */
       .main-col{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
       .main-col:hover,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
       body.light .main-col:hover,body.light .main-col:focus-within{scrollbar-color:rgba(36,27,58,.5) transparent}
@@ -231,7 +240,7 @@
       /* ---------- Track selection + drag reorder ---------- */
       .track-item.selected{background:var(--surface-2);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
       .track-item.selected .t-title{color:var(--accent)}
-      .track-list li{position:relative}
+      .track-list li{position:relative;content-visibility:auto;contain-intrinsic-size:auto 56px}
       /* Hidden per user request (circled in their screenshot): the grip dots
          no longer show. Reordering still works by dragging the whole row. */
       .drag-handle{display:none !important}
@@ -1038,6 +1047,12 @@
       body.light #titleBar{background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0))}
       #titleBar[hidden]{display:none}
       .tb-drag{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 12px;cursor:default}
+      /* v1.0.6：拖動區入面嘅 logo / 標題文字唔接滑鼠事件——Tauri
+         原生 data-tauri-drag-region 處理係睇 mousedown 嘅 target
+         本身有冇個屬性，撳中子元素（文字）嗰陣 target 係 span，
+         原生拖動就唔觸發；子元素 pointer-events:none 之後 target
+         永遠係 .tb-drag 本身，原生同 JS 後備兩條路都即刻行到。 */
+      .tb-drag>*{pointer-events:none}
       /* 拖動區內的文字加少少陰影，喺淺色封面上面都睇得清。 */
       .tb-drag .tb-logo,.tb-drag .tb-title{text-shadow:0 1px 6px rgba(0,0,0,.45)}
       body.light .tb-drag .tb-logo,body.light .tb-drag .tb-title{text-shadow:0 1px 6px rgba(255,255,255,.6)}
@@ -1095,7 +1110,7 @@
       <button class="tb-btn tb-nodrag" id="tbMenu" type="button" aria-label="開關側欄">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <span class="tb-drag" data-tauri-drag-region><span class="tb-logo">♪</span><span class="tb-title">Music Player</span></span>
+      <span class="tb-drag" data-tauri-drag-region><span class="tb-logo" data-tauri-drag-region>♪</span><span class="tb-title" data-tauri-drag-region>Music Player</span></span>
       <span class="tb-btns tb-nodrag">
         <button class="tb-btn gear tb-nodrag" id="tbSettings" type="button" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button class="tb-btn tb-nodrag" id="tbMin" type="button" aria-label="最小化"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1 6h10"/></svg></button>
@@ -1179,6 +1194,7 @@
             <button class="set-nav-item" type="button" data-spane="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span class="set-nav-name">應用程式圖標</span></button>
             <div class="set-group">整合</div>
             <button class="set-nav-item" type="button" data-spane="discord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="set-nav-name">Discord</span></button>
+            <button class="set-nav-item" type="button" data-spane="perf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20a8 8 0 1 1 8-8"/><path d="M12 12l4.5-4.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span class="set-nav-name">效能</span></button>
             <div class="set-group">其他</div>
             <button class="set-nav-item" type="button" data-spane="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="set-nav-name">說明</span></button>
             <button class="set-nav-item" type="button" data-spane="diag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="set-nav-name">診斷</span></button>
@@ -1356,6 +1372,18 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord 應用程式 Client ID</div><div class="set-row-desc">在 Discord 開發者頁面建立應用程式後取得的 Client ID，用於本機 Rich Presence 連接。</div></div><input class="dc-input" id="discordClientId" type="text" inputmode="numeric" maxlength="24" placeholder="例如 123456789012345678" aria-label="Discord Client ID" /></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">連接狀態</div><div class="dc-status" id="discordConnStatus">未連接。開啟 Rich Presence 並填入 Client ID 後，可嘗試連接已開啟的 Discord 桌面版。</div></div><span style="display:flex;gap:8px;flex:0 0 auto"><button class="mini-btn primary" id="btnDiscordConnect" type="button">連接 Discord</button><button class="mini-btn" id="btnDiscordCopy" type="button">複製目前狀態</button></span></div>
                 <p class="dc-note">Windows 版經 Discord 命名管道（discord-ipc）直接連接本機 Discord 桌面版。第一次用之前，要去 discord.com/developers 建立一個 Application，將佢嘅 Application ID 填入上面「Client ID」，再喺 Discord「設定 → 活動隱私」開住「以狀態訊息顯示目前活動」，然後撳「連接 Discord」。Discord 後開都唔使重開播放器，切歌嗰陣會自動再試；連接狀態見「設定 → 診斷 → Discord 連接」。網頁版會嘗試經 127.0.0.1:6463 連接，但瀏覽器同 Discord 未必開放呢個連接。</p>
+              </div>
+              <!-- Performance (v1.0.6：正式設定頁，唔再靠 performance.js
+                   脆弱注入開獨立彈窗；開關由 performance.js 綁定，
+                   狀態經 perf.* 設定存入 SQLite，重開記得) -->
+              <div class="set-pane" id="pane-perf">
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">資源使用情況</div><div class="set-row-desc" id="mp-perf-readout">讀取中…</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">省電 / 背景模式</div><div class="set-row-desc">視窗最小化或隱藏時，自動進入省電模式，減少 CPU 與記憶體佔用。</div></div><button class="switch" id="mp-perf-power" type="button" role="switch" aria-checked="true" aria-label="省電 / 背景模式"></button></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時停用頻譜</div><div class="set-row-desc">程式在背景時停止繪畫頻譜，播歌不受影響。</div></div><button class="switch" id="mp-perf-spectrum" type="button" role="switch" aria-checked="true" aria-label="後台時停用頻譜"></button></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時降低更新頻率</div><div class="set-row-desc">背景時歌詞與進度改為每 1 秒更新一次。</div></div><button class="switch" id="mp-perf-lowupdate" type="button" role="switch" aria-checked="true" aria-label="後台時降低更新頻率"></button></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">閒置時暫停動畫</div><div class="set-row-desc">視窗閒置時暫停背景動畫，回到前景即恢復。</div></div><button class="switch" id="mp-perf-pauseanim" type="button" role="switch" aria-checked="true" aria-label="閒置時暫停動畫"></button></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">封面縮圖快取</div><div class="set-row-desc" id="mp-perf-cache">計算中…</div></div><button class="mini-btn" id="mp-perf-clear-cache" type="button">清除快取</button></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-desc">快取上限 200 MB，只刪除縮圖，不會刪除歌曲或音樂庫索引。背景省電模式：視窗最小化、隱藏或縮到系統匣時，自動停止頻譜與動畫、降低更新頻率，減少 CPU 與記憶體佔用。</div></div></div>
               </div>
               <!-- Help -->
               <div class="set-pane" id="pane-help">
@@ -1761,9 +1789,11 @@
       var queuePos = -1;
       var queueBaseIds = [];
       var queueBasePlaylistId = null;
+      var queueDirty = false;   // 接下來清單未顯示嗰陣唔 render，開頁先補
       var recentlyPlayedIds = [];
       var lyricOffset = 0;
       var activeLine = -1;
+      var lyricSyncPending = false; // 歌詞頁唔可見期間跳過繪製，返嚟先一次過定位
       var autoLyric = true;
       var vizOn = false;
       var spinOn = false;
@@ -2028,6 +2058,19 @@
             return;
           }
           var v = (update && update.version) || "新版本";
+          /* v1.0.6：安裝之前先問用戶、flush 設定。舊版一發現新版就
+             自動 downloadAndInstall，Windows 上安裝程式一啟動舊程式
+             就即刻 exit(0)，同安裝程式搶住寫 music-player.exe，
+             彈「Error opening file for writing」Abort/Retry/Ignore。
+             而家：先確認、flush 設定/播放清單，先至下載安裝；
+             NSIS hook（src-tauri/nsis/hooks.nsh）亦會喺複製檔案前
+             關閉仲行緊嘅舊程式並等檔案鎖釋放，雙重保障。 */
+          say("發現新版本 " + v + "。");
+          if(window.confirm && !window.confirm("發現新版本 " + v + "，立即下載並安裝？\n安裝期間程式會關閉，完成後自動重新開啟。")){
+            say("發現新版本 " + v + "，已暫緩安裝。之後可再按「檢查更新」。");
+            return;
+          }
+          try{ flushPendingSettings(); persistPlaylistsNow(); }catch(e){}
           say("發現新版本 " + v + "，正在下載…");
           toast("發現新版本 " + v + "，正在下載…");
           var d = null;
@@ -2646,12 +2689,15 @@
       /* 把一次原生掃描結果合併進 tracks[]：已有的歌只更新標籤/封面，
          新歌才加入；資料夾圖片登記後按 v14–v18 的嚴格資料夾範圍規則
          配對（img.folder === track.folder，絕對路徑亦然）。 */
-      function mergeNativeScan(result){
+      function mergeNativeScan(result, opts){
         if(!result) return 0;
         var added = 0;
+        /* 效能：用路徑 Map 查已有歌曲，唔好逐首線性掃成個歌庫
+           （背景重掃 1010 首嗰陣舊版係 O(n²) 字串比較）。 */
+        var byPath = {};
+        tracks.forEach(function(t){ if(t.path) byPath[t.path] = t; });
         (result.tracks || []).forEach(function(m){
-          var existing = null;
-          for(var i = 0; i < tracks.length; i++){ if(tracks[i].path === m.path){ existing = tracks[i]; break; } }
+          var existing = byPath[m.path] || null;
           var nt = nativeTrackFromMeta(m);
           if(existing){
             existing.title = nt.title; existing.artist = nt.artist; existing.album = nt.album;
@@ -2667,12 +2713,16 @@
             }
             if(!existing._lyricsCache && nt._lyricsCache) existing._lyricsCache = nt._lyricsCache;
             if(existing.url !== nt.url) existing.url = nt.url;
-          } else { tracks.push(nt); added++; }
+          } else { tracks.push(nt); if(nt.path) byPath[nt.path] = nt; added++; }
         });
         (result.images || []).forEach(registerNativeImage);
-        applyFolderCovers();
+        /* 背景重掃逐個資料夾合併嗰陣 deferRender：唔好每個資料夾
+           都重砌 1010 行清單，全部掃完先 render 一次（見下面
+           loadNativeLibraryIntoTracks）。renderPlaylist 本身已經
+           renderSidebar，唔使再叫多次。 */
+        if(opts && opts.deferRender){ applyFolderCovers(true); return added; }
+        applyFolderCovers(true);
         renderPlaylist();
-        renderSidebar();
         return added;
       }
       var __mpNativeLoaded = false;
@@ -2682,10 +2732,11 @@
         ensureDiagLine();
         var N = window.MusicPlayerNative;
         N.restoreLibrary().then(function(lib){
+          var knownPaths = new Set();
+          tracks.forEach(function(t){ if(t.path) knownPaths.add(t.path); });
           (lib || []).forEach(function(m){
-            var exists = false;
-            for(var i = 0; i < tracks.length; i++){ if(tracks[i].path === m.path){ exists = true; break; } }
-            if(!exists){
+            if(!knownPaths.has(m.path)){
+              knownPaths.add(m.path);
               tracks.push(nativeTrackFromMeta({
                 path: m.path, folder: m.folder, title: m.title, artist: m.artist, album: m.album,
                 duration_secs: m.durationSecs, sample_rate_hz: m.sampleRateHz, bit_depth: m.bitDepth,
@@ -2702,9 +2753,11 @@
              並同步磁碟上新增／刪除的歌；合併時不會重複加歌。 */
           var chain = Promise.resolve();
           (folders || []).forEach(function(f){
-            chain = chain.then(function(){ return N.scanFolder(f).then(mergeNativeScan).catch(function(){}); });
+            chain = chain.then(function(){
+              return N.scanFolder(f).then(function(r){ return mergeNativeScan(r, { deferRender: true }); }).catch(function(){});
+            });
           });
-          return chain;
+          return chain.then(function(){ if(tracks.length) renderPlaylist(); });
         }).then(function(){
           /* 舊庫修正：舊版 Rust 將 bitrate /1000，令 ~1000 kbps 的
              FLAC 存成 1 kbps。重掃已知資料夾會順便修正嗰啲歌，但
@@ -3325,7 +3378,7 @@
         if(matches.length) return pickCoverImg(matches, track);
         return null;
       }
-      function applyFolderCovers(){
+      function applyFolderCovers(skipRender){
         var applied = 0, changed = 0;
         tracks.forEach(function(tr){
           if(tr.cover && !tr.coverIsFolder) return; // embedded art wins
@@ -3339,7 +3392,7 @@
           }
         });
         if(changed){
-          renderPlaylist();
+          if(!skipRender) renderPlaylist();
           var cur = tracks[current];
           if(cur && (cur.coverIsFolder || !cur.cover)) updateNowPlaying();
         }
@@ -3557,9 +3610,25 @@
         if(!tr) return;
         var lp = likedPlaylist();
         var ix = lp.trackIds.indexOf(tr.id);
-        if(ix >= 0){ lp.trackIds.splice(ix, 1); toast("已從「讚好的歌曲」移除"); }
-        else { lp.trackIds.push(tr.id); toast("已加入「讚好的歌曲」"); }
-        renderPlaylist();
+        var nowLiked;
+        if(ix >= 0){ lp.trackIds.splice(ix, 1); nowLiked = false; toast("已從「讚好的歌曲」移除"); }
+        else { lp.trackIds.push(tr.id); nowLiked = true; toast("已加入「讚好的歌曲」"); }
+        /* 效能：撳心形唔好重砌成個 1010 行清單——只更新嗰行個心形
+           同側欄數字。睇緊「讚好的歌曲」清單嗰陣行會消失，先至全量
+           render。 */
+        var viewPl = viewPlaylist();
+        if(viewPl && viewPl.liked){
+          renderPlaylist();
+        } else {
+          var row = $("trackList") && $("trackList").querySelector('li[data-tidx="' + trackIndex + '"] .like-btn');
+          if(row){
+            row.classList.toggle("liked", nowLiked);
+            row.title = nowLiked ? "從「讚好的歌曲」移除" : "加入「讚好的歌曲」";
+            row.setAttribute("aria-label", row.title + "：" + tr.title);
+            row.setAttribute("aria-pressed", nowLiked ? "true" : "false");
+          }
+          renderSidebar();
+        }
         syncBarLike();
         persistPlaylists();
         emitMpState(true);
@@ -3574,10 +3643,18 @@
         if(pl.customCover) return '<img class="cov-fill" src="' + pl.customCover + '" alt="" />';
         if(pl.liked) return '<span class="liked-cov">' + HEART_SVG_WHITE + '</span>';
         var covers = [];
-        pl.trackIds.forEach(function(id){
-          var tr = trackById(id);
-          if(tr && tr.cover && covers.indexOf(tr.cover) < 0) covers.push(tr.cover);
-        });
+        /* 只需要頭 4 張唔同封面砌拼圖，夠就停；清單大嗰陣用 Map
+           查歌，唔好逐首 trackById 線性掃（renderSidebar 每次
+           renderPlaylist 都會行）。 */
+        var byId = null;
+        if(pl.trackIds.length > 20){
+          byId = {};
+          tracks.forEach(function(t){ byId[t.id] = t; });
+        }
+        for(var ci = 0; ci < pl.trackIds.length && covers.length < 4; ci++){
+          var ctr = byId ? byId[pl.trackIds[ci]] : trackById(pl.trackIds[ci]);
+          if(ctr && ctr.cover && covers.indexOf(ctr.cover) < 0) covers.push(ctr.cover);
+        }
         if(!covers.length) return '<span class="pl-cov-fallback">' + LIST_SVG + '</span>';
         if(covers.length === 1) return '<img class="cov-fill" src="' + covers[0] + '" alt="" />';
         if(covers.length === 2) return '<span class="collage c2"><img src="' + covers[0] + '" alt="" /><img src="' + covers[1] + '" alt="" /></span>';
@@ -3669,15 +3746,22 @@
       });
 
       /* ---------------- Select (single tap) / play (double tap) ---------------- */
-      function markSelected(){
+      function markSelected(prevSelected){
+        /* 效能：只更新舊揀中同新揀中兩行，唔好每次撳歌都掃晒
+           1010 行主清單 + 接下來清單逐行 toggle class。 */
         [ $("trackList"), $("queueList") ].forEach(function(list){
           if(!list) return;
-          Array.prototype.forEach.call(list.querySelectorAll(".track-item"), function(el){
-            el.classList.toggle("selected", parseInt(el.getAttribute("data-tidx"), 10) === selected);
-          });
+          if(prevSelected != null && prevSelected >= 0 && prevSelected !== selected){
+            var o = list.querySelector('button[data-tidx="' + prevSelected + '"]');
+            if(o) o.classList.remove("selected");
+          }
+          if(selected >= 0){
+            var n = list.querySelector('button[data-tidx="' + selected + '"]');
+            if(n) n.classList.add("selected");
+          }
         });
       }
-      function selectTrack(i){ selected = i; markSelected(); }
+      function selectTrack(i){ var prev = selected; selected = i; markSelected(prev); }
       // One tap selects; a second tap on the same song within 400ms plays it.
       function handleTrackTap(i){
         var now = Date.now();
@@ -3699,8 +3783,13 @@
         var pl = viewPlaylist();
         var order = [];
         if(pl){
+          /* 用 Map 查 index，唔好逐首線性掃成個歌庫（1010 首清單
+             嗰陣係 O(n²)，每次 render / 搜尋都會行）。 */
+          var indexById = {};
+          tracks.forEach(function(t, k){ indexById[t.id] = k; });
           pl.trackIds.forEach(function(id){
-            for(var k = 0; k < tracks.length; k++) if(tracks[k].id === id){ order.push(k); break; }
+            var k = indexById[id];
+            if(k != null) order.push(k);
           });
         } else {
           for(var j = 0; j < tracks.length; j++) order.push(j);
@@ -4007,7 +4096,7 @@
       /* ---------------- Playlist + queue UI ---------------- */
       function thumbHTML(tr){
         return tr.cover
-          ? '<img class="t-thumb" src="' + tr.cover + '" alt="" />'
+          ? '<img class="t-thumb" loading="lazy" decoding="async" src="' + tr.cover + '" alt="" />'
           : '<span class="t-thumb-fallback"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>';
       }
       var HEART_SVG = '<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>';
@@ -4055,10 +4144,22 @@
         list.classList.toggle("fresh", isFresh);
         list.innerHTML = "";
         var shown = 0;
+        /* 效能（1010 首）：心形狀態一次過建 Set 查表，唔好逐行
+           isLiked() 線性掃「讚好的歌曲」；搜尋文字逐首快取，唔好
+           每打一個字就將 1010 首嘅歌名/歌手/專輯重新砌字串轉細階；
+           行砌晒入 DocumentFragment 先一次過入 DOM，唔逐行 append
+           觸發重排。封面 lazy load（thumbHTML）+ CSS
+           content-visibility，畫面外嘅行唔即刻載圖/排版。 */
+        var likedSet = new Set(likedPlaylist().trackIds);
+        var frag = document.createDocumentFragment();
         viewOrder().forEach(function(i){
           var tr = tracks[i];
           if(!tr) return;
-          if(q && (tr.title + " " + tr.artist + " " + (tr.album || "")).toLowerCase().indexOf(q) < 0) return;
+          if(q){
+            var src = tr.title + " " + tr.artist + " " + (tr.album || "");
+            if(tr._searchSrc !== src){ tr._searchSrc = src; tr._searchText = src.toLowerCase(); }
+            if(tr._searchText.indexOf(q) < 0) return;
+          }
           shown++;
           var li = document.createElement("li");
           li.setAttribute("data-tidx", i);
@@ -4074,7 +4175,6 @@
           btn.setAttribute("data-tidx", i);
           btn.style.animationDelay = Math.min(shown * 30, 300) + "ms";
           btn.setAttribute("aria-label", "選擇 " + tr.title + "，點按兩下播放");
-          var br = bitrateOf(tr);
           btn.innerHTML = thumbHTML(tr) +
             '<span class="t-meta"><span class="t-title">' + esc(tr.title) + '</span>' +
             '<span class="t-artist" style="display:block">' + esc(tr.artist || "未知歌手") + '</span></span>' +
@@ -4088,7 +4188,7 @@
           });
           var add = document.createElement("button");
           add.type = "button";
-          var likedNow = isLiked(tr);
+          var likedNow = likedSet.has(tr.id);
           add.className = "t-icon-btn like-btn" + (likedNow ? " liked" : "");
           add.title = likedNow ? "從「讚好的歌曲」移除" : "加入「讚好的歌曲」";
           add.setAttribute("aria-label", add.title + "：" + tr.title);
@@ -4108,8 +4208,9 @@
           li.appendChild(rm);
           li.style.display = "flex"; li.style.alignItems = "center";
           btn.style.flex = "1 1 auto"; btn.style.minWidth = "0";
-          list.appendChild(li);
+          frag.appendChild(li);
         });
+        list.appendChild(frag);
         var totalInView = pl ? pl.trackIds.length : tracks.length;
         var emptyEl = $("playlistEmpty");
         if(!tracks.length){
@@ -4134,27 +4235,54 @@
       function renderQueue(){
         var list = $("queueList");
         if(!list) return;
+        /* 效能：接下來清單頁未顯示嗰陣唔好砌 1010 行 DOM——撳隨機、
+           撳循環、render 主歌單、轉歌全部都會叫 renderQueue，舊版
+           就算頁面收埋都照砌晒，先係撳隨機 lag 嘅其中一個主因。
+           而家只記低「要更新」，用戶開接下來頁嗰陣 setPane 會再
+           叫 renderQueue，嗰陣頁面已經 active，先至真砌。 */
+        var pane = $("paneQueue");
+        if(!pane || !pane.classList.contains("active")){ queueDirty = true; return; }
+        queueDirty = false;
         var isFresh = list.children.length === 0;
         list.classList.toggle("fresh", isFresh);
         list.innerHTML = "";
         /* 接下來清單顯示嘅就係實際會播嘅次序：開隨機係嗰份固定
            隨機佇列，閂隨機係原本歌單次序；兩者都由目前歌曲開始
-           顯示，之後跟住次序繞返去頭。 */
+           顯示。循環開住先至繞返去頭顯示；循環關閉嗰陣只顯示到
+           佇列 / 歌單尾——開隨機播完一輪會自動重新洗牌，下一輪
+           次序未生成，唔可以將今輪播過嗰啲扮成「其後」顯示；
+           自動重新洗牌之後 loadTrack 會經 updatePlayingRows 重新
+           render 呢頁，顯示返新佇列嘅實際次序。 */
         var orderIds = activeOrderIds();
         $("queueEmpty").style.display = orderIds.length ? "none" : "block";
         $("queueCount").textContent = orderIds.length + " 首";
         $("queueNote").textContent = shuffle
-          ? "隨機播放已開啟，以下為隨機佇列的次序（由目前歌曲開始），點按一下選擇，點按兩下播放。"
+          ? (repeatMode === 0
+              ? "隨機播放已開啟，以下為本輪隨機佇列的次序（由目前歌曲開始）；播完一輪會自動重新洗牌繼續隨機播放。點按一下選擇，點按兩下播放。"
+              : "隨機播放已開啟，以下為隨機佇列的次序（由目前歌曲開始），點按一下選擇，點按兩下播放。")
           : "依照歌曲列表的次序排列，點按一下選擇歌曲，點按兩下即可播放。";
         if(!orderIds.length) return;
+        /* 用 Map 查 index，唔好逐首 trackIndexById 線性掃（O(n²)）。 */
+        var indexById = {};
+        tracks.forEach(function(t, k){ indexById[t.id] = k; });
         var order = [];
         var startPos = orderIds.indexOf(currentTrackId());
         if(startPos >= 0){
-          for(var k = 0; k < orderIds.length; k++) order.push(trackIndexById(orderIds[(startPos + k) % orderIds.length]));
+          var showCount = repeatMode === 0 ? orderIds.length - startPos : orderIds.length;
+          for(var k = 0; k < showCount; k++){
+            var ix = indexById[orderIds[(startPos + k) % orderIds.length]];
+            if(ix != null) order.push(ix);
+          }
         } else {
-          orderIds.forEach(function(id){ order.push(trackIndexById(id)); });
+          orderIds.forEach(function(id){
+            var ix2 = indexById[id];
+            if(ix2 != null) order.push(ix2);
+          });
         }
-        order = order.filter(function(i){ return i >= 0; });
+        /* 砌晒入 DocumentFragment 先一次過入 DOM，唔好逐行 append
+           觸發重排；封面圖 lazy load（見 thumbHTML），畫面外嗰啲
+           唔會即刻載入 / 解碼。 */
+        var frag = document.createDocumentFragment();
         order.forEach(function(i, pos){
           var tr = tracks[i];
           var li = document.createElement("li");
@@ -4181,8 +4309,9 @@
           li.appendChild(qAdd);
           li.style.display = "flex"; li.style.alignItems = "center";
           btn.style.flex = "1 1 auto"; btn.style.minWidth = "0";
-          list.appendChild(li);
+          frag.appendChild(li);
         });
+        list.appendChild(frag);
       }
       function removeTrack(i){
         var tr = tracks[i];
@@ -4226,7 +4355,12 @@
         $("btnBarLyrics").classList.toggle("active", name === "lyrics" && $("nowOverlay").classList.contains("open"));
         $("btnBarQueue").classList.toggle("active", name === "queue" && $("nowOverlay").classList.contains("open"));
         if(name === "queue") renderQueue();
-        if(name === "lyrics" && current >= 0 && tracks[current]) resolveTrackLyrics(tracks[current]);
+        if(name === "lyrics"){
+          if(current >= 0 && tracks[current]) resolveTrackLyrics(tracks[current]);
+          /* 耐冇睇歌詞頁返嚟：一次過 snap 定位到目前句，唔好
+             長距離動畫捲過去掉幀（見 syncLyrics）。 */
+          syncLyrics(true);
+        }
         /* The spectrum lives on the cover pane only: switching panes
            starts or stops its draw loop accordingly. */
         startVizIfNeeded();
@@ -4336,15 +4470,22 @@
          一份固定佇列（Shuffled Queue），播放位置重設；如果而家播緊
          一首，嗰首放佇列第一首、唔切走佢，其餘洗牌排後面。之後
          下一首 / 上一首 / 播完自動切歌，全部只沿住呢份佇列行
-         （queuePos ±1），絕不重新洗牌。只有閂咗再開隨機（主動重新
-         洗牌）先生成新佇列，一樣保留目前播緊嗰首做起點。
+         （queuePos ±1），唔會每首重新洗牌。閂咗再開隨機（主動重新
+         洗牌）會生成新佇列，一樣保留目前播緊嗰首做起點；開隨機 +
+         循環關閉播完一輪，亦會自動重新洗牌繼續無限隨機（見下）。
          閂隨機：佇列丟棄，下一首 / 上一首改跟原本歌單次序，由目前
          歌曲喺原本歌單嘅位置繼續行。
-         循環：跟目前生效嘅次序——開隨機就沿隨機佇列循環，閂隨機
-         就沿原本歌單循環；單曲循環照舊重播目前嗰首。循環關閉時，
-         佇列 / 歌單播到尾自動停（手動按下一首仍然繞返去第一首，
-         同舊版手動切歌行為一致）。上一首：播咗超過 3 秒先重播目前
-         嗰首，否則退返佇列上一個位置（去到頭就繞去尾），唔隨機跳。
+         循環：跟目前生效嘅次序——開隨機 + 全部循環就沿同一份隨機
+         佇列循環，閂隨機就沿原本歌單循環；單曲循環照舊重播目前
+         嗰首。開隨機 + 循環關閉係無限隨機：佇列播到尾（自動切歌
+         定手動按下一首都一樣）就自動重新洗牌生成新佇列繼續播，唔會
+         停、亦唔會繞返去舊佇列頭；新佇列第一首唔會係啱啱播完嗰首，
+         歌手間隔同最近播過排後照樣生效。閂隨機 + 循環關閉先至播到
+         歌單尾自動停（手動按下一首繞返去第一首，同舊版一致）。
+         上一首：播咗超過 3 秒先重播目前嗰首，否則退返佇列上一個
+         位置；開隨機 + 循環關閉去到佇列頭就重播目前嗰首（唔保留
+         上一輪佇列歷史，唔跳返去上一輪），其餘情況去到頭繞去尾，
+         唔隨機跳。
          洗牌質素：加權隨機令最近播過嘅歌傾向排後啲，再做幾輪
          交換修復，盡量唔好連續兩首同一歌手。 */
       function trackIndexById(id){
@@ -4364,40 +4505,115 @@
         if(curId && ids.indexOf(curId) < 0) ids = tracks.map(function(t){ return t.id; });
         return ids;
       }
-      function shuffleIds(ids, keepFirstId){
+      /* keepFirstId：開隨機嗰陣保留目前播緊嗰首做佇列頭。
+         avoidFirstId：無限隨機自動重新洗牌嗰陣，啱啱播完嗰首唔可以
+         做新佇列第一首（唔好即刻重播），而且第一首盡量同佢唔同
+         歌手，令歌手間隔跨埋兩輪佇列嘅交界都成立。 */
+      function shuffleIds(ids, keepFirstId, avoidFirstId){
+        /* 效能（1010 首實測 lag）：舊版逐首砌佇列嗰陣，每一步都
+           重新數一次每位歌手剩幾多首、filter 成個 remaining、再
+           sort 一次，而且 sort 比較入面每次都用 trackById 線性掃描
+           成個歌庫查歌手——總複雜度去到 O(n² log n) 兼每步 O(n)
+           次線性查找，1010 首撳隨機就卡一陣。
+           新版：歌手先一次過建 Map 查表；歌曲按歌手分桶、桶內按
+           加權隨機 key 排一次；之後用 max-heap（剩得最多歌嘅歌手
+           優先、同分睇下一首 key）逐首揀，每首 O(log 歌手數)。
+           整體 O(n log n)，1010 首都係即刻完成，洗牌質素不變：
+           唔連續同一歌手（冇得揀先例外）、最近播過傾向排後。 */
+        var artistById = {};
+        tracks.forEach(function(t){ artistById[t.id] = String(t.artist || "").trim().toLowerCase(); });
+        function artistOf(id){ return artistById[id] || ""; }
+        var recentRank = {};
+        recentlyPlayedIds.forEach(function(id, i){ if(recentRank[id] == null) recentRank[id] = i; });
         var rest = ids.filter(function(id){ return id !== keepFirstId; });
-        var keyed = rest.map(function(id){
-          var r = recentlyPlayedIds.indexOf(id);
+        /* 無限隨機自動重新洗牌：啱啱播完嗰首先抽起，洗完其餘先至
+           插返去近尾、唔同歌手鄰居嘅位置——保證唔做新佇列第一首，
+           亦唔會啱啱播完好快又出現。得一首歌嗰陣冇得避，照播。 */
+        var insertLaterId = null;
+        if(avoidFirstId && rest.length > 1 && rest.indexOf(avoidFirstId) >= 0){
+          insertLaterId = avoidFirstId;
+          rest = rest.filter(function(id){ return id !== avoidFirstId; });
+        }
+        var bucketsByArtist = {};
+        rest.forEach(function(id){
+          var r = recentRank[id];
           /* 最近播過嘅歌加罰分（越近罰得越重），令佢哋傾向排後，
              唔好啱啱播完又擠喺佇列前面。 */
-          var penalty = r >= 0 ? 0.45 * (1 - Math.min(r, 40) / 40) : 0;
-          return { id: id, key: Math.random() + penalty };
+          var penalty = r != null ? 0.45 * (1 - Math.min(r, 40) / 40) : 0;
+          var a = artistOf(id);
+          if(!bucketsByArtist[a]) bucketsByArtist[a] = { artist: a, items: [], pos: 0 };
+          bucketsByArtist[a].items.push({ id: id, key: Math.random() + penalty });
         });
-        function artistOf(id){
-          var t = trackById(id);
-          return t ? String(t.artist || "").trim().toLowerCase() : "";
+        var heap = Object.keys(bucketsByArtist).map(function(a){
+          var b = bucketsByArtist[a];
+          b.items.sort(function(x, y){ return x.key - y.key; });
+          return b;
+        });
+        function bucketLeft(b){ return b.items.length - b.pos; }
+        function bucketBefore(a, b){
+          var la = bucketLeft(a), lb = bucketLeft(b);
+          if(la !== lb) return la > lb;
+          return a.items[a.pos].key < b.items[b.pos].key;
         }
-        /* 減少連續同一歌手：逐首砌佇列，每步只揀同上一首唔同歌手
-           嘅歌（冇得揀先至例外，例如成個清單得一位歌手）；可揀嘅
-           入面，優先排剩得最多歌嗰位歌手，免得佢啲歌留到尾先嚟
-           連續出現；同分就按上面加權隨機 key 排，保留隨機感同
-           最近播過排後嘅效果。 */
+        function heapPush(b){
+          heap.push(b);
+          var i = heap.length - 1;
+          while(i > 0){
+            var parent = (i - 1) >> 1;
+            if(!bucketBefore(heap[i], heap[parent])) break;
+            var tmp = heap[i]; heap[i] = heap[parent]; heap[parent] = tmp;
+            i = parent;
+          }
+        }
+        function heapPop(){
+          var top = heap[0];
+          var last = heap.pop();
+          if(heap.length){
+            heap[0] = last;
+            var i = 0;
+            for(;;){
+              var l = i * 2 + 1, r = l + 1, best = i;
+              if(l < heap.length && bucketBefore(heap[l], heap[best])) best = l;
+              if(r < heap.length && bucketBefore(heap[r], heap[best])) best = r;
+              if(best === i) break;
+              var tmp = heap[i]; heap[i] = heap[best]; heap[best] = tmp;
+              i = best;
+            }
+          }
+          return top;
+        }
+        /* 逐桶入 heap，O(歌手數 log 歌手數)。 */
+        var initial = heap; heap = [];
+        initial.forEach(heapPush);
         var seq = keepFirstId ? [keepFirstId] : [];
-        var remaining = keyed.slice();
-        while(remaining.length){
-          var lastArtist = seq.length ? artistOf(seq[seq.length - 1]) : "";
-          var counts = {};
-          remaining.forEach(function(x){ var a = artistOf(x.id); counts[a] = (counts[a] || 0) + 1; });
-          var pool = remaining.filter(function(x){ return !lastArtist || artistOf(x.id) !== lastArtist; });
-          if(!pool.length) pool = remaining;
-          pool.sort(function(a, b){
-            var ca = counts[artistOf(a.id)] || 0, cb = counts[artistOf(b.id)] || 0;
-            if(cb !== ca) return cb - ca;
-            return a.key - b.key;
-          });
-          var pick = pool[0];
+        var lastArtist = keepFirstId ? artistOf(keepFirstId)
+          : (avoidFirstId ? artistOf(avoidFirstId) : "");
+        var remainingCount = rest.length;
+        while(remainingCount > 0){
+          var bucket = heapPop();
+          var held = null;
+          if(lastArtist && bucket.artist === lastArtist && heap.length){
+            /* 唔連續同一歌手：拎第二多嗰桶，呢桶放返入 heap。
+               未知歌手（""）唔受限制，同舊版一致。 */
+            held = bucket;
+            bucket = heapPop();
+          }
+          var pick = bucket.items[bucket.pos++];
           seq.push(pick.id);
-          remaining.splice(remaining.indexOf(pick), 1);
+          lastArtist = bucket.artist;
+          remainingCount--;
+          if(bucketLeft(bucket) > 0) heapPush(bucket);
+          if(held) heapPush(held);
+        }
+        if(insertLaterId){
+          var avoidArtist = artistOf(insertLaterId);
+          var insertAt = seq.length;
+          for(var i = seq.length; i >= 1; i--){
+            var prevArtist = artistOf(seq[i - 1]);
+            var nextArtist = i < seq.length ? artistOf(seq[i]) : null;
+            if(prevArtist !== avoidArtist && nextArtist !== avoidArtist){ insertAt = i; break; }
+          }
+          seq.splice(insertAt, 0, insertLaterId);
         }
         return seq;
       }
@@ -4412,29 +4628,51 @@
         playQueueIds = shuffleIds(queueBaseIds, curId);
         queuePos = curId ? 0 : -1;
       }
+      /* 開隨機 + 循環關閉 = 無限隨機：佇列播到尾就用同一批歌
+         重新洗牌生成新佇列繼續播，唔停、唔繞返去舊佇列頭。
+         新佇列第一首避開啱啱播完嗰首（avoidFirstId），最近播過
+         排後同歌手間隔照樣生效——recentlyPlayedIds 喺呢一刻頭位
+         就係啱啱播完嗰首，罰分最重，本身已經傾向將佢排後。
+         歌單得一首歌嗰陣冇得避，新佇列就係嗰首，重播落去。 */
+      function reshuffleQueueForNextCycle(){
+        syncShuffleQueue();
+        var lastId = currentTrackId() || (queuePos >= 0 ? playQueueIds[queuePos] : null);
+        var base = queueBaseIds.filter(function(id){ return trackIndexById(id) >= 0; });
+        if(!base.length) base = baseOrderIds();
+        queueBaseIds = base;
+        playQueueIds = shuffleIds(base, null, lastId);
+        queuePos = 0;
+        return playQueueIds;
+      }
       /* 佇列同歌庫同步：歌被移除就喺佇列剔走；之後新加入、又屬於
          佇列原本嗰個清單嘅歌，排到佇列尾（唔重新洗牌，唔打亂已經
          排好嘅次序）。queuePos 永遠對準目前播緊嗰首。 */
       function syncShuffleQueue(){
         if(!shuffle) return;
         if(!playQueueIds.length){ if(tracks.length) buildShuffleQueue(); return; }
+        /* 效能：舊版逐首用 trackIndexById / indexOf 線性掃描，
+           1010 首嗰陣每次同步（撳隨機、轉歌、render 接下來清單
+           都會行）係 O(n²)。改用 Set 查表，成個同步 O(n)。 */
         var curId = currentTrackId();
-        var allowed = null;
+        var allowedSet = null;
         if(queueBasePlaylistId){
           var pl = getPlaylist(queueBasePlaylistId);
-          if(pl) allowed = pl.trackIds.slice();
+          if(pl) allowedSet = new Set(pl.trackIds);
         }
-        playQueueIds = playQueueIds.filter(function(id){
-          return trackIndexById(id) >= 0 && (!allowed || allowed.indexOf(id) >= 0 || id === curId);
-        });
-        queueBaseIds = queueBaseIds.filter(function(id){
-          return trackIndexById(id) >= 0 && (!allowed || allowed.indexOf(id) >= 0 || id === curId);
-        });
-        var candidates = allowed || tracks.map(function(t){ return t.id; });
+        var trackIdSet = new Set();
+        tracks.forEach(function(t){ trackIdSet.add(t.id); });
+        function keepId(id){
+          return trackIdSet.has(id) && (!allowedSet || allowedSet.has(id) || id === curId);
+        }
+        playQueueIds = playQueueIds.filter(keepId);
+        queueBaseIds = queueBaseIds.filter(keepId);
+        var inQueue = new Set(playQueueIds);
+        var inBase = new Set(queueBaseIds);
+        var candidates = allowedSet ? Array.from(allowedSet) : tracks.map(function(t){ return t.id; });
         candidates.forEach(function(id){
-          if(trackIndexById(id) < 0) return;
-          if(playQueueIds.indexOf(id) < 0) playQueueIds.push(id);
-          if(queueBaseIds.indexOf(id) < 0) queueBaseIds.push(id);
+          if(!trackIdSet.has(id)) return;
+          if(!inQueue.has(id)){ playQueueIds.push(id); inQueue.add(id); }
+          if(!inBase.has(id)){ queueBaseIds.push(id); inBase.add(id); }
         });
         if(curId){
           var p = playQueueIds.indexOf(curId);
@@ -4642,10 +4880,23 @@
         var pos = shuffle ? queuePos : orderIds.indexOf(currentTrackId());
         var np = pos + 1;
         if(np >= orderIds.length){
-          /* 播到尾：循環關閉就停（自動切歌先停，手動按下一首繞返
-             去第一首）；全部循環就沿同一份次序繞返去頭再播。 */
-          if(auto && repeatMode === 0 && !autoPlaySimilar){ audio.pause(); audio.currentTime = 0; return; }
-          np = 0;
+          if(shuffle && repeatMode === 0){
+            /* 開隨機 + 循環關閉：無限隨機。佇列播到尾（自動切歌
+               定手動按下一首都一樣）就自動重新洗牌生成新佇列，
+               由新佇列第一首繼續播——唔停、唔繞返去舊佇列頭。
+               全部循環（mode 1）先至沿同一份佇列繞返去頭；
+               單曲循環（mode 2）自動嗰陣上面已經重播目前嗰首，
+               手動下一首就照沿佇列行、到尾繞返去頭。 */
+            orderIds = reshuffleQueueForNextCycle().slice();
+            if(!orderIds.length) return;
+            np = 0;
+          } else {
+            /* 閂隨機播到尾：循環關閉就停（自動切歌先停，手動按
+               下一首繞返去第一首）；全部循環就沿同一份次序繞返
+               去頭再播。 */
+            if(auto && repeatMode === 0 && !autoPlaySimilar){ audio.pause(); audio.currentTime = 0; return; }
+            np = 0;
+          }
         }
         var n = trackIndexById(orderIds[np]);
         if(n < 0) return;
@@ -4656,11 +4907,20 @@
         if(isMiniWindow){ sendMpCommand("previous"); return; }
         if(!tracks.length) return;
         /* 播咗超過 3 秒按上一首係重播目前呢首；未夠就退返次序上
-           一個位置（去到頭就繞去尾），唔會隨機跳去第度。 */
+           一個位置，唔會隨機跳去第度。開隨機 + 循環關閉去到佇列頭
+           （包括啱啱自動重新洗牌嘅新佇列第一首）就重播目前呢首——
+           唔保留上一輪佇列歷史，唔跳返去上一輪，亦唔繞去今輪佇列尾
+           嗰啲未播嘅歌。其餘情況（全部 / 單曲循環、閂隨機）去到頭
+           就繞去尾，同舊版一致。 */
         if(audio.currentTime > 3){ audio.currentTime = 0; return; }
         var orderIds = activeOrderIds();
         if(!orderIds.length) return;
         var pos = shuffle ? queuePos : orderIds.indexOf(currentTrackId());
+        if(shuffle && repeatMode === 0 && pos <= 0){
+          audio.currentTime = 0;
+          playAudio();
+          return;
+        }
         var np = pos - 1;
         if(np < 0) np = orderIds.length - 1;
         var n = trackIndexById(orderIds[np]);
@@ -4821,6 +5081,9 @@
       $("btnRepeat").addEventListener("click", function(){
         repeatMode = (repeatMode + 1) % 3;
         syncRepeatBtn();
+        /* 循環模式影響接下來清單點顯示（關閉只顯示到佇列尾、
+           開隨機 + 關閉會註明播完一輪自動重新洗牌），即時刷新。 */
+        renderQueue();
         toast(["循環播放：已關閉","循環播放：全部循環","循環播放：單曲循環"][repeatMode]);
         saveNativeSetting("player.repeat", String(repeatMode));
       });
@@ -4852,6 +5115,7 @@
         /* 匯出歌詞只適用於有時間戳嘅同步歌詞；純文字歌詞冇時間軸，匯出唔到。 */
         $("btnExportLyric").style.display = lyr.type === "synced" ? "" : "none";
         if(lyr.type === "synced"){
+          var frag = document.createDocumentFragment();
           lyr.lines.forEach(function(line, idx){
             var div = document.createElement("div");
             div.className = "lyric-line";
@@ -4861,8 +5125,9 @@
               audio.currentTime = Math.max(0, line.time + lyricOffset + 0.01);
               if(audio.paused) playAudio();
             });
-            box.appendChild(div);
+            frag.appendChild(div);
           });
+          box.appendChild(frag);
         } else {
           var pre = document.createElement("div");
           pre.className = "lyric-plain";
@@ -4872,42 +5137,73 @@
         paintLyricDistances(-1);
         box.scrollTop = 0;
       }
-      function paintLyricDistances(activeIdx){
+      function paintLyricDistances(activeIdx, prevIdx){
         var box = $("lyricBox");
         var children = box.children;
-        for(var j = 0; j < children.length; j++){
+        /* 效能：舊版每換一句就將全部歌詞行嘅 opacity / filter(blur) /
+           transform 逐行重新 assign，連冇變嗰啲都觸發 .72s transition
+           同大字 blur 重繪；耐冇睇歌詞頁返嚟嗰陣，成版行一齊 transition
+           就係 frame drop 來源之一。而家：(1) 只更新受影響範圍——
+           上一句同今句各自 ±4 行（以外嘅行樣式本來就分「遠過去 /
+           遠將來」兩種固定值，逐句行唔會變）；跳得遠（seek / 耐冇睇
+           返嚟）先全版更新；(2) assign 之前先比較，值冇變就唔掂，
+           唔觸發無謂 transition。 */
+        var from = 0, to = children.length - 1;
+        if(activeIdx >= 0 && prevIdx != null && prevIdx >= 0 && Math.abs(activeIdx - prevIdx) <= 8){
+          from = Math.max(0, Math.min(activeIdx, prevIdx) - 4);
+          to = Math.min(children.length - 1, Math.max(activeIdx, prevIdx) + 4);
+        }
+        for(var j = from; j <= to; j++){
           var el = children[j];
           if(!el.classList || !el.classList.contains("lyric-line")) continue;
           var d = activeIdx < 0 ? 3 : Math.abs(j - activeIdx);
-          el.classList.toggle("active", j === activeIdx);
+          var isActive = j === activeIdx;
+          if(el.classList.contains("active") !== isActive) el.classList.toggle("active", isActive);
           /* The glow-pop class is deliberately NOT touched here: removing it
              from the previous line cut its glow off mid-animation and the
              snap was visible as a flicker. syncLyrics removes it with its
              own timer once the glow has faded out. */
-          if(activeIdx < 0){ el.style.opacity = ".45"; el.style.filter = "none"; el.style.transform = "none"; }
-          else if(d === 0){ el.style.opacity = "1"; el.style.filter = "none"; el.style.transform = "scale(1.07)"; }
+          var opacity, filter, transform;
+          if(activeIdx < 0){ opacity = ".45"; filter = "none"; transform = "none"; }
+          else if(d === 0){ opacity = "1"; filter = "none"; transform = "scale(1.07)"; }
           else if(j > activeIdx){
             /* Lines not yet sung sit noticeably darker than lines already sung. */
-            if(d === 1){ el.style.opacity = ".42"; el.style.filter = "blur(.8px)"; el.style.transform = "scale(1)"; }
-            else if(d === 2){ el.style.opacity = ".30"; el.style.filter = "blur(1.4px)"; el.style.transform = "scale(.995)"; }
-            else if(d === 3){ el.style.opacity = ".20"; el.style.filter = "blur(2px)"; el.style.transform = "scale(.99)"; }
-            else { el.style.opacity = ".12"; el.style.filter = "blur(2.6px)"; el.style.transform = "scale(.985)"; }
+            if(d === 1){ opacity = ".42"; filter = "blur(.8px)"; transform = "scale(1)"; }
+            else if(d === 2){ opacity = ".30"; filter = "blur(1.4px)"; transform = "scale(.995)"; }
+            else if(d === 3){ opacity = ".20"; filter = "blur(2px)"; transform = "scale(.99)"; }
+            else { opacity = ".12"; filter = "blur(2.6px)"; transform = "scale(.985)"; }
           }
-          else if(d === 1){ el.style.opacity = ".58"; el.style.filter = "blur(.5px)"; el.style.transform = "scale(1.01)"; }
-          else if(d === 2){ el.style.opacity = ".40"; el.style.filter = "blur(1px)"; el.style.transform = "scale(.995)"; }
-          else if(d === 3){ el.style.opacity = ".27"; el.style.filter = "blur(1.6px)"; el.style.transform = "scale(.99)"; }
-          else { el.style.opacity = ".17"; el.style.filter = "blur(2.2px)"; el.style.transform = "scale(.985)"; }
+          else if(d === 1){ opacity = ".58"; filter = "blur(.5px)"; transform = "scale(1.01)"; }
+          else if(d === 2){ opacity = ".40"; filter = "blur(1px)"; transform = "scale(.995)"; }
+          else if(d === 3){ opacity = ".27"; filter = "blur(1.6px)"; transform = "scale(.99)"; }
+          else { opacity = ".17"; filter = "blur(2.2px)"; transform = "scale(.985)"; }
+          if(el.style.opacity !== opacity) el.style.opacity = opacity;
+          if(el.style.filter !== filter) el.style.filter = filter;
+          if(el.style.transform !== transform) el.style.transform = transform;
         }
       }
       var lyricScrollRaf = null;
       var lyricSmoothOn = true;
-      function animateLyricScroll(box, target){
+      function isLyricsVisible(){
+        var ov = $("nowOverlay"), pane = $("paneLyrics");
+        return !document.hidden && ov && ov.classList.contains("open")
+          && pane && pane.classList.contains("active");
+      }
+      function animateLyricScroll(box, target, snap){
         target = Math.max(0, target);
-        if(!lyricSmoothOn){ if(lyricScrollRaf) cancelAnimationFrame(lyricScrollRaf); box.scrollTop = target; return; }
         if(lyricScrollRaf) cancelAnimationFrame(lyricScrollRaf);
+        lyricScrollRaf = null;
         var start = box.scrollTop;
         var dist = target - start;
-        if(Math.abs(dist) < 2){ box.scrollTop = target; return; }
+        /* 距離好遠（耐冇睇歌詞頁返嚟、seek 跳好遠）就直接定位，
+           唔好用 880ms 動畫長距離捲過去——成版大字連 blur 同 mask
+           每 frame 重繪，正係跳返目前句嗰陣掉幀嘅主因。近距離
+           逐句跟住唱嗰種平滑捲動照舊。 */
+        if(snap || !lyricSmoothOn || Math.abs(dist) < 2
+            || Math.abs(dist) > Math.max(900, box.clientHeight * 1.2)){
+          box.scrollTop = target;
+          return;
+        }
         var dur = Math.min(880, Math.max(480, Math.abs(dist) * .9));
         var t0 = null;
         function step(ts){
@@ -4920,25 +5216,40 @@
         }
         lyricScrollRaf = requestAnimationFrame(step);
       }
-      function syncLyrics(){
+      /* snap=true：返嚟歌詞頁嗰陣一次過定位到目前句（唔播長距離
+         捲動動畫、唔閃光暈），之後逐句跟住唱先至平滑捲。 */
+      function syncLyrics(snap){
         var tr = tracks[current];
         if(!tr || !tr.lyrics || tr.lyrics.type !== "synced") return;
         var t = audio.currentTime - lyricOffset;
         var lines = tr.lyrics.lines;
-        var idx = -1;
-        for(var i = 0; i < lines.length; i++){
-          if(lines[i].time <= t) idx = i; else break;
+        /* 二分搜尋目前句，唔好每次 timeupdate 由頭線性掃。 */
+        var lo = 0, hi = lines.length - 1, idx = -1;
+        while(lo <= hi){
+          var mid = (lo + hi) >> 1;
+          if(lines[mid].time <= t){ idx = mid; lo = mid + 1; } else hi = mid - 1;
         }
-        if(idx === activeLine) return;
+        if(idx === activeLine && !lyricSyncPending && !snap) return;
+        /* 歌詞頁唔可見（全屏頁閂咗 / 切咗去封面或接下來頁 / 視窗
+           背景運行）嗰陣唔好逐句 paint + rAF 捲動——舊版 timeupdate
+           照樣高頻行晒，背景白做之餘，返嚟嗰陣仲要一次過追。只記低
+           有待同步，開返歌詞頁嗰陣 snap 一次過定位。 */
+        if(!isLyricsVisible()){
+          lyricSyncPending = true;
+          return;
+        }
+        var prevIdx = activeLine;
+        var jumped = snap || lyricSyncPending || prevIdx < 0 || Math.abs(idx - prevIdx) > 8;
         activeLine = idx;
-        paintLyricDistances(idx);
+        lyricSyncPending = false;
+        paintLyricDistances(idx, prevIdx);
         var box = $("lyricBox");
         var children = box.children;
         if(idx >= 0 && children[idx]){
-          /* Flash a soft outer glow on the line the moment it lights up, then
-             remove the class on a timer so the fade completes cleanly. */
           var litEl = children[idx];
-          if(lyricGlowStrength > 0){
+          if(!jumped && lyricGlowStrength > 0){
+            /* Flash a soft outer glow on the line the moment it lights up, then
+               remove the class on a timer so the fade completes cleanly. */
             litEl.classList.remove("glow-pop");
             void litEl.offsetWidth;
             litEl.classList.add("glow-pop");
@@ -4946,9 +5257,14 @@
             litEl._glowTimer = setTimeout(function(){ litEl.classList.remove("glow-pop"); litEl._glowTimer = null; }, 950);
           }
           var target = children[idx].offsetTop - box.clientHeight/2 + children[idx].clientHeight/2;
-          animateLyricScroll(box, target);
+          animateLyricScroll(box, target, jumped);
         }
       }
+      /* 視窗由背景返嚟前景、歌詞頁開緊嗰陣，一次過 snap 定位，
+         唔好等下一個 timeupdate 先至長距離追。 */
+      document.addEventListener("visibilitychange", function(){
+        if(!document.hidden && isLyricsVisible()) syncLyrics(true);
+      });
       $("btnOffsetMinus").addEventListener("click", function(){ lyricOffset -= 0.5; $("offsetVal").textContent = lyricOffset.toFixed(1) + " 秒"; activeLine = -2; syncLyrics(); });
       $("btnOffsetPlus").addEventListener("click", function(){ lyricOffset += 0.5; $("offsetVal").textContent = lyricOffset.toFixed(1) + " 秒"; activeLine = -2; syncLyrics(); });
       $("btnClearLyric").addEventListener("click", function(){
@@ -5280,7 +5596,13 @@
         renderPlaylist();
         toast("歌曲列表已清空");
       });
-      $("playlistSearch").addEventListener("input", renderPlaylist);
+      /* 搜尋打字 debounce 120ms：1010 首嗰陣每個字都即刻重砌成個
+         清單會卡住輸入；停手先 render，感覺一樣即時。 */
+      var __searchDebounce = null;
+      $("playlistSearch").addEventListener("input", function(){
+        if(__searchDebounce) clearTimeout(__searchDebounce);
+        __searchDebounce = setTimeout(function(){ __searchDebounce = null; renderPlaylist(); }, 120);
+      });
 
       var dragDepth = 0;
       function hideDrop(){ dragDepth = 0; $("dropOverlay").classList.remove("show"); }
@@ -6683,6 +7005,7 @@
          syncMaxGlyph()（撳最大化 / 視窗大小改變嗰陣）更新，mousedown
          嗰陣即刻用到，startDragging() 可以同步叫出。 */
       var __tbMaximized = false;
+      var __tbSyncMax = null; /* syncMaxGlyph 嘅參照：重複呼叫 setupTitleBar（mp-native-ready）嗰陣都要再同步一次最大化快取，唔可以俾 __tbBound 擋走 */
       function setupTitleBar(){
         var tb = $("titleBar");
         if(!tb) return;
@@ -6694,7 +7017,7 @@
            見 tauri-bridge.js；嗰邊已經修埋，呢度再守一次）。 */
         if(isMiniWindow){ tb.hidden = true; return; }
         tb.hidden = false;
-        if(__tbBound) return;
+        if(__tbBound){ if(__tbSyncMax) __tbSyncMax(); return; }
         __tbBound = true;
         var minB = $("tbMin"), maxB = $("tbMax"), closeB = $("tbClose"), menuB = $("tbMenu"), setB = $("tbSettings"), dragEl = tb.querySelector(".tb-drag");
         function syncMaxGlyph(){
@@ -6708,6 +7031,7 @@
               : '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="1.5" width="9" height="9" rx="0.5"/></svg>';
           }).catch(function(){});
         }
+        __tbSyncMax = syncMaxGlyph;
         /* 視窗大小改變嗰陣都更新最大化快取，令下一次拖動即刻用到。 */
         window.addEventListener("resize", function(){ syncMaxGlyph(); });
         function doMinimize(){
@@ -6782,6 +7106,22 @@
       }
       setupTitleBar();
       document.addEventListener("mp-native-ready", function(){ setupTitleBar(); });
+      /* v1.0.6：啟動嗰陣強制重新排版一次。用戶回報「唔拉個 window
+         size 一下，上面條 window bar 拉唔郁成個 window」——WebView2
+         啟動嗰陣 webview 大小 / 排版未同視窗 client area 對齊，
+         標題列 hit-test 錯位，要 resize 一次先至正常。Rust 嗰邊
+         啟動後會輕推視窗大小（見 main.rs），呢度再喺原生就緒同
+         字體載入後派 resize 事件，令 syncPlayerH / 最大化快取 /
+         排版即刻用啱嘅大小，唔使用戶自己拉一次。 */
+      function __tbForceRelayout(){
+        try{ window.dispatchEvent(new Event("resize")); }catch(e){}
+        if(__tbSyncMax) __tbSyncMax();
+      }
+      document.addEventListener("mp-native-ready", function(){
+        requestAnimationFrame(function(){ requestAnimationFrame(__tbForceRelayout); });
+        setTimeout(__tbForceRelayout, 350);
+      });
+      if(document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ __tbForceRelayout(); }).catch(function(){});
       /* 窄窗側欄抽屜：撳側欄一項、撳 Esc 就收返。 */
       document.addEventListener("click", function(e){
         if(window.innerWidth <= 760 && document.body.classList.contains("sidebar-open")){
