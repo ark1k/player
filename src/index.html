@@ -804,6 +804,20 @@
       .set-slider .val{font-size:13px;color:var(--text-dim);min-width:52px;text-align:right;font-variant-numeric:tabular-nums}
       .set-subhead{font-size:15px;font-weight:800;margin:20px 0 4px}
       .set-subhead:first-child{margin-top:2px}
+      /* 介面版本（ui_V1 起）：選項由 JS 嘅 UI_VERSIONS 登記表生成，
+         之後加新 UI 版本只要喺登記表加一項，呢度嘅樣式照用。
+         body.ui-v1 本身冇任何覆寫規則——即係而家個樣原封不動。 */
+      .ui-version-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+      .ui-version-opt{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:14px;border:2px solid var(--border);background:var(--surface-2);color:var(--text);text-align:left;cursor:pointer}
+      .ui-version-opt:hover{border-color:var(--surface-3)}
+      .ui-version-opt.sel{border-color:var(--accent)}
+      .ui-version-text{flex:1;min-width:0}
+      .ui-version-name{font-size:15px;font-weight:800}
+      .ui-version-desc{font-size:12.5px;color:var(--text-faint);margin-top:2px;line-height:1.5}
+      .ui-version-badge{flex:0 0 auto;font-size:12px;font-weight:800;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:3px 10px}
+      .ui-version-check{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:2px solid var(--border);display:inline-flex;align-items:center;justify-content:center;color:transparent}
+      .ui-version-opt.sel .ui-version-check{border-color:var(--accent);background:var(--accent);color:#fff}
+      .ui-version-check svg{width:13px;height:13px}
       .eq-bands{display:flex;gap:2px;justify-content:space-between;padding:12px 0 2px}
       .eq-band{display:flex;flex-direction:column;align-items:center;gap:5px;flex:1;min-width:0}
       .eq-band input[type="range"]{writing-mode:vertical-lr;direction:rtl;width:26px;height:118px;accent-color:var(--accent);cursor:pointer;padding:0}
@@ -1147,6 +1161,7 @@
             <div class="set-group">外觀</div>
             <button class="set-nav-item" type="button" data-spane="theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1" fill="currentColor"/><circle cx="17.5" cy="10.5" r="1" fill="currentColor"/><circle cx="8.5" cy="7.5" r="1" fill="currentColor"/><circle cx="6.5" cy="12.5" r="1" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.7-.7 1.7-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H17a5 5 0 0 0 5-5c0-4.9-4.5-9.1-10-9.1Z"/></svg><span class="set-nav-name">主題</span></button>
             <button class="set-nav-item" type="button" data-spane="appearance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg><span class="set-nav-name">外觀</span></button>
+            <button class="set-nav-item" type="button" data-spane="uiver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/></svg><span class="set-nav-name">介面版本</span></button>
             <button class="set-nav-item" type="button" data-spane="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 15h20"/></svg><span class="set-nav-name">迷你播放器</span></button>
             <button class="set-nav-item" type="button" data-spane="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span class="set-nav-name">應用程式圖標</span></button>
             <div class="set-group">整合</div>
@@ -1249,6 +1264,14 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">字體</div><div class="set-row-desc">應用於整個播放器與歌詞。</div></div><select class="set-select" id="fontSelect" aria-label="字體"><option value="theme">主題的字體</option><option value="system">系統字體</option><option value="noto">思源黑體</option><option value="serif">襯線體</option><option value="mono">等寬體</option></select></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">縮放</div><div class="set-row-desc">使介面整體變大或變小。</div></div><select class="set-select" id="scaleSelect" aria-label="縮放"><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option></select></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">窗口材質</div><div class="set-row-desc">面板表面的質感，取代部分背景效果。</div></div><select class="set-select" id="materialSelect" aria-label="窗口材質"><option value="none">無</option><option value="mica">Mica</option><option value="acrylic">Acrylic</option></select></div>
+              </div>
+              <!-- UI version switcher (v1.0.6): options rendered from the
+                   UI_VERSIONS registry in JS; ui_V1 is the only version for now. -->
+              <div class="set-pane" id="pane-uiver">
+                <div class="set-subhead">介面版本</div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">選擇介面版本</div><div class="set-row-desc">切換播放器的介面版本，選擇會即時生效並儲存，關閉程式後重開仍會保留。目前只有第一版介面可選，之後的新介面版本會列在這裡。</div></div></div>
+                <div class="ui-version-list" id="uiVersionList" role="radiogroup" aria-label="介面版本"></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-desc" id="uiVersionCurrent">目前使用：ui_V1</div></div></div>
               </div>
               <!-- Mini player -->
               <div class="set-pane" id="pane-mini">
@@ -1872,6 +1895,69 @@
         if(__saveTimers[key]) clearTimeout(__saveTimers[key].timer);
         __saveTimers[key] = { value: value, timer: setTimeout(function(){ delete __saveTimers[key]; saveNativeSetting(key, value); }, 250) };
       }
+      /* ---------- 介面版本切換（設定 → 介面版本，v1.0.6 起） ----------
+         而家第一版 UI 叫 ui_V1，係目前唯一一個版本。之後加新 UI
+         版本嘅方法：喺下面 UI_VERSIONS 登記表加一項（id / 名稱 /
+         說明 / body class），再喺 CSS 寫 body.<嗰個 class> 嘅覆寫
+         規則就得，設定頁會自動列出嚟，唔使改頁面結構。
+         套用方式：document.body.dataset.ui = 版本 id，同時 body
+         加返對應 class（ui_V1 → body.ui-v1）。body.ui-v1 冇任何
+         覆寫規則，所以揀 ui_V1 嗰陣個樣同而家一模一樣。
+         選擇經 saveNativeSetting 存入 SQLite（player.ui_version），
+         開機 restoreNativeSettings 讀返套用。 */
+      var UI_VERSIONS = [
+        { id: "ui_V1", name: "ui_V1", desc: "第一版介面（目前版本）：左側音樂庫、主列表專輯欄、底部播放器與全屏播放頁。", bodyClass: "ui-v1" }
+      ];
+      var currentUiVersion = UI_VERSIONS[0].id;
+      function uiVersionById(id){
+        for(var i = 0; i < UI_VERSIONS.length; i++){
+          if(UI_VERSIONS[i].id === id) return UI_VERSIONS[i];
+        }
+        return null;
+      }
+      function renderUiVersionOptions(){
+        var wrap = $("uiVersionList");
+        if(!wrap) return;
+        wrap.innerHTML = "";
+        UI_VERSIONS.forEach(function(v){
+          var sel = v.id === currentUiVersion;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ui-version-opt set-row" + (sel ? " sel" : "");
+          btn.setAttribute("role", "radio");
+          btn.setAttribute("aria-checked", sel ? "true" : "false");
+          btn.setAttribute("data-ui-version", v.id);
+          btn.setAttribute("aria-label", "介面版本 " + v.name);
+          btn.innerHTML =
+            '<span class="ui-version-text">' +
+              '<span class="ui-version-name"></span>' +
+              '<span class="ui-version-desc" style="display:block"></span>' +
+            "</span>" +
+            (sel ? '<span class="ui-version-badge">目前使用</span>' : "") +
+            '<span class="ui-version-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>';
+          btn.querySelector(".ui-version-name").textContent = v.name;
+          btn.querySelector(".ui-version-desc").textContent = v.desc;
+          btn.addEventListener("click", function(){ selectUiVersion(v.id, true); });
+          wrap.appendChild(btn);
+        });
+        var cur = $("uiVersionCurrent");
+        if(cur) cur.textContent = "目前使用：" + currentUiVersion;
+      }
+      function applyUiVersion(id){
+        var v = uiVersionById(id) || UI_VERSIONS[0];
+        currentUiVersion = v.id;
+        document.body.dataset.ui = v.id;
+        UI_VERSIONS.forEach(function(x){
+          document.body.classList.toggle(x.bodyClass, x.id === v.id);
+        });
+        renderUiVersionOptions();
+        return v.id;
+      }
+      function selectUiVersion(id, save){
+        var applied = applyUiVersion(id);
+        if(save) saveNativeSetting("player.ui_version", applied);
+      }
+      applyUiVersion(currentUiVersion);
       function flushPendingSettings(){
         /* 關閉前將未寫出的 debounced 設定即時寫庫，唔好只係清 timer
            就算——否則關機嗰下拖緊 slider 改的設定會唔見。 */
@@ -2089,6 +2175,13 @@
                 var acEl = $("accentColor"); if(acEl) acEl.value = ACCENTS[ap].a;
                 accWrap.querySelectorAll(".swatch").forEach(function(x, i){ x.classList.toggle("sel", i === ap); });
               }
+            }
+            /* 介面版本（v1.0.6）：player.ui_version 存嘅係版本 id
+               （而家得 ui_V1）。還原期間 __restoringSettings 係 true，
+               applyUiVersion 本身唔寫庫，唔會將還原當成用戶改動。
+               存咗唔識嘅 id（例如之後版本先有）就退返 ui_V1。 */
+            if(settings["player.ui_version"] != null){
+              applyUiVersion(String(settings["player.ui_version"]));
             }
           }finally{
             __restoringSettings = false;
