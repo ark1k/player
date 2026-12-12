@@ -211,6 +211,12 @@
       el.setAttribute('aria-checked', on ? 'true' : 'false');
     });
   }
+  function refreshDecodeCacheSize(prefix) {
+    tauriInvoke('decode_cache_size_cmd').then(function (stats) {
+      var el = document.getElementById('mp-perf-decode-cache');
+      if (el) el.textContent = (prefix || '') + '解碼快取：' + fmtMB((stats.bytes || 0) / 1024 / 1024) + '（' + (stats.files || 0) + ' 個檔案）';
+    }).catch(function () {});
+  }
   function refreshCacheSize() {
     tauriInvoke('cache_size_cmd').then(function (bytes) {
       var el = document.getElementById('mp-perf-cache');
@@ -245,6 +251,17 @@
         }
       });
     });
+    var clearDecodeBtn = document.getElementById('mp-perf-clear-decode-cache');
+    if (clearDecodeBtn) clearDecodeBtn.addEventListener('click', function () {
+      var keep = window.__mpDecodeCacheInUse || null;
+      tauriInvoke('clear_decode_cache_cmd', { keepPath: keep }).then(function (res) {
+        if (window.__mpClearDecodeCacheRefs) window.__mpClearDecodeCacheRefs(keep);
+        var mb = Math.round((res.freed_bytes || 0) / 1024 / 1024 * 10) / 10;
+        var prefix = '已清除 ' + mb + ' MB（' + (res.removed || 0) + ' 個檔案）' +
+          (res.skipped ? '，使用中的檔案已保留' : '') + '；';
+        refreshDecodeCacheSize(prefix);
+      }).catch(function () {});
+    });
     var clearBtn = document.getElementById('mp-perf-clear-cache');
     if (clearBtn) clearBtn.addEventListener('click', function () {
       tauriInvoke('clear_cover_cache_cmd').then(function (freed) {
@@ -255,10 +272,11 @@
     });
     // 入效能頁嗰陣刷新讀數同快取大小。
     var nav = document.querySelector('.set-nav-item[data-spane="perf"]');
-    if (nav) nav.addEventListener('click', function () { syncPerfSwitches(); updateReadout(); refreshCacheSize(); });
+    if (nav) nav.addEventListener('click', function () { syncPerfSwitches(); updateReadout(); refreshCacheSize(); refreshDecodeCacheSize(); });
     syncPerfSwitches();
     updateReadout();
     refreshCacheSize();
+    refreshDecodeCacheSize();
   }
   // index.html 主 script 先行、performance.js 後行，正式頁 DOM
   // 應該已經喺度；保險起見 DOMContentLoaded / mp-native-ready 再綁一次。

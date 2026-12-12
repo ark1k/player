@@ -71,6 +71,8 @@
                  sampleRateHz: t.sample_rate_hz, bitDepth: t.bit_depth,
                  bitrateKbps: t.bitrate_kbps, coverPath: t.cover_path,
                  lyricsCache: t.lyrics_text || null,
+                 lyricsOnline: !!t.lyrics_online,
+                 lyricsOffset: (typeof t.lyrics_offset === 'number' ? t.lyrics_offset : null),
                  addedAt: (typeof t.added_at === 'number' ? t.added_at : null),
                  url: assetUrl(t.path) };
       });
@@ -108,6 +110,12 @@
     getLyricsDir: function () { return invoke('get_lyrics_dir_cmd'); },
     getCentralLyric: function (songPath, artist) { return invoke('get_central_lyric_cmd', { songPath: songPath, artist: artist || '' }); },
     saveCentralLyric: function (songPath, artist, text) { return invoke('save_central_lyric_cmd', { songPath: songPath, artist: artist || '', text: text }); },
+    // 在線歌詞快取：只喺用戶開咗「快取在線歌詞」嗰陣先呼叫寫入。
+    setOnlineLyricsCache: function (songPath, text) { return invoke('set_online_lyrics_cache_cmd', { songPath: songPath, text: text }); },
+    onlineLyricsCacheStats: function () { return invoke('online_lyrics_cache_stats_cmd'); },
+    clearOnlineLyricsCache: function () { return invoke('clear_online_lyrics_cache_cmd'); },
+    // 逐首歌詞同步偏移（秒，±10）。
+    setLyricsOffset: function (songPath, offset) { return invoke('set_lyrics_offset_cmd', { songPath: songPath, offset: offset }); },
     setPinnedCover: function (songPath, coverPath) { return invoke('set_pinned_cover_cmd', { songPath: songPath, coverPath: coverPath }); },
     deleteTrack: function (path) { return invoke('delete_track_cmd', { path: path }); },
     clearLibrary: function () { return invoke('clear_library_cmd'); },
@@ -125,6 +133,12 @@
     noteHtml5Drop: function (count, firstName) { return invoke('note_html5_drop_cmd', { count: count, firstName: firstName }); },
     // Windows 播放裝置原生列舉（WASAPI）：真名 + 預設標記。
     listAudioDevices: function () { return invoke('list_audio_devices_cmd'); },
+    probeAudioCodec: function (path) { return invoke('probe_audio_codec_cmd', { path: path }); },
+    decodeAudio: function (path) { return invoke('decode_audio_cmd', { path: path }); },
+    // 喺檔案總管顯示並選中該檔案（歌曲「…」選單「開啟檔案位置」）。
+    revealInExplorer: function (path) { return invoke('reveal_in_explorer_cmd', { path: path }); },
+    // refresh 補封面：列出指定 folder 入面一層嘅圖檔（連修改時間）。
+    checkFolderCovers: function (folders) { return invoke('check_folder_covers_cmd', { folders: folders }); },
     quit: function () { return invoke('quit_app_cmd'); }
   };
 

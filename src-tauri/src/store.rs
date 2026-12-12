@@ -23,8 +23,15 @@ pub struct StoredTrack {
     /// 釘選封面（單獨加入的圖片）的圖片路徑；無則為 None，由資料夾規則決定。
     pub pinned_cover: Option<String>,
     /// 歌詞快取（LRC 全文）：淨係編輯 / 新加 / 匯出嗰陣先寫入。
-    /// 上網搵返嚟嘅歌詞唔會寫入呢度。重掃唔會覆蓋佢（upsert 唔掂呢欄）。
+    /// 上網搵返嚟嘅歌詞只有開咗快取開關先寫入（lyrics_online=1）。重掃唔會覆蓋佢（upsert 唔掂呢欄）。
     pub lyrics_text: Option<String>,
+    /// 歌詞快取係咪上網搵返嚟（開咗「快取在線歌詞」先寫入）；
+    /// 編輯 / 新加 / 匯出嘅快取係 false，清除在線快取唔會刪佢哋。
+    #[serde(default)]
+    pub lyrics_online: Option<bool>,
+    /// 逐首歌詞同步偏移（秒，±10）；None / 0 = 冇偏移。
+    #[serde(default)]
+    pub lyrics_offset: Option<f64>,
     /// 加入音樂庫嘅時間（Unix 毫秒），「最近新增」排序用。
     /// 淨係首次入庫嗰陣寫入；重掃 / upsert 絕對唔覆蓋，否則
     /// 背景重掃一次，全部歌都會變成「啱啱新增」。
@@ -38,6 +45,12 @@ pub struct StoredPlaylist {
     pub name: String,
     pub custom_cover: Option<String>,
     pub track_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LyricsCacheStats {
+    pub count: u64,
+    pub bytes: u64,
 }
 
 pub struct Store {
@@ -90,6 +103,8 @@ impl Store {
             "ALTER TABLE tracks ADD COLUMN bitrate_kbps INTEGER",
             "ALTER TABLE tracks ADD COLUMN cover_path TEXT",
             "ALTER TABLE tracks ADD COLUMN lyrics_text TEXT",
+            "ALTER TABLE tracks ADD COLUMN lyrics_online INTEGER DEFAULT 0",
+            "ALTER TABLE tracks ADD COLUMN lyrics_offset REAL",
             "ALTER TABLE tracks ADD COLUMN added_at INTEGER",
         ] {
             let _ = conn.execute(col, []);
@@ -176,7 +191,7 @@ impl Store {
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
-            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at FROM tracks ORDER BY path")
+            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at,lyrics_online,lyrics_offset FROM tracks ORDER BY path")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -194,6 +209,8 @@ impl Store {
                     pinned_cover: r.get(10)?,
                     lyrics_text: r.get(11)?,
                     added_at: r.get(12)?,
+                    lyrics_online: r.get::<_, Option<i64>>(13)?.map(|v| v != 0),
+                    lyrics_offset: r.get(14)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -232,10 +249,95 @@ impl Store {
             return Ok(());
         }
         conn.execute(
-            "INSERT INTO tracks (path, folder, lyrics_text, added_at)
-             VALUES (?1, '', ?2, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
-             ON CONFLICT(path) DO UPDATE SET lyrics_text=excluded.lyrics_text",
+            "INSERT INTO tracks (path, folder, lyrics_text, lyrics_online, added_at)
+             VALUES (?1, '', ?2, 0, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+             ON CONFLICT(path) DO UPDATE SET lyrics_text=excluded.lyrics_text, lyrics_online=0",
             params![song_path, text],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+
+    /// 寫入在線歌詞快取：只喺用戶開咗「快取在線歌詞」嗰陣呼叫。
+    /// 絕對唔覆蓋編輯 / 新加 / 匯出嘅快取（lyrics_online=0）——
+    /// 本地歌詞永遠優先；只可以填空位或者更新舊嘅在線快取。
+    pub fn set_online_lyrics_cache(&self, song_path: &str, text: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let excluded: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM excluded_paths WHERE path=?1)",
+                params![song_path],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if excluded {
+            return Ok(());
+        }
+        conn.execute(
+            "INSERT INTO tracks (path, folder, lyrics_text, lyrics_online, added_at)
+             VALUES (?1, '', ?2, 1, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+             ON CONFLICT(path) DO UPDATE SET lyrics_text=excluded.lyrics_text, lyrics_online=1
+             WHERE tracks.lyrics_text IS NULL OR tracks.lyrics_online=1",
+            params![song_path, text],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// 在線歌詞快取統計（首數 + 位元組）：設定頁顯示用。
+    /// 歌詞文字每首幾 KB，成個庫都只係幾 MB。
+    pub fn online_lyrics_cache_stats(&self) -> Result<LyricsCacheStats, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(lyrics_text AS BLOB))),0)
+             FROM tracks WHERE lyrics_online=1 AND lyrics_text IS NOT NULL",
+            [],
+            |r| {
+                Ok(LyricsCacheStats {
+                    count: r.get::<_, i64>(0)? as u64,
+                    bytes: r.get::<_, i64>(1)? as u64,
+                })
+            },
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    /// 清除在線歌詞快取（唔掂編輯過嘅快取同中央 .lrc 檔）。
+    /// 回傳清走咗幾多首。
+    pub fn clear_online_lyrics_cache(&self) -> Result<u64, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let n = conn
+            .execute(
+                "UPDATE tracks SET lyrics_text=NULL, lyrics_online=0
+                 WHERE lyrics_online=1 AND lyrics_text IS NOT NULL",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(n as u64)
+    }
+
+    /// 逐首歌詞同步偏移（秒）：夾喺 ±10，0 就存 NULL（冇偏移）。
+    /// 已移除出音樂庫嘅歌唔寫，免得建返一列令首歌復活。
+    pub fn set_lyrics_offset(&self, song_path: &str, offset: f64) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let excluded: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM excluded_paths WHERE path=?1)",
+                params![song_path],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if excluded {
+            return Ok(());
+        }
+        let clamped = offset.clamp(-10.0, 10.0);
+        let value: Option<f64> = if clamped.abs() < 0.001 { None } else { Some(clamped) };
+        conn.execute(
+            "INSERT INTO tracks (path, folder, lyrics_offset, added_at)
+             VALUES (?1, '', ?2, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+             ON CONFLICT(path) DO UPDATE SET lyrics_offset=excluded.lyrics_offset",
+            params![song_path, value],
         )
         .map_err(|e| e.to_string())?;
         Ok(())
@@ -480,6 +582,8 @@ mod tests {
                 cover_path: Some("D:\\Music\\thumbs\\x.jpg".into()),
                 pinned_cover: None,
                 lyrics_text: None,
+                lyrics_online: None,
+                lyrics_offset: None,
                 added_at: None,
             }], true).unwrap();
         let loaded = store.load_tracks().unwrap();
@@ -515,6 +619,8 @@ mod tests {
                 cover_path: None,
                 pinned_cover: None,
                 lyrics_text: None,
+                lyrics_online: None,
+                lyrics_offset: None,
                 added_at: None,
             }], true).unwrap();
         assert_eq!(store.load_tracks().unwrap().len(), 1);
@@ -545,6 +651,8 @@ mod tests {
             cover_path: None,
             pinned_cover: None,
             lyrics_text: None,
+                lyrics_online: None,
+                lyrics_offset: None,
             added_at,
         };
         // 冇俾加入時間：首次入庫自動寫入而家時間（毫秒，> 0）。
@@ -582,6 +690,8 @@ mod tests {
                 cover_path: None,
                 pinned_cover: None,
                 lyrics_text: None,
+                lyrics_online: None,
+                lyrics_offset: None,
                 added_at: None,
             }], true).unwrap();
         // 未編輯過：快取係空。
@@ -607,6 +717,8 @@ mod tests {
                 cover_path: None,
                 pinned_cover: None,
                 lyrics_text: None,
+                lyrics_online: None,
+                lyrics_offset: None,
                 added_at: None,
             }], true).unwrap();
         assert_eq!(
@@ -635,6 +747,8 @@ mod tests {
             cover_path: None,
             pinned_cover: None,
             lyrics_text: None,
+                lyrics_online: None,
+                lyrics_offset: None,
             added_at: None,
         };
         let a = "D:\\Music\\a.flac";
@@ -673,6 +787,44 @@ mod tests {
         assert!(store.excluded_paths().unwrap().is_empty());
         store.upsert_tracks(&[mk(a), mk(b)], true).unwrap();
         assert_eq!(store.load_tracks().unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn online_lyrics_cache_and_offset_per_song() {
+        let dir = std::env::temp_dir().join("mp-test-store-online-lyrics");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open_in(&dir).unwrap();
+        let a = "D:\\Music\\a.flac";
+        let b = "D:\\Music\\b.flac";
+        store.set_online_lyrics_cache(a, "[00:01.00]online\n").unwrap();
+        let stats = store.online_lyrics_cache_stats().unwrap();
+        assert_eq!(stats.count, 1);
+        assert!(stats.bytes > 0);
+        // 編輯過嘅快取唔可以俾在線快取覆蓋。
+        store.set_lyrics_cache(b, "[00:01.00]edited\n").unwrap();
+        store.set_online_lyrics_cache(b, "[00:02.00]online\n").unwrap();
+        let tracks = store.load_tracks().unwrap();
+        let tb = tracks.iter().find(|t| t.path == b).unwrap();
+        assert_eq!(tb.lyrics_text.as_deref(), Some("[00:01.00]edited\n"));
+        assert_eq!(tb.lyrics_online, Some(false));
+        // 清除在線快取：只清 a，b 嘅編輯快取保留。
+        assert_eq!(store.clear_online_lyrics_cache().unwrap(), 1);
+        let tracks = store.load_tracks().unwrap();
+        assert!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_text.is_none());
+        assert_eq!(
+            tracks.iter().find(|t| t.path == b).unwrap().lyrics_text.as_deref(),
+            Some("[00:01.00]edited\n")
+        );
+        // 逐首偏移：夾 ±10，0 存 NULL。
+        store.set_lyrics_offset(a, 1.5).unwrap();
+        store.set_lyrics_offset(b, 99.0).unwrap();
+        let tracks = store.load_tracks().unwrap();
+        assert_eq!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset, Some(1.5));
+        assert_eq!(tracks.iter().find(|t| t.path == b).unwrap().lyrics_offset, Some(10.0));
+        store.set_lyrics_offset(a, 0.0).unwrap();
+        let tracks = store.load_tracks().unwrap();
+        assert!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

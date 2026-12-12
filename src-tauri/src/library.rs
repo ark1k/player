@@ -30,6 +30,20 @@ pub const LYRIC_EXTS: [&str; 2] = ["lrc", "txt"];
 pub const GENERIC_COVERS: [&str; 6] = [
     "cover.jpg", "cover.png", "folder.jpg", "folder.png", "album.jpg", "front.jpg",
 ];
+/// 通用封面檔名（唔計副檔名）：cover / folder / album / front 等，
+/// jpg / jpeg / png / webp / gif 都算（v1.0.11 refresh 補封面：
+/// 用戶放 cover.png / cover.webp 入 folder 都要認到，舊版只認
+/// 六個固定檔名，cover.webp 會俾當普通圖、配唔到封面）。
+pub const GENERIC_COVER_BASES: [&str; 9] = [
+    "cover", "folder", "album", "front", "artwork", "art", "thumb", "thumbnail", "封面",
+];
+pub fn is_generic_cover_name(file_name: &str) -> bool {
+    let lower = file_name.to_ascii_lowercase();
+    let mut parts = lower.rsplitn(2, '.');
+    let ext = parts.next().unwrap_or("");
+    let base = parts.next().unwrap_or("");
+    IMAGE_EXTS.contains(&ext) && GENERIC_COVER_BASES.contains(&base)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackMeta {
@@ -60,6 +74,56 @@ pub struct FolderImage {
     pub folder: String,
     pub file_name: String,
     pub is_generic_cover: bool,
+    /// 檔案修改時間（unix 毫秒）：前端記住查過嘅 folder 圖檔
+    /// 修改時間，冇變就唔使重查 / 重套封面，refresh 負擔最低。
+    #[serde(default)]
+    pub modified_ms: Option<i64>,
+}
+
+/// 由路徑砌 FolderImage（掃描同 refresh 補封面共用）。
+pub fn folder_image(path: &Path) -> FolderImage {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let modified_ms = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64);
+    FolderImage {
+        path: path.to_string_lossy().to_string(),
+        folder: folder_of(path),
+        is_generic_cover: is_generic_cover_name(&name),
+        file_name: name,
+        modified_ms,
+    }
+}
+
+/// v1.0.11 refresh 補封面：淨係列出指定 folder「入面一層」嘅圖檔
+/// （唔遞迴、唔讀標籤），俾前端檢查冇封面嘅歌所屬 folder 有冇
+/// 新圖可以補。嚴格同 folder——子 folder 嘅圖唔會拎嚟套。
+pub fn list_folder_images(folders: &[String]) -> Vec<FolderImage> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for folder in folders {
+        if !seen.insert(folder.clone()) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in entries.filter_map(|e| e.ok()) {
+            let path = entry.path();
+            if entry.file_type().map(|t| t.is_file()).unwrap_or(false)
+                && IMAGE_EXTS.contains(&ext_of(&path).as_str())
+            {
+                out.push(folder_image(&path));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,16 +268,7 @@ pub fn scan_folder(root: &Path, max_depth: usize) -> ScanResult {
         if AUDIO_EXTS.contains(&ext.as_str()) {
             tracks.push(read_track_meta(path));
         } else if IMAGE_EXTS.contains(&ext.as_str()) {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_ascii_lowercase())
-                .unwrap_or_default();
-            images.push(FolderImage {
-                path: path.to_string_lossy().to_string(),
-                folder: folder_of(path),
-                file_name: name.clone(),
-                is_generic_cover: GENERIC_COVERS.contains(&name.as_str()),
-            });
+            images.push(folder_image(path));
         } else if LYRIC_EXTS.contains(&ext.as_str()) {
             lyrics.push(path.to_string_lossy().to_string());
         }
@@ -277,6 +332,32 @@ mod tests {
         // 萬一某格式回傳 bps，先至 /1000。
         assert_eq!(normalize_bitrate_kbps(Some(1_411_000)), Some(1411));
         assert_eq!(normalize_bitrate_kbps(None), None);
+    }
+
+    #[test]
+    fn generic_cover_names_cover_all_image_exts() {
+        for n in ["cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "folder.png", "front.webp", "album.jpeg", "封面.png", "COVER.JPG"] {
+            assert!(is_generic_cover_name(n), "{n}");
+        }
+        for n in ["back.jpg", "cover.txt", "mycover.jpg", "cover"] {
+            assert!(!is_generic_cover_name(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn list_folder_images_only_direct_folder_with_mtime() {
+        let dir = std::env::temp_dir().join("mp-test-cover-recheck");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("cover.png"), b"img").unwrap();
+        std::fs::write(dir.join("sub").join("cover.jpg"), b"img").unwrap();
+        std::fs::write(dir.join("song.flac"), b"audio").unwrap();
+        let imgs = list_folder_images(&[dir.to_string_lossy().to_string(), dir.to_string_lossy().to_string()]);
+        assert_eq!(imgs.len(), 1);
+        assert_eq!(imgs[0].file_name, "cover.png");
+        assert!(imgs[0].is_generic_cover);
+        assert!(imgs[0].modified_ms.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

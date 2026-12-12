@@ -10,6 +10,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio_devices;
+mod decode;
 mod background;
 mod discord;
 mod library;
@@ -19,7 +20,7 @@ mod store;
 
 use background::{clear_background_image, save_background_image};
 use discord::{Activity, DiscordClient, DiscordStatus};
-use library::{read_track_meta, scan_folder, ScanResult, TrackMeta};
+use library::{list_folder_images, read_track_meta, scan_folder, FolderImage, ScanResult, TrackMeta};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -147,6 +148,8 @@ fn scan_folder_cmd(
             cover_path: t.cover_path.clone(),
             pinned_cover: None,
             lyrics_text: None,
+            lyrics_online: None,
+            lyrics_offset: None,
             added_at: None,
         })
         .collect();
@@ -267,6 +270,8 @@ fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, S
         cover_path: meta.cover_path.clone(),
         pinned_cover: None,
         lyrics_text: None,
+            lyrics_online: None,
+            lyrics_offset: None,
         added_at: None,
     };
     // 主動加入：之前移除過都照加返（清走排除記錄）。
@@ -358,7 +363,7 @@ fn note_html5_drop_cmd(count: usize, first_name: String, state: State<AppState>)
 /// 經 PathBuf 轉成檔案系統路徑，scan / read_track_meta 再以
 /// to_string_lossy() 原樣寫回，絕對路徑不會被截短或去頭。
 fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, String> {
-    use library::{FolderImage, AUDIO_EXTS, GENERIC_COVERS, IMAGE_EXTS, LYRIC_EXTS};
+    use library::{folder_image, AUDIO_EXTS, IMAGE_EXTS, LYRIC_EXTS};
     let mut result = ScanResult { tracks: vec![], images: vec![], lyrics: vec![], folders_scanned: 0 };
     for raw in paths {
         let p = PathBuf::from(raw);
@@ -380,6 +385,8 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                     cover_path: t.cover_path.clone(),
                     pinned_cover: None,
                     lyrics_text: None,
+            lyrics_online: None,
+            lyrics_offset: None,
                     added_at: None,
                 })
                 .collect();
@@ -410,21 +417,16 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                     cover_path: meta.cover_path.clone(),
                     pinned_cover: None,
                     lyrics_text: None,
+            lyrics_online: None,
+            lyrics_offset: None,
                     added_at: None,
                 };
                 store.upsert_tracks(&[stored], true)?;
                 result.tracks.push(meta);
             } else if IMAGE_EXTS.contains(&ext.as_str()) {
-                let name = p
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
-                    .unwrap_or_default();
-                result.images.push(FolderImage {
-                    path: p.to_string_lossy().to_string(),
-                    folder: library::parent_folder(raw),
-                    file_name: name.clone(),
-                    is_generic_cover: GENERIC_COVERS.contains(&name.as_str()),
-                });
+                let mut img = folder_image(&p);
+                img.folder = library::parent_folder(raw);
+                result.images.push(img);
             } else if LYRIC_EXTS.contains(&ext.as_str()) {
                 result.lyrics.push(p.to_string_lossy().to_string());
             }
@@ -487,7 +489,7 @@ fn get_central_lyric_cmd(song_path: String, artist: String) -> Result<Option<Cen
 }
 
 /// 寫入中央歌詞 + DB 快取：只喺編輯 / 新加 / 匯出嗰陣呼叫。
-/// 上網搵返嚟嘅歌詞唔會行呢條路（淨係留喺記憶體）。檔名按防撞規則決定，
+/// 上網搵返嚟嘅歌詞唔會行呢條路（快取開關開咗都只入 DB，唔寫中央檔）。檔名按防撞規則決定，
 /// 兩首同名唔同資料夾嘅歌唔會共用一個 .lrc 檔。
 #[tauri::command]
 fn save_central_lyric_cmd(
@@ -510,6 +512,45 @@ fn save_central_lyric_cmd(
     // DB 快取：同一首歌以後就算中央 .lrc 唔見咗，都仲讀到呢個版本。
     let _ = state.store.set_lyrics_cache(&song_path, &text);
     Ok(out.to_string_lossy().to_string())
+}
+
+
+/// 寫入在線歌詞快取：前端只喺用戶開咗「快取在線歌詞」嗰陣呼叫；
+/// Rust 嗰邊保證唔覆蓋編輯過嘅快取（見 store.rs）。
+#[tauri::command]
+fn set_online_lyrics_cache_cmd(
+    song_path: String,
+    text: String,
+    state: State<AppState>,
+) -> Result<(), String> {
+    if text.trim().is_empty() || text.len() > 200_000 {
+        return Err("歌詞為空白或太長".to_string());
+    }
+    state.store.set_online_lyrics_cache(&song_path, &text)
+}
+
+/// 在線歌詞快取統計（設定 → 歌詞顯示大細 / 首數）。
+#[tauri::command]
+fn online_lyrics_cache_stats_cmd(
+    state: State<AppState>,
+) -> Result<store::LyricsCacheStats, String> {
+    state.store.online_lyrics_cache_stats()
+}
+
+/// 清除在線歌詞快取（編輯過嘅快取同中央 .lrc 唔受影響）。
+#[tauri::command]
+fn clear_online_lyrics_cache_cmd(state: State<AppState>) -> Result<u64, String> {
+    state.store.clear_online_lyrics_cache()
+}
+
+/// 逐首歌詞同步偏移（秒，±10）：歌詞頁 +/- 掣即時寫庫。
+#[tauri::command]
+fn set_lyrics_offset_cmd(
+    song_path: String,
+    offset: f64,
+    state: State<AppState>,
+) -> Result<(), String> {
+    state.store.set_lyrics_offset(&song_path, offset)
 }
 
 /// 讀取歌詞檔內容（供原生拖放的 .lrc/.txt 用）。
@@ -554,6 +595,26 @@ fn get_update_interval_cmd(state: State<AppState>) -> Result<u64, String> {
     Ok(state.perf.update_interval_ms())
 }
 
+
+/// 偵測 MP4/M4A 檔案實際 codec（stsd + esds），俾播放診斷顯示，
+/// 唔使再估係咪 ALAC。只讀頭尾，唔成個檔載入。
+#[tauri::command]
+fn probe_audio_codec_cmd(path: String) -> Result<decode::CodecInfo, String> {
+    decode::probe_audio_codec(std::path::Path::new(&path))
+}
+
+/// 原生解碼後備：Chromium 解唔到嘅檔案（ALAC 等）用 Symphonia
+/// 解碼成 WAV 快取檔，回傳快取路徑俾前端經 asset 協定播放。
+/// 解碼係 CPU 工作，放 spawn_blocking 唔好阻塞 UI 執行緒。
+#[tauri::command]
+async fn decode_audio_cmd(path: String) -> Result<decode::DecodeResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        decode::decode_to_wav(std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn spectrum_allowed_cmd(state: State<AppState>) -> Result<bool, String> {
     Ok(state.perf.spectrum_allowed())
@@ -577,6 +638,19 @@ fn clear_cover_cache_cmd(state: State<AppState>) -> Result<u64, String> {
     }
     let _ = state;
     Ok(freed)
+}
+
+/// 解碼快取大細 + 檔案數（設定 → 效能）。
+#[tauri::command]
+fn decode_cache_size_cmd() -> decode::DecodeCacheStats {
+    decode::decode_cache_stats()
+}
+
+/// 清除解碼快取；keep_path 係播緊嗰首正用緊嘅快取檔，跳過唔刪。
+#[tauri::command]
+fn clear_decode_cache_cmd(keep_path: Option<String>) -> decode::DecodeCacheClearResult {
+    let keep = keep_path.as_deref().map(std::path::Path::new);
+    decode::clear_decode_cache(keep)
 }
 
 #[tauri::command]
@@ -710,6 +784,40 @@ fn list_audio_devices_cmd() -> Result<Vec<audio_devices::AudioDevice>, String> {
     audio_devices::list_audio_devices()
 }
 
+/// 喺 Windows 檔案總管顯示並選中指定檔案（歌曲「…」選單
+/// 「開啟檔案位置」）。路徑用 Command 參數傳，唔經 shell 字串
+/// 拼接，路徑有空格 / 特殊字元都唔會出事。檔案唔存在回錯誤，
+/// 前端 toast 提示。explorer.exe 成功開啟都可能回非零 exit
+/// code，所以只 spawn 唔等結果。
+/// v1.0.11 refresh 補封面：前端傳入冇封面嘅歌所屬 folder 清單，
+/// 淨係列嗰啲 folder 入面一層嘅圖檔（連修改時間），唔遞迴、
+/// 唔讀標籤，負擔最低。有封面嘅歌前端唔會傳佢哋嘅 folder 入嚟。
+#[tauri::command]
+fn check_folder_covers_cmd(folders: Vec<String>) -> Vec<FolderImage> {
+    let capped: Vec<String> = folders.into_iter().take(2000).collect();
+    list_folder_images(&capped)
+}
+
+#[tauri::command]
+fn reveal_in_explorer_cmd(path: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if !std::path::Path::new(&path).exists() {
+            return Err("檔案不存在".to_string());
+        }
+        std::process::Command::new("explorer.exe")
+            .arg(format!("/select,{}", path))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("此平台不支援開啟檔案位置".to_string())
+    }
+}
+
 fn main() {
     let store = Store::open().expect("無法開啟音樂庫資料庫");
     // 還原上次儲存的 Discord Client ID 與效能設定。
@@ -768,6 +876,10 @@ fn main() {
             get_lyrics_dir_cmd,
             get_central_lyric_cmd,
             save_central_lyric_cmd,
+            set_online_lyrics_cache_cmd,
+            online_lyrics_cache_stats_cmd,
+            clear_online_lyrics_cache_cmd,
+            set_lyrics_offset_cmd,
             set_pinned_cover_cmd,
             delete_track_cmd,
             clear_library_cmd,
@@ -784,6 +896,8 @@ fn main() {
             spectrum_allowed_cmd,
             clear_cover_cache_cmd,
             cache_size_cmd,
+            decode_cache_size_cmd,
+            clear_decode_cache_cmd,
             discord_connect_cmd,
             discord_set_activity_cmd,
             discord_clear_cmd,
@@ -798,7 +912,11 @@ fn main() {
             note_html5_drop_cmd,
             save_background_image_cmd,
             clear_background_image_cmd,
-            list_audio_devices_cmd
+            list_audio_devices_cmd,
+            probe_audio_codec_cmd,
+            decode_audio_cmd,
+            reveal_in_explorer_cmd,
+            check_folder_covers_cmd
         ])
         .setup(|app| {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
