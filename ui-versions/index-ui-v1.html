@@ -62,8 +62,19 @@
          所以捲到底嗰陣條 scrollbar 一定會穿透半透明嘅底部播放器。
          改由 .main-col 做捲動容器：佢嘅底部停喺播放器頂緣之上
          （.app 底部 padding 預留咗播放器位置），條 scrollbar 自然
-         唔會伸入播放器下面。側欄一樣改由自己捲動，唔會被切走。 */
-      html,body{height:100%;overflow:hidden}
+         唔會伸入播放器下面。側欄一樣改由自己捲動，唔會被切走。
+         v1.0.6 補修（右邊黑 bar）：v1.0.4 嘅 scrollbar-gutter:stable
+         當時係加喺 html,body 度（嗰陣成份文件捲）；改咗 contained
+         scroller 之後 html,body 永遠唔捲，但條規則冇跟住移除，
+         root gutter 照樣喺視窗最右邊預留一條約 10px 嘅槽。固定
+         元素（#bgLayer / #titleBar / #playerBar）嘅闊度係跟扣除
+         gutter 後嘅 viewport 計，入唔到條槽入面；html 又冇設
+         background，條槽就露出 color-scheme:dark 嘅黑色畫布，
+         變成全高嘅黑色直條。所以 html,body 明確 scrollbar-gutter:
+         auto，下面 overlay scrollbar 嘅 selector 亦剔走 html,body，
+         只留真正會捲嘅內部容器（.main-col 等）用 stable，唔移位
+         嘅效果照舊，自訂背景圖亦可以去到視窗右邊緣。 */
+      html,body{height:100%;overflow:hidden;scrollbar-gutter:auto}
       .main-col{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
       .main-col:hover,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
       body.light .main-col:hover,body.light .main-col:focus-within{scrollbar-color:rgba(36,27,58,.5) transparent}
@@ -433,19 +444,21 @@
          （可見約 6px），浮喺內容上面。歌詞區 .lyric-box 刻意隱藏
          scrollbar，上面條規則不變，呢度唔掂佢；滾輪 / 觸控捲動
          完全唔受影響。Firefox：scrollbar-width: thin 恆定，顏色
-         由透明變可見。 */
-      html,body,.np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar,.main-col{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
+         由透明變可見。注意：html,body 唔喺下面啲 selector 入面
+         ——contained scroller 之後佢哋永遠唔捲，root gutter 只會
+         喺視窗右邊留一條黑 bar（見上面 v1.0.6 補修註解）。 */
+      .np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar,.main-col{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
       .lyric-box{overscroll-behavior:contain}
-      html:hover,body:hover,.np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover,.main-col:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
-      html:focus-within,body:focus-within,.np-body:focus-within,.queue-scroll:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
-      body.light html:hover,body.light .np-body:hover,body.light .queue-scroll:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover,body.light .main-col:hover{scrollbar-color:rgba(36,27,58,.5) transparent}
+      .np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover,.main-col:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
+      .np-body:focus-within,.queue-scroll:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
+      body.light .np-body:hover,body.light .queue-scroll:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover,body.light .main-col:hover{scrollbar-color:rgba(36,27,58,.5) transparent}
       ::-webkit-scrollbar{width:10px;height:10px;background:transparent}
       ::-webkit-scrollbar-track{background:transparent;border:none;box-shadow:none}
       ::-webkit-scrollbar-corner{background:transparent}
       ::-webkit-scrollbar-button{display:none;width:0;height:0}
       ::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;border:2px solid transparent;background-clip:padding-box;transition:background-color .25s ease,border-width .25s ease}
-      html:hover::-webkit-scrollbar-thumb,body:hover::-webkit-scrollbar-thumb,.np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb,.main-col:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
-      body.light html:hover::-webkit-scrollbar-thumb,body.light .np-body:hover::-webkit-scrollbar-thumb,body.light .queue-scroll:hover::-webkit-scrollbar-thumb,body.light .set-side:hover::-webkit-scrollbar-thumb,body.light .set-panes:hover::-webkit-scrollbar-thumb,body.light .pl-sheet-list:hover::-webkit-scrollbar-thumb,body.light .lyric-editor-rows:hover::-webkit-scrollbar-thumb,body.light .sidebar:hover::-webkit-scrollbar-thumb,body.light .main-col:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.5);border-width:2px}
+      .np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb,.main-col:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
+      body.light .np-body:hover::-webkit-scrollbar-thumb,body.light .queue-scroll:hover::-webkit-scrollbar-thumb,body.light .set-side:hover::-webkit-scrollbar-thumb,body.light .set-panes:hover::-webkit-scrollbar-thumb,body.light .pl-sheet-list:hover::-webkit-scrollbar-thumb,body.light .lyric-editor-rows:hover::-webkit-scrollbar-thumb,body.light .sidebar:hover::-webkit-scrollbar-thumb,body.light .main-col:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.5);border-width:2px}
       ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.85);border-width:1px}
       body.light ::-webkit-scrollbar-thumb:hover{background:rgba(36,27,58,.75);border-width:1px}
       /* 全屏播放頁開緊嗰陣，背後主畫面鎖住唔可以捲動：滾輪只會捲
