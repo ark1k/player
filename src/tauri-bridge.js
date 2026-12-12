@@ -91,7 +91,10 @@
     restoreSettings: restoreSettings,
     restoreLibrary: restoreLibrary,
     updateDiscord: updateDiscord,
-    scanFolder: function (path) { return invoke('scan_folder_cmd', { path: path }); },
+    /* explicit=true 只俾用戶撳「加入整個資料夾」嗰陣用：之前移除
+       過嘅歌主動再加要返嚟。背景重掃已知資料夾唔傳（false），
+       用戶清除咗嘅歌唔會俾重掃加返。 */
+    scanFolder: function (path, explicit) { return invoke('scan_folder_cmd', { path: path, explicit: !!explicit }); },
     listFolders: function () { return invoke('list_folders_cmd'); },
     pickFolder: function () { return invoke('pick_folder_cmd'); },
     pickFiles: function () { return invoke('pick_files_cmd'); },
@@ -120,6 +123,8 @@
     clearBackgroundImage: function () { return invoke('clear_background_image_cmd'); },
     getAppDiag: function () { return invoke('get_app_diag_cmd'); },
     noteHtml5Drop: function (count, firstName) { return invoke('note_html5_drop_cmd', { count: count, firstName: firstName }); },
+    // Windows 播放裝置原生列舉（WASAPI）：真名 + 預設標記。
+    listAudioDevices: function () { return invoke('list_audio_devices_cmd'); },
     quit: function () { return invoke('quit_app_cmd'); }
   };
 

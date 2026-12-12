@@ -404,6 +404,9 @@
       .device-item .dev-on svg{width:19px;height:19px;color:#2fbf71}
       .device-item.active .dev-on{display:inline-flex}
       .device-note{font-size:12.5px;color:var(--text-faint);padding:6px 10px 8px;line-height:1.55}
+      .device-item .dev-text{flex:1 1 auto;min-width:0}
+      .device-item .dev-name{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .device-item .dev-sub{display:block;font-size:12px;font-weight:500;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
       /* ---------- Add-to-playlist sheet ---------- */
       #plSheet{position:fixed;inset:0;z-index:290;display:flex;align-items:flex-end;justify-content:center}
@@ -932,35 +935,44 @@
       .dc-status{font-size:13px;color:var(--text-dim);line-height:1.55}
       .dc-status.ok{color:#2fbf71}
       /* ---------- Mini player ---------- */
-      /* ---------- 迷你播放器：細橫條 ---------- */
-      #miniPlayer{position:fixed;right:16px;bottom:calc(var(--player-h) + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 14px);z-index:65;width:360px;height:64px;max-width:calc(100vw - 24px);border-radius:16px;overflow:hidden;border:1px solid var(--border);box-shadow:var(--shadow);background:rgba(20,14,40,.92);backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);cursor:grab;animation:riseIn .35s var(--ease-out) both;text-align:left}
+      /* v1.0.10：跟用戶影片下面嗰張卡重做——左邊大封面、右邊
+         歌名/歌手喺上、控制行喺下（讚好/上一首/播停/下一首/音量，
+         唔加 dislike），進度線喺底部。控制永遠顯示：舊版自動
+         隱藏預設開，迷你視窗自己嗰份設定又冇同主視窗同步，
+         結果控制長期透明、淨係得封面歌名（影片上面嗰條就係咁）。
+         hover 亦唔再改視窗闊度移位，淨係喺右上角浮出釘選/展開/
+         關閉小黑框，成個迷你永遠一層。 */
+      #miniPlayer{position:fixed;right:16px;bottom:calc(var(--player-h) + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 14px);z-index:65;width:380px;height:104px;max-width:calc(100vw - 24px);border-radius:14px;overflow:hidden;border:1px solid var(--border);box-shadow:var(--shadow);background:rgba(24,24,28,.96);cursor:grab;animation:riseIn .35s var(--ease-out) both;text-align:left}
       #miniPlayer[hidden]{display:none}
-      /* v1.0.5：進度線改到底部（舊版喺頂部），跟參考格式。 */
-      .mini-prog{position:absolute;bottom:0;left:0;right:0;height:3px;background:rgba(255,255,255,.14);z-index:2}
+      .mini-prog{position:absolute;bottom:0;left:0;right:0;height:3px;background:rgba(255,255,255,.14);z-index:3}
       .mini-prog i{display:block;height:100%;background:var(--accent);width:0%}
-      .mini-inner{position:relative;z-index:1;display:flex;align-items:center;gap:10px;height:100%;padding:7px 10px 6px 8px}
-      .mini-thumb{width:48px;height:48px;border-radius:10px;object-fit:cover;flex:0 0 auto;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
-      .mini-meta{flex:1;min-width:0}
-      .mini-title{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .mini-artist{font-size:12px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .mini-ctls{display:flex;align-items:center;gap:2px;flex:0 0 auto}
-      .mini-ctls button{width:34px;height:34px;min-height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--text)}
+      .mini-inner{position:relative;z-index:1;display:flex;align-items:center;gap:14px;height:100%;padding:12px 16px 14px 12px}
+      .mini-thumb{width:78px;height:78px;border-radius:8px;object-fit:cover;flex:0 0 auto;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
+      .mini-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px}
+      .mini-meta{min-width:0}
+      .mini-title{font-weight:700;font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .mini-artist{font-size:13px;color:var(--text-dim);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+      .mini-ctls{display:flex;align-items:center;gap:14px;flex:0 0 auto}
+      .mini-ctls button{width:34px;height:34px;min-height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--text);flex:0 0 auto}
       .mini-ctls button:hover{background:var(--surface-3)}
-      .mini-ctls svg{width:17px;height:17px}
+      .mini-ctls svg{width:20px;height:20px}
       #miniLike.liked svg{fill:#ff4d6d;stroke:#ff4d6d}
-      #miniPlay{width:40px;height:40px;background:var(--text);color:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.35)}
-      #miniPlay:hover{background:var(--text)}
-      #miniPlay svg{width:18px;height:18px}
-      /* v1.0.5：hover 先出現嘅釘選 / 放大 / 關閉，改放喺一個小黑框入面
-         （黑色圓角容器，hover 先顯示，唔 hover 就收起）。 */
-      .mini-ctls-extra{display:none;align-items:center;gap:2px;flex:0 0 auto;background:rgba(8,8,10,.92);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:3px 4px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
-      .mini-ctls-extra button{width:30px;height:30px;min-height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
+      #miniPlay{width:44px;height:44px;min-height:44px;background:#fff;color:#111;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+      #miniPlay:hover{background:#fff}
+      #miniPlay svg{width:20px;height:20px}
+      #miniVol{position:relative;overflow:hidden}
+      #miniVol svg{position:absolute;inset:0;margin:auto;width:20px;height:20px}
+      #miniVol .ico-mute{display:none}
+      #miniVol.muted .ico-vol{display:none}
+      #miniVol.muted .ico-mute{display:block}
+      /* hover 先出現嘅釘選 / 展開 / 關閉：右上角浮動小黑框，
+         overlay 唔佔版面、唔改視窗大小，出現嗰陣乜都唔移位。 */
+      .mini-ctls-extra{position:absolute;top:6px;right:6px;z-index:4;display:flex;align-items:center;gap:2px;background:rgba(8,8,10,.92);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:3px 4px;box-shadow:0 4px 14px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .15s ease}
+      .mini-ctls-extra button{width:28px;height:28px;min-height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
       .mini-ctls-extra button:hover{background:rgba(255,255,255,.16);color:#fff}
-      .mini-ctls-extra svg{width:15px;height:15px}
+      .mini-ctls-extra svg{width:14px;height:14px}
       .mini-ctls-extra button.on{color:var(--accent)}
-      #miniPlayer:hover .mini-ctls-extra{display:flex}
-      #miniPlayer.auto-hide .mini-ctls{opacity:0;transition:opacity .2s ease}
-      #miniPlayer.auto-hide:hover .mini-ctls{opacity:1}
+      #miniPlayer:hover .mini-ctls-extra,#miniPlayer:focus-within .mini-ctls-extra{opacity:1;pointer-events:auto}
       html.no-anim *,html.no-anim *::before,html.no-anim *::after{animation:none !important;transition:none !important}
       body.no-frost .card,body.no-frost #playerBar,body.no-frost #miniPlayer{backdrop-filter:none;-webkit-backdrop-filter:none}
       body.animated-bg #bgLayer{animation:bgDrift 26s ease-in-out infinite alternate}
@@ -981,7 +993,7 @@
         .eq-bands{flex-wrap:wrap;row-gap:12px}
         .eq-band{flex:0 0 18%}
         .set-row{flex-wrap:wrap}
-        #miniPlayer{right:12px;width:302px}
+        #miniPlayer{right:12px;width:340px}
       }
       @media (max-width:900px){
         /* 側欄收窄唔摺疊：舊版改做頂部排列會令頁面變高、出現垂直
@@ -1142,11 +1154,7 @@
       body.mp-mini-window{background:transparent}
       body.mp-mini-window #miniPlayer{position:fixed;inset:0;width:100%;height:100%;max-width:none;right:auto;bottom:auto;
         border-radius:14px;border:1px solid var(--border);animation:none;cursor:default}
-      body.mp-mini-window .mini-inner{height:100%;padding:7px 10px 6px 8px}
-      /* 迷你播放器懸停選項：釘住 / 展開 / 關閉，平時隱藏，懸停先出現
-         （同 .mini-ctls-extra 的 hover 規則，呢度再寫一次係為咗
-         迷你視窗 JS 加 class 嗰陣都一樣顯示） */
-      body.mp-mini-window #miniPlayer.mini-expanded .mini-ctls-extra{display:flex}
+      body.mp-mini-window .mini-inner{height:100%;padding:12px 16px 14px 12px}
     </style>
   </head>
   <body>
@@ -1269,7 +1277,7 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放速度</div><div class="set-row-desc">以更快或更慢的速度播放歌曲。</div></div><button class="switch" id="swSpeed" type="button" role="switch" aria-checked="false" aria-label="播放速度"></button></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">速度</div></div><div class="set-slider"><span style="font-size:12.5px;color:var(--text-faint)">0.5×</span><input type="range" id="speedRange" min="50" max="200" value="100" aria-label="播放速度倍率" /><span style="font-size:12.5px;color:var(--text-faint)">2×</span><span class="val" id="speedVal">1.00×</span></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">保持音高</div><div class="set-row-desc">加快或放慢時保持原有音高；關閉後音高會隨速度變化。</div></div><button class="switch" id="swPreservePitch" type="button" role="switch" aria-checked="true" aria-label="保持音高"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">移調</div><div class="set-row-desc">以半音為單位升高或降低音高，12 個半音為一個八度。</div></div><div class="set-slider"><span style="font-size:12.5px;color:var(--text-faint)">−12</span><input type="range" id="transpRange" min="-12" max="12" value="0" aria-label="移調" /><span style="font-size:12.5px;color:var(--text-faint)">+12</span><span class="val" id="transpVal">0</span></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">移調</div><div class="set-row-desc">以半音為單位升高或降低音高，12 個半音為一個八度。移調時會自動關閉保持音高，否則音高不會改變。</div></div><div class="set-slider"><span style="font-size:12.5px;color:var(--text-faint)">−12</span><input type="range" id="transpRange" min="-12" max="12" value="0" aria-label="移調" /><span style="font-size:12.5px;color:var(--text-faint)">+12</span><span class="val" id="transpVal">0</span></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">混響</div><div class="set-row-desc">讓歌曲聽起來像在房間或音樂廳中播放，只影響聆聽效果。</div></div><div class="set-slider"><input type="range" id="reverbRange" min="0" max="100" value="0" aria-label="混響" /><span class="val" id="reverbVal">關閉</span></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">混響空間</div></div><select class="set-select" id="roomSize" aria-label="混響空間"><option value="Small">Small</option><option value="Room" selected>Room</option><option value="Hall">Hall</option></select></div>
               </div>
@@ -1355,8 +1363,7 @@
               </div>
               <!-- Mini player -->
               <div class="set-pane" id="pane-mini">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">迷你播放器</div><div class="set-row-desc">迷你播放器是獨立視窗（細橫條：封面、歌名 / 歌手、讚好、上一首 / 播停 / 下一首，進度線喺頂邊），與主視窗共用同一首歌、進度與播放狀態；滑鼠移到迷你播放器上，視窗會橫向展開並顯示固定在最上層、展開與關閉按鈕，關閉迷你播放器不會結束程式。</div></div><button class="switch" id="swMini" type="button" role="switch" aria-checked="false" aria-label="迷你播放器"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動隱藏控制項</div><div class="set-row-desc">未指向迷你播放器時隱藏控制按鈕，指向時才顯示。</div></div><button class="switch" id="swMiniAutoHide" type="button" role="switch" aria-checked="true" aria-label="自動隱藏控制項"></button></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">迷你播放器</div><div class="set-row-desc">迷你播放器是獨立視窗（左邊封面、右邊歌名 / 歌手與讚好、上一首 / 播停 / 下一首 / 音量控制，進度線在底部，高度固定、只可橫向拉闊），與主視窗共用同一首歌、進度與播放狀態；滑鼠移到迷你播放器上會顯示固定在最上層、展開與關閉按鈕，關閉迷你播放器會返回主視窗，不會結束程式。</div></div><button class="switch" id="swMini" type="button" role="switch" aria-checked="false" aria-label="迷你播放器"></button></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">保持領先</div><div class="set-row-desc">迷你播放器保持在其他內容之上。</div></div><button class="switch" id="swMiniTop" type="button" role="switch" aria-checked="true" aria-label="保持領先"></button></div>
               </div>
               <!-- App icon -->
@@ -1460,8 +1467,8 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">讚好歌曲</div><div class="set-row-desc">點擊歌曲旁的心形按鈕即可加入預設的「讚好的歌曲」清單，心形變成實心代表已加入，再點擊即可移除。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入播放清單</div><div class="set-row-desc">在全屏播放頁的「接下來播放」清單中，點擊歌曲旁的 + 按鈕會開啟清單選擇面板，可搜尋清單、即時建立新清單，點按清單即可加入或移除，綠色剔號代表歌曲已在該清單內。播放清單的封面會自動以清單內歌曲的封面拼圖，亦可在清單頁面點擊封面自訂圖片，並可改名。</div></div></div>
                 <div class="set-subhead">歌詞</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調與清除歌詞的按鈕。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分三步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；仍找不到而歌名含有假名時，第三步會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）。第二、三步只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。三步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步及歌曲長度是否接近；LRCLIB 找不到時才改向 lyrics.ovh 搜尋純文字歌詞。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lrc.cx、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調與清除歌詞的按鈕。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分三步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；仍找不到而歌名含有假名時，第三步會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）。第二、三步只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。三步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步及歌曲長度是否接近；LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備，並會核對歌名、歌手與歌曲長度是否相符），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。</div></div></div>
               </div>
               <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
@@ -1714,35 +1721,43 @@
     </div>
 
     <!-- Mini player -->
-    <!-- 迷你播放器：細橫條（封面左、歌名/歌手、讚好、上一首/播停/下一首，
-         進度線喺頂邊）。懸停先顯示釘住 / 展開 / 關閉；迷你視窗懸停時
-         視窗會橫向展開，高度固定 64px（tauri.conf.json minHeight =
-         maxHeight = 64），只可以橫向拉闊。 -->
+    <!-- 迷你播放器卡片（v1.0.10 跟用戶影片下面嗰張）：左邊大封面，
+         右邊歌名/歌手喺上、控制行喺下（讚好/上一首/播停/下一首/
+         音量，唔加 dislike），進度線喺底部。控制永遠顯示；hover
+         淨係右上角浮出釘選/展開/關閉小黑框，唔改視窗大小。
+         高度鎖死 104px（tauri.conf.json minHeight = maxHeight =
+         104），只可以橫向拉闊。 -->
     <div id="miniPlayer" hidden>
       <div class="mini-prog"><i id="miniProgFill"></i></div>
       <div class="mini-inner">
         <img class="mini-thumb" id="miniThumb" alt="" style="display:none" />
-        <span class="bar-thumb-fallback" id="miniThumbFallback" style="width:48px;height:48px;border-radius:10px" aria-hidden="true">
+        <span class="bar-thumb-fallback" id="miniThumbFallback" style="width:78px;height:78px;border-radius:8px" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         </span>
-        <div class="mini-meta">
-          <div class="mini-title" id="miniTitle">尚未選擇歌曲</div>
-          <div class="mini-artist" id="miniArtist"></div>
+        <div class="mini-main">
+          <div class="mini-meta">
+            <div class="mini-title" id="miniTitle">尚未選擇歌曲</div>
+            <div class="mini-artist" id="miniArtist"></div>
+          </div>
+          <div class="mini-ctls">
+            <button type="button" id="miniLike" aria-label="讚好" title="讚好"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20C7 16.5 3.5 13.2 3.5 9.6C3.5 6.8 5.6 4.6 8.2 4.6C9.8 4.6 11.2 5.4 12 6.8C12.8 5.4 14.2 4.6 15.8 4.6C18.4 4.6 20.5 6.8 20.5 9.6C20.5 13.2 17 16.5 12 20Z"/></svg></button>
+            <button type="button" id="miniPrev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M19 20 9 12l10-8v16Z"/><rect x="5" y="5" width="2.4" height="14" rx="1"/></svg></button>
+            <button type="button" id="miniPlay" aria-label="播放或暫停">
+              <svg id="miniIcoPlay" class="mini-ico-play" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+              <svg id="miniIcoPause" class="mini-ico-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+            </button>
+            <button type="button" id="miniNext" aria-label="下一首"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="m5 4 10 8-10 8V4Z"/><rect x="16.6" y="5" width="2.4" height="14" rx="1"/></svg></button>
+            <button type="button" id="miniVol" aria-label="靜音或取消靜音" title="靜音或取消靜音">
+              <svg class="ico-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>
+              <svg class="ico-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z" fill="currentColor" stroke="none"/><path d="m16 9 6 6M22 9l-6 6"/></svg>
+            </button>
+          </div>
         </div>
-        <div class="mini-ctls">
-          <button type="button" id="miniLike" aria-label="讚好" title="讚好"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20C7 16.5 3.5 13.2 3.5 9.6C3.5 6.8 5.6 4.6 8.2 4.6C9.8 4.6 11.2 5.4 12 6.8C12.8 5.4 14.2 4.6 15.8 4.6C18.4 4.6 20.5 6.8 20.5 9.6C20.5 13.2 17 16.5 12 20Z"/></svg></button>
-          <button type="button" id="miniPrev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M19 20 9 12l10-8v16Z"/><rect x="5" y="5" width="2.4" height="14" rx="1"/></svg></button>
-          <button type="button" id="miniPlay" aria-label="播放或暫停">
-            <svg id="miniIcoPlay" class="mini-ico-play" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
-            <svg id="miniIcoPause" class="mini-ico-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
-          </button>
-          <button type="button" id="miniNext" aria-label="下一首"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="m5 4 10 8-10 8V4Z"/><rect x="16.6" y="5" width="2.4" height="14" rx="1"/></svg></button>
-        </div>
-        <div class="mini-ctls-extra">
-          <button type="button" id="miniPin" aria-label="固定在最上層" title="固定在最上層"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3 1-7Z"/><path d="M12 16v5"/></svg></button>
-          <button type="button" id="miniExpandTop" aria-label="展開完整播放頁" title="展開完整播放頁"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
-          <button type="button" id="miniClose" aria-label="關閉迷你播放器" title="關閉迷你播放器"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-        </div>
+      </div>
+      <div class="mini-ctls-extra">
+        <button type="button" id="miniPin" aria-label="固定在最上層" title="固定在最上層"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 7 3 3v2H5v-2l3-3 1-7Z"/><path d="M12 16v5"/></svg></button>
+        <button type="button" id="miniExpandTop" aria-label="展開完整播放頁" title="展開完整播放頁"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+        <button type="button" id="miniClose" aria-label="關閉迷你播放器" title="關閉迷你播放器"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
     </div>
 
@@ -1935,7 +1950,7 @@
           album: tr ? (tr.album || "") : "", cover: tr ? (tr.cover || "") : "",
           duration: tr ? (tr.duration || 0) : 0,
           currentTime: isFinite(audio.currentTime) ? audio.currentTime : 0,
-          paused: audio.paused, liked: tr ? isLiked(tr) : false,
+          paused: audio.paused, liked: tr ? isLiked(tr) : false, muted: !!(audio.muted || audio.volume === 0),
           total: tracks.length, currentIndex: current
         };
       }
@@ -1950,9 +1965,11 @@
       function sendMpCommand(cmd){
         tauriEmit("mp-command", cmd);
       }
+      var __mpStateAt = 0;
       function applyMpState(st){
         if(!st) return;
         mpMiniState = st;
+        __mpStateAt = Date.now();
         updateMiniPlayer();
       }
       /* ---------- 持久化：播放清單 / 設定即時寫入 SQLite ----------
@@ -2131,7 +2148,7 @@
         }
         p.then(function(update){
           if(!update){
-            say("已是最新版本（v1.0.9）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
+            say("已是最新版本（v1.0.10）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
             if(manual) toast("已是最新版本");
             return;
           }
@@ -2247,7 +2264,19 @@
                 if(Array.isArray(gains) && gains.length === 10 && typeof eqGains !== "undefined"){
                   eqGains = gains.map(function(g){ return Math.max(-12, Math.min(12, +g || 0)); });
                   syncEqUI(); applyEqToNodes();
-                  var ep = $("eqPreset"); if(ep) ep.value = "custom";
+                  var ep = $("eqPreset");
+                  if(ep){
+                    /* band 數值同某個預設完全吻合就顯示返嗰個預設名，
+                       唔好一律標做「自訂」。 */
+                    var match = "custom";
+                    if(typeof EQ_PRESETS !== "undefined"){
+                      Object.keys(EQ_PRESETS).forEach(function(k){
+                        var pr = EQ_PRESETS[k];
+                        if(pr.every(function(v, i){ return v === eqGains[i]; })) match = k;
+                      });
+                    }
+                    ep.value = match;
+                  }
                 }
               }catch(e){}
             }
@@ -2326,6 +2355,11 @@
                唔識嘅值退返自訂順序。 */
             if(settings["player.sort_mode"] != null){
               setSortMode(String(settings["player.sort_mode"]), false);
+            }
+            /* 播放裝置（v1.0.10）：上次揀嘅 Windows 裝置，裝置
+               唔見咗就退返預設，見 __mpRestoreOutputDevice。 */
+            if(settings["player.output_device"] && window.__mpRestoreOutputDevice){
+              window.__mpRestoreOutputDevice(String(settings["player.output_device"]));
             }
           }finally{
             __restoringSettings = false;
@@ -2606,7 +2640,7 @@
         parts.push("來源：" + (tr && tr.url ? String(tr.url) : "無"));
         parts.push("檔案路徑：" + (tr && tr.path ? tr.path : "無"));
         parts.push("來源種類：" + (tr && tr._srcKind ? tr._srcKind : "未知"));
-        parts.push("版本：Music Player 1.0.9（Tauri 2.13，asset 協定）");
+        parts.push("版本：Music Player 1.0.10（Tauri 2.13，asset 協定）");
         if(e) parts.push("audio.error code=" + e.code + " message=" + (e.message || ""));
         if(err && err.name) parts.push("play() " + err.name + "：" + (err.message || ""));
         try{
@@ -2919,7 +2953,8 @@
         N.pickFolder().then(function(path){
           if(!path) return;
           toast("正在掃描資料夾…");
-          return N.scanFolder(path).then(function(result){
+          /* 主動加入整個資料夾：explicit=true，之前移除過嘅歌都加返。 */
+          return N.scanFolder(path, true).then(function(result){
             var added = mergeNativeScan(result);
             var total = (result && result.tracks) ? result.tracks.length : 0;
             toast("已加入 " + total + " 首歌曲（新增 " + added + " 首）");
@@ -5327,6 +5362,42 @@
         resolveTrackLyrics(tr).then(function(){
           if(autoLyric && !tr.lyrics) fetchOnlineLyrics(false);
         });
+        preloadNextTrack();
+      }
+      /* 無縫播放：舊版 gaplessOn 除咗 bindSwitch 之外冇任何地方
+         讀過，係一隻死掣。而家開住嗰陣預先載入下一首（跟目前
+         次序：手動佇列優先，其次隨機佇列 / 顯示次序；無限隨機
+         下一輪未洗牌就唔預載），切歌嗰陣檔案已經喺 cache，
+         歌曲之間嘅空隙大幅縮短。預載用獨立元素、永遠唔播，
+         唔會同 EQ graph 搶 audio 元素。 */
+      var preloadEl = null;
+      function preloadNextTrack(){
+        if(!gaplessOn || !tracks.length || current < 0) return;
+        var nextId = null;
+        if(manualQueueIds.length) nextId = manualQueueIds[0];
+        else {
+          var orderIds = activeOrderIds();
+          if(!orderIds.length) return;
+          var pos = shuffle ? queuePos : orderIds.indexOf(currentTrackId());
+          var np = pos + 1;
+          if(np >= orderIds.length){
+            if(shuffle && repeatMode === 0) return; // 下一輪未生成，唔知播咩
+            if(repeatMode === 0 && !autoPlaySimilar) return; // 播完就停，唔使預載
+            np = 0;
+          }
+          nextId = orderIds[np];
+        }
+        if(!nextId || nextId === currentTrackId()) return;
+        var nIdx = trackIndexById(nextId);
+        if(nIdx < 0) return;
+        var ntr = tracks[nIdx];
+        if(!ntr.url || mimeFixType(ntr)) return; // M4A blob 路徑唔預載，費事成個檔 fetch
+        if(!preloadEl){ preloadEl = new Audio(); preloadEl.preload = "auto"; preloadEl.volume = 0; }
+        if(preloadEl.dataset.url !== ntr.url){
+          preloadEl.dataset.url = ntr.url;
+          preloadEl.src = ntr.url;
+          try{ preloadEl.load(); }catch(e){}
+        }
       }
       function refreshFmtBadge(){
         var tr = tracks[current];
@@ -5653,6 +5724,8 @@
         setFill(vol, vol.value);
         /* 靜音圖示只由 .muted class 決定（見 CSS），開機即同步一次。 */
         $("btnMute").classList.toggle("muted", vol.value == 0);
+        var mvb = $("miniVol"); if(mvb) mvb.classList.toggle("muted", vol.value == 0);
+        emitMpState(true);
         /* 音量持久化：舊版 applyVol 完全唔寫庫，所以每次重開音量
            都打回 85。未還原完成前唔寫，否則開機預設 85 會蓋過已存值。 */
         if(__mpSettingsRestored) saveNativeSettingSoon("player.volume", vol.value);
@@ -5887,7 +5960,7 @@
         showTrackLyrics();
       });
 
-      /* ---------------- Online lyrics (LRCLIB + lyrics.ovh fallback) ---------------- */
+      /* ---------------- Online lyrics (LRCLIB + lrc.cx + lyrics.ovh fallback) ---------------- */
       function setLyricStatus(html){ $("lyricStatus").innerHTML = html; }
       /* Guess the written language of a text from its script: kana -> Japanese,
          hangul -> Korean, han-only -> Chinese, latin -> English/other. */
@@ -6037,9 +6110,11 @@
          搵唔到。第三步（v1.0.8）：歌名有假名嗰陣，將假名轉羅馬
          拼音再向 LRCLIB 搵一次——有啲日文歌喺資料庫淨係用拼音
          登記；一樣過時長把關，冇假名就跳過呢步。三步都保留原
-         語言優先評分；LRCLIB 三步都冇，先至用 lyrics.ovh 純文字
-         做最後後備。搵返嚟嘅歌詞照舊唔寫檔、唔寫 DB，淨係留喺
-         記憶體。 */
+         語言優先評分；LRCLIB 三步都冇，先至用 lrc.cx 公開接口
+         做後備（v1.0.10，酷狗 / 聚合來源，中文 / 日文歌覆蓋較好；
+         官方講明可能慢同唔完全準，所以只做後備唔做第一來源），
+         最後先至 lyrics.ovh 純文字。搵返嚟嘅歌詞照舊唔寫檔、
+         唔寫 DB，淨係留喺記憶體。 */
       function fetchOnlineLyrics(manual){
         var tr = tracks[current];
         if(!tr){ if(manual) toast("請先選擇歌曲，才可搜尋歌詞"); return; }
@@ -6063,15 +6138,15 @@
         function step3(){
           if(seq !== lyricFetchSeq) return;
           /* 第三步：羅馬拼音歌名（假名轉拼音，漢字剔走），一樣
-             過時長把關；歌名冇假名就跳過，直接去 lyrics.ovh。 */
+             過時長把關；歌名冇假名就跳過，直接去 lrc.cx 後備。 */
           var romaji = kanaToRomaji(title);
-          if(!romaji || romaji.toLowerCase() === title.toLowerCase()){ tryOvh(tr, seq); return; }
+          if(!romaji || romaji.toLowerCase() === title.toLowerCase()){ tryLrcCx(tr, seq); return; }
           lrclibSearch(false, romaji)
             .then(function(results){
               if(seq !== lyricFetchSeq) return;
-              if(!applyBest(results, true)) tryOvh(tr, seq);
+              if(!applyBest(results, true)) tryLrcCx(tr, seq);
             })
-            .catch(function(){ if(seq === lyricFetchSeq) tryOvh(tr, seq); });
+            .catch(function(){ if(seq === lyricFetchSeq) tryLrcCx(tr, seq); });
         }
         function step2(){
           if(seq !== lyricFetchSeq) return;
@@ -6091,6 +6166,73 @@
             if(!applyBest(results, !artist)) step2();
           })
           .catch(function(){ step2(); });
+      }
+      /* lrc.cx 後備（v1.0.10）：LRCLIB 三步都搵唔到先至行，排喺
+         lyrics.ovh 之前。公開接口 GET https://api.lrc.cx/lyrics
+         ?title=&artist=&album=，回 LRC 純文字，唔使 API key；來源
+         主要係酷狗 / 聚合接口，官方講明可能慢同唔完全準，所以
+         只做後備。用戶唔想自己維護非官方來源接口（對方改接口
+         就要我哋修 bug），用公開接口就係上游改嘢由佢哋嗰邊修；
+         就算公開服務停咗，呢步靜靜地失敗、跳去 lyrics.ovh，
+         唔會令程式壞。
+         入錯歌保護：一定要有歌名 + 歌手先至查（冇歌手就跳過）；
+         回傳冇時長 metadata，冇得好似 LRCLIB 咁時長把關，所以
+         用以下檢查代替——(1) 結果太短（同步行少過 4 行或者全文
+         少過 50 字）唔接受；(2) HTML / JSON 錯誤頁唔接受；
+         (3) LRC 入面 [ti:] / [ar:] 標籤同本曲歌名 / 歌手明顯唔
+         對應就唔接受；(4) 最後一句時間同本曲時長差太遠（長過
+         本曲 20 秒以上，或者短過本曲六成）唔接受。冇時間戳嘅
+         純文字如果夠長就當純文字歌詞顯示。請求 8 秒 timeout，
+         公開接口慢都唔會令歌詞頁吊住。 */
+      function lrcCxAcceptable(text, tr){
+        var s = String(text || "").trim();
+        if(s.length < 50) return false;
+        if(s.charAt(0) === "<" || s.charAt(0) === "{") return false;
+        function norm(x){ return String(x || "").toLowerCase().replace(/[\s\-_·・:：,，.。!！?？'"“”‘’()（）\[\]【】]/g, ""); }
+        var ti = s.match(/\[ti:([^\]]*)\]/i), ar = s.match(/\[ar:([^\]]*)\]/i);
+        if(ti && ti[1].trim()){
+          var a = norm(ti[1]), b = norm(tr.title);
+          if(a && b && a.indexOf(b) < 0 && b.indexOf(a) < 0) return false;
+        }
+        if(ar && ar[1].trim()){
+          var c = norm(ar[1]), d = norm(tr.artist);
+          if(c && d && c.indexOf(d) < 0 && d.indexOf(c) < 0) return false;
+        }
+        var lines = parseLRC(s);
+        if(lines.length >= 2){
+          if(lines.length < 4) return false;
+          if(tr.duration){
+            var last = lines[lines.length - 1].time;
+            if(last > tr.duration + 20) return false;
+            if(tr.duration > 60 && last < tr.duration * 0.6) return false;
+          }
+          return true;
+        }
+        var plainLines = s.split(/\r?\n/).filter(function(l){ return l.trim(); });
+        return plainLines.length >= 4;
+      }
+      function tryLrcCx(tr, seq){
+        if(!tr.title || !tr.artist){ tryOvh(tr, seq); return; }
+        setLyricStatus("正在搜尋歌詞…");
+        var url = "https://api.lrc.cx/lyrics?title=" + encodeURIComponent(tr.title) +
+          "&artist=" + encodeURIComponent(tr.artist) +
+          (tr.album ? "&album=" + encodeURIComponent(tr.album) : "");
+        var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 8000) : null;
+        fetch(url, ctrl ? { signal: ctrl.signal } : {})
+          .then(function(r){ if(timer) clearTimeout(timer); if(!r.ok) throw new Error("http"); return r.text(); })
+          .then(function(text){
+            if(seq !== lyricFetchSeq) return;
+            if(lrcCxAcceptable(text, tr)){
+              var lyr = makeLyrics(text, "lrc.cx 在線歌詞");
+              if(lyr){ tr.lyrics = lyr; renderLyrics(lyr); return; }
+            }
+            tryOvh(tr, seq);
+          })
+          .catch(function(){
+            if(timer) clearTimeout(timer);
+            if(seq === lyricFetchSeq) tryOvh(tr, seq);
+          });
       }
       function tryOvh(tr, seq){
         if(!tr.artist || !tr.title){ notFoundLyric(); return; }
@@ -6739,7 +6881,8 @@
 
       /* ---------------- Audio graph: EQ, compressor, reverb, visualizer ---------------- */
       var actx = null, analyser = null, vizData = null;
-      var srcNode = null, eqNodes = [], compNode = null, masterGain = null, dryGain = null, wetGain = null, verbNode = null;
+      var srcNode = null, eqNodes = [], compNode = null, masterGain = null, dryGain = null, wetGain = null, verbNode = null, makeupGain = null;
+      var roomSizeName = "Room"; // 混響空間選擇（graph 未建立前改都要記住，建立嗰陣用返）
       /* The audio graph is built at most once for the page's lifetime and
          a failed build is never retried: createMediaElementSource() may
          only ever be called once per audio element, so rebuilding (or
@@ -6765,12 +6908,31 @@
       }
       function updateComp(){
         if(!compNode) return;
-        var on = clipOn || normalizeOn;
-        compNode.threshold.value = on ? -14 : 0;
-        compNode.knee.value = 18;
-        compNode.ratio.value = on ? 10 : 1;
+        /* 音量正常化唔係淨係壓縮：舊版同防止削波共用同一組
+           threshold -14 / ratio 10，細聲歌冇俾推高、大聲歌只係俾
+           壓低，聽落好似冇開。而家正常化 = 較溫和嘅壓縮
+           （threshold -24 / ratio 4）+ makeup gain 推高約 5dB，
+           細聲歌變大聲、大聲歌俾壓住，兩邊拉近。
+           防止削波 = 接近 limiter 嘅壓縮（threshold -3 / ratio 12）
+           + 按 EQ 最大增強量衰減（跟返說明文字講嘅做法，舊版完全
+           冇做呢步）。兩個一齊開就用中間值 + 兩樣增益一齊計。 */
+        if(normalizeOn && clipOn){ compNode.threshold.value = -18; compNode.ratio.value = 8; }
+        else if(normalizeOn){ compNode.threshold.value = -24; compNode.ratio.value = 4; }
+        else if(clipOn){ compNode.threshold.value = -3; compNode.ratio.value = 12; }
+        else { compNode.threshold.value = 0; compNode.ratio.value = 1; }
+        compNode.knee.value = normalizeOn ? 24 : 18;
         compNode.attack.value = 0.003;
         compNode.release.value = 0.25;
+        if(makeupGain){
+          var g = normalizeOn ? Math.pow(10, 5 / 20) : 1;
+          if(clipOn && eqOn){
+            var maxBoost = 0;
+            eqGains.forEach(function(v){ if(v > maxBoost) maxBoost = v; });
+            g *= Math.pow(10, -maxBoost / 20);
+          }
+          try{ makeupGain.gain.setTargetAtTime(g, actx.currentTime, 0.05); }
+          catch(e){ makeupGain.gain.value = g; }
+        }
       }
       function updateReverb(){
         if(!wetGain) return;
@@ -6786,19 +6948,34 @@
         if(!compNode || !verbNode || !wetGain) return;
         try{
           if(reverbPct > 0 && !verbLinked){
-            compNode.connect(verbNode); verbNode.connect(wetGain); verbLinked = true;
+            (makeupGain || compNode).connect(verbNode); verbNode.connect(wetGain); verbLinked = true;
           } else if(reverbPct <= 0 && verbLinked){
+            /* 入口同出口都要斷：舊版只斷出口，convolver 照樣收
+               輸入處理，閂咗混響都繼續食 audio thread。 */
+            try{ (makeupGain || compNode).disconnect(verbNode); }catch(e2){}
             verbNode.disconnect(); verbLinked = false;
           }
         }catch(e){}
       }
       function setRoomSize(name){
+        /* graph 未建立（或者還原設定嗰陣）改空間都要記住，唔好
+           直接 return 唔見咗——舊版還原 Hall 之後 graph 建立嗰陣
+           硬編碼 Room，用戶揀咗咩都係 Room。 */
+        roomSizeName = name || "Room";
         if(!verbNode || !actx) return;
         var dur = name === "Hall" ? 3.4 : (name === "Small" ? 0.7 : 1.8);
         try{ verbNode.buffer = makeImpulse(dur, 2.4); }catch(e){}
       }
       function applyEqToNodes(){
         eqNodes.forEach(function(n, i){ try{ n.gain.value = eqOn ? eqGains[i] : 0; }catch(e){} });
+        updateComp(); // 防止削波嘅衰減量跟 EQ 最大增強走，改 band 要即時更新
+      }
+      /* 開音效功能嗰陣確保 graph 建立到；建立失敗要出聲，唔好
+         靜靜地變死掣（還原設定嗰陣唔彈 toast）。 */
+      function ensureAudioGraph(){
+        var ok = ensureVisualizer();
+        if(!ok && !__restoringSettings) toast("音效引擎未能啟動，呢個效果暫時用唔到");
+        return ok;
       }
       function ensureVisualizer(){
         if(actx){
@@ -6814,6 +6991,10 @@
         if(!AC){ graphFailed = true; return false; }
         try{
           actx = new AC();
+          /* EQ / 頻譜 graph 建立嗰陣跟返已揀嘅播放裝置。 */
+          if(currentSinkId && typeof actx.setSinkId === "function"){
+            try{ actx.setSinkId(currentSinkId).catch(function(){}); }catch(e){}
+          }
           /* Create every node first and wire the media-element source in
              last of all: once a source node exists, the element's output
              flows through this graph, so a half-wired graph would mean
@@ -6828,9 +7009,10 @@
             bi.gain.value = eqOn ? eqGains[i] : 0;
             nodes.push(bi);
           });
-          compNode = actx.createDynamicsCompressor(); updateComp();
+          compNode = actx.createDynamicsCompressor();
+          makeupGain = actx.createGain(); makeupGain.gain.value = 1; updateComp();
           dryGain = actx.createGain(); dryGain.gain.value = 1;
-          verbNode = actx.createConvolver(); setRoomSize("Room");
+          verbNode = actx.createConvolver(); setRoomSize(roomSizeName);
           wetGain = actx.createGain(); wetGain.gain.value = 0;
           analyser = actx.createAnalyser();
           analyser.fftSize = 128; // few frequency bins: cheap to sample
@@ -6840,7 +7022,8 @@
           var last = srcNode;
           nodes.forEach(function(bi){ last.connect(bi); last = bi; eqNodes.push(bi); });
           last.connect(compNode);
-          compNode.connect(dryGain);
+          compNode.connect(makeupGain);
+          makeupGain.connect(dryGain);
           dryGain.connect(analyser); wetGain.connect(analyser);
           analyser.connect(masterGain);
           masterGain.connect(actx.destination);
@@ -6948,7 +7131,7 @@
       var skipSilenceOn = false;
       var wakeOn = false, wakeLockObj = null;
       var speedOn = false, speedPct = 100, preservePitch = true, transp = 0;
-      var miniOn = false, miniAutoHide = true;
+      var miniOn = false;
       var beatPulseOn = false;
       var bgFx = { blur: 0, bright: 100 };
       var currentPane = "playback";
@@ -6965,11 +7148,18 @@
       }
       function handleWakeLock(){
         try{
-          if(wakeOn && !audio.paused && navigator.wakeLock){
-            navigator.wakeLock.request("screen").then(function(w){ wakeLockObj = w; }).catch(function(){});
+          if(wakeOn && !audio.paused && !document.hidden && navigator.wakeLock){
+            if(wakeLockObj) return;
+            navigator.wakeLock.request("screen").then(function(w){
+              wakeLockObj = w;
+              /* 系統會喺視窗隱藏嗰陣自動釋放，唔清走個參照嘅話
+                 之後永遠唔會再申請返。 */
+              w.addEventListener("release", function(){ if(wakeLockObj === w) wakeLockObj = null; });
+            }).catch(function(){});
           } else if(wakeLockObj){ wakeLockObj.release(); wakeLockObj = null; }
         }catch(e){}
       }
+      document.addEventListener("visibilitychange", function(){ if(!document.hidden) handleWakeLock(); });
       function playbackFx(){
         var pf = $("miniProgFill");
         if(pf) pf.style.width = (isFinite(audio.duration) && audio.duration > 0) ? (audio.currentTime / audio.duration * 100) + "%" : "0%";
@@ -7004,6 +7194,9 @@
         function setMiniLike(liked){
           var b = $("miniLike"); if(b) b.classList.toggle("liked", !!liked);
         }
+        function setMiniMuted(muted){
+          var b = $("miniVol"); if(b) b.classList.toggle("muted", !!muted);
+        }
         if(isMiniWindow){
           /* 迷你視窗：只顯示主視窗發來的 mp-state，自己不播歌。 */
           var st = mpMiniState;
@@ -7016,6 +7209,7 @@
             $("miniProgFill").style.width = "0%";
             $("miniPlay").classList.remove("playing");
             setMiniLike(false);
+            setMiniMuted(!!st && !!st.muted);
             return;
           }
           $("miniTitle").textContent = st.title;
@@ -7025,7 +7219,7 @@
           $("miniProgFill").style.width = (st.duration > 0 ? Math.min(100, st.currentTime / st.duration * 100) : 0) + "%";
           $("miniPlay").classList.toggle("playing", !st.paused);
           setMiniLike(st.liked);
-          mp.classList.toggle("auto-hide", miniAutoHide);
+          setMiniMuted(!!st.muted);
           return;
         }
         if(isNativeMode()){
@@ -7050,7 +7244,7 @@
         $("miniProgFill").style.width = (tr.duration > 0 && isFinite(audio.currentTime) ? Math.min(100, audio.currentTime / tr.duration * 100) : 0) + "%";
         $("miniPlay").classList.toggle("playing", !audio.paused);
         setMiniLike(isLiked(tr));
-        mp.classList.toggle("auto-hide", miniAutoHide);
+        setMiniMuted(!!(audio.muted || audio.volume === 0));
         if(typeof updateDiscordPreview === "function") updateDiscordPreview();
         if(typeof sendDiscordActivity === "function") sendDiscordActivity();
       }
@@ -7098,9 +7292,9 @@
 
       /* Playback switches */
       bindSwitch("swAutoPlaySimilar", false, function(v){ autoPlaySimilar = v; });
-      bindSwitch("swGapless", true, function(v){ gaplessOn = v; });
-      bindSwitch("swFade", false, function(v){ fadeOn = v; });
-      bindSwitch("swSkipSilence", false, function(v){ skipSilenceOn = v; });
+      bindSwitch("swGapless", true, function(v){ gaplessOn = v; if(v) preloadNextTrack(); });
+      bindSwitch("swFade", false, function(v){ fadeOn = v; if(v) ensureAudioGraph(); });
+      bindSwitch("swSkipSilence", false, function(v){ skipSilenceOn = v; if(v) ensureAudioGraph(); });
       bindSwitch("swWakeLock", false, function(v){ wakeOn = v; handleWakeLock(); });
       $("fadeRange").addEventListener("input", function(){
         fadeSecs = +this.value;
@@ -7115,13 +7309,26 @@
         if(speedOn) rate = (speedPct / 100) * Math.pow(2, transp / 12);
         else if(transp !== 0) rate = Math.pow(2, transp / 12);
         audio.playbackRate = rate;
-        try{ audio.preservesPitch = preservePitch; }catch(e){}
-        try{ audio.mozPreservesPitch = preservePitch; }catch(e){}
-        try{ audio.webkitPreservesPitch = preservePitch; }catch(e){}
+        /* 切歌（換 src）嗰陣瀏覽器會將 playbackRate 重置做
+           defaultPlaybackRate——舊版冇設呢個，速度 / 移調播完
+           一首就自動變返 1×。兩個一齊設先至跨歌保留。 */
+        try{ audio.defaultPlaybackRate = rate; }catch(e){}
+        /* 移調靠 playbackRate 改變音高：保持音高開住嗰陣移調
+           會完全冇效果（舊版預設開保持音高，所以移調 slider
+           點拉都唔變聲）。移調唔係 0 嗰陣強制唔保持音高，
+           速度嗰部分先至跟返保持音高設定。 */
+        var pp = transp !== 0 ? false : preservePitch;
+        try{ audio.preservesPitch = pp; }catch(e){}
+        try{ audio.mozPreservesPitch = pp; }catch(e){}
+        try{ audio.webkitPreservesPitch = pp; }catch(e){}
       }
       bindSwitch("swSpeed", false, function(v){ speedOn = v; applySpeed(); });
       bindSwitch("swPreservePitch", true, function(v){ preservePitch = v; applySpeed(); });
-      $("speedRange").addEventListener("input", function(){
+      $("speedRange").addEventListener("input", function(e){
+        /* 用戶親手拉速度 slider 就自動開埋播放速度掣，唔好拉完
+           冇反應以為壞咗（還原設定派發嘅 input 唔係 trusted，
+           唔會誤開）。 */
+        if(e.isTrusted && !speedOn){ var sw = $("swSpeed"); if(sw) sw.click(); }
         speedPct = +this.value;
         $("speedVal").textContent = (speedPct / 100).toFixed(2) + "×";
         setFill(this, (speedPct - 50) / 150 * 100);
@@ -7139,7 +7346,7 @@
         reverbPct = +this.value;
         $("reverbVal").textContent = reverbPct === 0 ? "關閉" : reverbPct + "%";
         setFill(this, reverbPct);
-        if(reverbPct > 0) ensureVisualizer();
+        if(reverbPct > 0) ensureAudioGraph();
         updateReverb();
       });
       $("roomSize").addEventListener("change", function(){ setRoomSize(this.value); });
@@ -7149,7 +7356,7 @@
         vol.value = this.value;
         applyVol();
       });
-      bindSwitch("swNormalize", false, function(v){ normalizeOn = v; ensureVisualizer(); updateComp(); });
+      bindSwitch("swNormalize", false, function(v){ normalizeOn = v; if(v) ensureAudioGraph(); updateComp(); });
 
       /* Equalizer */
       var EQ_PRESETS = {
@@ -7175,7 +7382,10 @@
           inp.setAttribute("aria-label", "均衡器 " + EQ_LABELS[i] + " Hz");
           var vv = document.createElement("span"); vv.className = "eq-v"; vv.textContent = "0";
           var ff = document.createElement("span"); ff.className = "eq-f"; ff.textContent = EQ_LABELS[i];
-          inp.addEventListener("input", function(){
+          inp.addEventListener("input", function(e){
+            /* 用戶親手拉 band 就自動開埋均衡器掣，唔好拉完冇聲
+               變以為 EQ 壞咗。 */
+            if(e.isTrusted && !eqOn){ var sw = $("swEq"); if(sw) sw.click(); }
             eqGains[i] = +inp.value;
             vv.textContent = (+inp.value > 0 ? "+" : "") + inp.value;
             $("eqPreset").value = "custom";
@@ -7194,11 +7404,17 @@
           eqBandVals[i].textContent = (eqGains[i] > 0 ? "+" : "") + eqGains[i];
         });
       }
-      bindSwitch("swEq", false, function(v){ eqOn = v; ensureVisualizer(); applyEqToNodes(); });
-      bindSwitch("swPreventClip", false, function(v){ clipOn = v; ensureVisualizer(); updateComp(); });
-      $("eqPreset").addEventListener("change", function(){
+      bindSwitch("swEq", false, function(v){ eqOn = v; if(v) ensureAudioGraph(); applyEqToNodes(); });
+      bindSwitch("swPreventClip", false, function(v){ clipOn = v; if(v) ensureAudioGraph(); updateComp(); });
+      $("eqPreset").addEventListener("change", function(e){
         var p = EQ_PRESETS[this.value];
-        if(p){ eqGains = p.slice(); syncEqUI(); applyEqToNodes(); }
+        if(!p) return;
+        if(e.isTrusted && !eqOn){ var sw = $("swEq"); if(sw) sw.click(); }
+        eqGains = p.slice(); syncEqUI(); applyEqToNodes();
+        /* 預設揀完要寫埋 band 數值：舊版淨係靠通用儲存寫
+           ui.eqPreset，還原嗰陣 player.eq_bands（舊數值）會
+           覆寫預設再將預設名改做「自訂」，揀咗等於冇揀。 */
+        saveNativeSettingSoon("player.eq_bands", JSON.stringify(eqGains));
       });
 
       /* Appearance */
@@ -7269,7 +7485,6 @@
         }
         miniOn = v; syncMiniBtn(); updateMiniPlayer();
       });
-      bindSwitch("swMiniAutoHide", true, function(v){ miniAutoHide = v; updateMiniPlayer(); });
       bindSwitch("swMiniTop", true, function(v){ $("miniPlayer").style.zIndex = v ? "65" : "45"; });
       /* Bottom-bar mini player button: toggles the mini player directly and
          keeps the Settings switch in sync. */
@@ -7534,57 +7749,207 @@
       setInterval(function(){ sendDiscordActivity(); }, 15000);
       updateDiscordPreview();
 
-      /* ---------------- Output device switcher ---------------- */
+      /* ---------------- Output device switcher ----------------
+         v1.0.10：Windows 版改讀系統真裝置。舊版淨係用 WebView2
+         enumerateDevices，冇麥克風權限嗰陣標籤多數空白，清單得
+         「此裝置 / 輸出裝置 1」呢啲假名。而家原生模式先經 Rust
+         WASAPI 列舉（list_audio_devices_cmd）攞真名 + 預設標記，
+         好似 Spotify 咁列；實際切換仍然係 setSinkId，靠名稱對應
+         返 enumerateDevices 嘅 deviceId（原生 endpoint id 同
+         WebView2 deviceId 係兩套 id，唔可以直接互換）。
+         原生列舉失敗 / 非 Windows / 網頁版：退返舊版
+         enumerateDevices 清單，行為同以前一樣，唔出半桶水。
+         WebView2 標籤空白（未授權麥克風）嗰陣對應唔到裝置，
+         唔會假裝切換成功：清單照列真名，撳嗰陣提示用戶撳
+         「授權讀取裝置名稱」俾一次權限（用戶主動撳先至請求，
+         唔靜靜地要求），授權後標籤出現就對應到、切換到。 */
       var currentSinkId = "";
+      /* 用戶揀咗嘅原生裝置 {id, name}；null = 跟 Windows 預設。 */
+      var chosenOutputDevice = null;
       var DEV_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
       var DEV_CHECK = '<span class="dev-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>';
-      function deviceRow(id, name){
+      function deviceRow(name, sub, active, onClick){
         var b = document.createElement("button");
         b.type = "button";
-        b.className = "device-item" + (currentSinkId === id ? " active" : "");
-        b.innerHTML = DEV_ICON + '<span class="dev-name">' + esc(name) + '</span>' + DEV_CHECK;
-        b.addEventListener("click", function(){ pickDevice(id, name); });
+        b.className = "device-item" + (active ? " active" : "");
+        b.innerHTML = DEV_ICON + '<span class="dev-text"><span class="dev-name">' + esc(name) + '</span>' +
+          (sub ? '<span class="dev-sub">' + esc(sub) + '</span>' : '') + '</span>' + DEV_CHECK;
+        b.addEventListener("click", onClick);
         return b;
+      }
+      function deviceNote(text){
+        var note = document.createElement("div");
+        note.className = "device-note";
+        note.textContent = text;
+        return note;
+      }
+      /* 將 sink 套用到 <audio> 同（如果已建立）Web Audio graph，
+         EQ / 頻譜開咗嗰陣聲音經 actx 出，兩個都要跟。 */
+      function applySinkId(id){
+        var jobs = [];
+        if(typeof audio.setSinkId === "function") jobs.push(audio.setSinkId(id));
+        if(typeof actx !== "undefined" && actx && typeof actx.setSinkId === "function"){
+          try{ jobs.push(actx.setSinkId(id)); }catch(e){}
+        }
+        if(!jobs.length) return Promise.reject(new Error("setSinkId 不可用"));
+        return Promise.all(jobs);
+      }
+      function normDevLabel(s){
+        return String(s || "").replace(/^(Default|Communications)\s*-\s*/i, "").trim().toLowerCase();
+      }
+      /* 用名稱喺 enumerateDevices 結果入面搵對應 deviceId。
+         回傳 {id, labelled}：labelled=false 即標籤空白（未授權）。 */
+      function matchWebDevice(nativeName, webOuts){
+        var want = normDevLabel(nativeName);
+        var labelled = false, fuzzy = null;
+        for(var i = 0; i < webOuts.length; i++){
+          var label = normDevLabel(webOuts[i].label);
+          if(!label) continue;
+          labelled = true;
+          if(label === want) return { id: webOuts[i].deviceId, labelled: true };
+          if(!fuzzy && (label.indexOf(want) >= 0 || want.indexOf(label) >= 0)) fuzzy = webOuts[i].deviceId;
+        }
+        return { id: fuzzy, labelled: labelled };
+      }
+      function webAudioOutputs(){
+        if(!(navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)) return Promise.resolve(null);
+        return navigator.mediaDevices.enumerateDevices().then(function(devs){
+          return (devs || []).filter(function(d){ return d.kind === "audiooutput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications"; });
+        }).catch(function(){ return null; });
+      }
+      function persistOutputDevice(){
+        saveNativeSetting("player.output_device", chosenOutputDevice ? JSON.stringify(chosenOutputDevice) : "");
+      }
+      function pickNativeDevice(dev, webOuts){
+        if(chosenOutputDevice && chosenOutputDevice.id === dev.id){ closeDevicePop(); return; }
+        var m = matchWebDevice(dev.name, webOuts || []);
+        if(!m.id){
+          if(!m.labelled){
+            toast("需要先授權讀取裝置名稱，先可以切換至「" + dev.name + "」");
+          } else {
+            toast("無法對應此裝置，請在 Windows 設定中切換預設裝置");
+          }
+          return;
+        }
+        applySinkId(m.id).then(function(){
+          currentSinkId = m.id;
+          chosenOutputDevice = { id: dev.id, name: dev.name };
+          persistOutputDevice();
+          renderDeviceList();
+          toast("已切換至「" + dev.name + "」");
+        }).catch(function(){ toast("無法切換至此裝置"); });
+      }
+      function pickWindowsDefault(){
+        if(!chosenOutputDevice){ closeDevicePop(); return; }
+        applySinkId("").then(function(){
+          currentSinkId = "";
+          chosenOutputDevice = null;
+          persistOutputDevice();
+          renderDeviceList();
+          toast("已切換至 Windows 預設裝置");
+        }).catch(function(){ toast("無法切換至此裝置"); });
+      }
+      /* 用戶主動撳先至請求麥克風權限，目的淨係令 WebView2
+         俾返裝置標籤；拎到即刻停晒音軌，唔錄音。 */
+      function requestDeviceLabels(){
+        if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+          toast("此環境無法授權讀取裝置名稱");
+          return;
+        }
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+          stream.getTracks().forEach(function(tr){ tr.stop(); });
+          renderDeviceList();
+          toast("已讀取裝置名稱，現在可以切換裝置");
+        }).catch(function(){
+          toast("未獲授權，無法對應裝置名稱；可在 Windows 設定中切換預設裝置");
+        });
+      }
+      function renderNativeDeviceList(list, devices, webOuts){
+        var def = null;
+        devices.forEach(function(d){ if(d.is_default) def = d; });
+        list.appendChild(deviceRow("Windows 預設", def ? def.name : "", !chosenOutputDevice, pickWindowsDefault));
+        devices.forEach(function(d){
+          var active = !!(chosenOutputDevice && chosenOutputDevice.id === d.id);
+          list.appendChild(deviceRow(d.name, d.is_default ? "系統預設" : "", active, function(){
+            pickNativeDevice(d, webOuts);
+          }));
+        });
+        var anyLabel = (webOuts || []).some(function(d){ return !!normDevLabel(d.label); });
+        if(webOuts && webOuts.length && !anyLabel){
+          list.appendChild(deviceNote("裝置名稱已由 Windows 讀取；切換裝置需要先授權讀取裝置名稱（只用於對應裝置，不會錄音）。"));
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "device-item";
+          b.innerHTML = DEV_ICON + '<span class="dev-text"><span class="dev-name">授權讀取裝置名稱</span></span>';
+          b.addEventListener("click", requestDeviceLabels);
+          list.appendChild(b);
+        }
+      }
+      /* 舊版清單（網頁版 / 原生列舉失敗後備）：行為同以前一樣。 */
+      function renderWebDeviceList(list){
+        list.appendChild(deviceRow("此裝置", "", currentSinkId === "", function(){ pickWebDevice("", "此裝置"); }));
+        webAudioOutputs().then(function(outs){
+          if(!outs){
+            list.appendChild(deviceNote("此瀏覽器未提供其他輸出裝置。"));
+            return;
+          }
+          outs.forEach(function(d, idx){
+            var name = d.label || ("輸出裝置 " + (idx + 1));
+            list.appendChild(deviceRow(name, "", currentSinkId === d.deviceId, function(){ pickWebDevice(d.deviceId, name); }));
+          });
+          if(!outs.length){
+            list.appendChild(deviceNote("未偵測到其他輸出裝置；如已連接耳機或喇叭，可在系統設定中切換。"));
+          }
+        });
+      }
+      function pickWebDevice(id, name){
+        if(currentSinkId === id){ closeDevicePop(); return; }
+        applySinkId(id).then(function(){
+          currentSinkId = id;
+          renderDeviceList();
+          toast("已切換至「" + name + "」");
+        }).catch(function(){ toast("無法切換至此裝置"); });
       }
       function renderDeviceList(){
         var list = $("deviceList");
         list.innerHTML = "";
-        list.appendChild(deviceRow("", "此裝置"));
-        var note = document.createElement("div");
-        note.className = "device-note";
-        if(!(navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)){
-          note.textContent = "此瀏覽器未提供其他輸出裝置。";
-          list.appendChild(note);
-          return;
-        }
-        navigator.mediaDevices.enumerateDevices().then(function(devs){
-          var outs = (devs || []).filter(function(d){ return d.kind === "audiooutput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications"; });
-          outs.forEach(function(d, idx){
-            list.appendChild(deviceRow(d.deviceId, d.label || ("輸出裝置 " + (idx + 1))));
+        var N = window.MusicPlayerNative;
+        if(isNativeMode() && N && N.listAudioDevices){
+          /* 每次開清單都重新列舉，插拔 / 連接新裝置即刻見到。
+             原生失敗就退返舊版清單，唔好出半桶水。 */
+          Promise.all([
+            N.listAudioDevices().catch(function(){ return null; }),
+            webAudioOutputs()
+          ]).then(function(res){
+            var devices = res[0], webOuts = res[1];
+            list.innerHTML = "";
+            if(devices && devices.length) renderNativeDeviceList(list, devices, webOuts);
+            else renderWebDeviceList(list);
           });
-          if(!outs.length){
-            note.textContent = "未偵測到其他輸出裝置；如已連接耳機或喇叭，可在系統設定中切換。";
-            list.appendChild(note);
-          }
-        }).catch(function(){
-          note.textContent = "無法讀取裝置清單。";
-          list.appendChild(note);
-        });
-      }
-      function pickDevice(id, name){
-        if(currentSinkId === id){ closeDevicePop(); return; }
-        if(typeof audio.setSinkId !== "function"){
-          toast("此瀏覽器不支援切換播放裝置");
           return;
         }
-        audio.setSinkId(id).then(function(){
-          currentSinkId = id;
-          renderDeviceList();
-          toast("已切換至「" + name + "」");
-        }).catch(function(){
-          toast("無法切換至此裝置");
-        });
+        renderWebDeviceList(list);
       }
+      /* 開機還原上次揀嘅裝置（restoreNativeSettings 呼叫）：
+         裝置仲喺度而且對應到標籤先套用；唔見咗 / 對應唔到就
+         退返 Windows 預設，唔會冇聲。 */
+      window.__mpRestoreOutputDevice = function(saved){
+        if(!saved) return;
+        var choice = null;
+        try{ choice = JSON.parse(saved); }catch(e){}
+        if(!choice || !choice.id || !choice.name) return;
+        chosenOutputDevice = choice;
+        webAudioOutputs().then(function(outs){
+          var m = matchWebDevice(choice.name, outs || []);
+          if(m.id){
+            applySinkId(m.id).then(function(){ currentSinkId = m.id; }).catch(function(){
+              chosenOutputDevice = null; currentSinkId = "";
+            });
+          } else {
+            chosenOutputDevice = null;
+          }
+        });
+      };
       function closeDevicePop(){
         $("devicePop").hidden = true;
         $("btnDevice").setAttribute("aria-expanded", "false");
@@ -7625,6 +7990,11 @@
         ev.stopPropagation();
         if(isMiniWindow){ sendMpCommand("toggle-like"); return; }
         if(current >= 0) toggleLike(current);
+      });
+      $("miniVol").addEventListener("click", function(ev){
+        ev.stopPropagation();
+        if(isMiniWindow){ sendMpCommand("toggle-mute"); return; }
+        var mb = $("btnMute"); if(mb) mb.click();
       });
       (function(){
         /* 頁內迷你卡片拖曳（只限主視窗）：迷你視窗本身用
@@ -7937,57 +8307,27 @@
           miniOn = false; syncMiniBtn(); updateMiniPlayer();
         });
         if(isMiniWindow){
-          var meta = document.querySelector("#miniPlayer .mini-meta");
-          if(meta) meta.setAttribute("data-tauri-drag-region", "");
-          /* 迷你視窗懸停橫向展開：滑鼠移入橫條，視窗由 360 闊向左
-             展開到 560 闊（唔會頂出屏幕右邊），露出釘住 / 展開 /
-             關閉；移開就縮返 360。高度固定 64px（tauri.conf.json
-             minHeight = maxHeight = 64），用戶手動拉闊過 380px 就
-             唔再自動縮放，唔同手動調整打架。 */
-          var mpBar = $("miniPlayer"), __miniExpanded = false, __miniExpandTimer = null;
-          function miniSetSize(w, h){
-            try{
-              var win = currentTauriWindow();
-              var W = window.__TAURI__ && window.__TAURI__.window;
-              if(win && W && W.LogicalSize) win.setSize(new W.LogicalSize(w, h)).catch(function(){});
-            }catch(e){}
-          }
-          function miniShiftX(dxLogical){
-            try{
-              var win = currentTauriWindow();
-              var W = window.__TAURI__ && window.__TAURI__.window;
-              if(!win || !W || !W.LogicalPosition || !win.outerPosition || !win.scaleFactor) return;
-              win.scaleFactor().then(function(sf){
-                win.outerPosition().then(function(pos){
-                  win.setPosition(new W.LogicalPosition(Math.max(0, pos.x / sf + dxLogical), pos.y / sf)).catch(function(){});
-                }).catch(function(){});
-              }).catch(function(){});
-            }catch(e){}
-          }
-          if(mpBar){
-            mpBar.addEventListener("mouseenter", function(){
-              if(__miniExpandTimer) clearTimeout(__miniExpandTimer);
-              __miniExpandTimer = setTimeout(function(){
-                /* 已經手動拉闊就唔自動展開 */
-                if(window.innerWidth > 380) return;
-                if(__miniExpanded) return;
-                __miniExpanded = true;
-                mpBar.classList.add("mini-expanded");
-                miniShiftX(-200);
-                miniSetSize(560, 64);
-              }, 120);
+          /* 拖動區：成張卡除按鈕外都拖得郁成個視窗。舊版 hover
+             會將視窗由 360 闊展開到 560 再移位，移開又縮返，
+             來回改大小同位置令畫面跳嚟跳去、好似兩層重疊咁。
+             而家 hover 淨係浮出小黑框（CSS overlay），視窗大小
+             同位置永遠唔郁，成個迷你永遠一層。 */
+          ["#miniPlayer .mini-inner","#miniPlayer .mini-main","#miniPlayer .mini-meta",
+           "#miniPlayer .mini-title","#miniPlayer .mini-artist","#miniThumb","#miniThumbFallback"]
+            .forEach(function(sel){
+              var el = document.querySelector(sel);
+              if(el) el.setAttribute("data-tauri-drag-region", "");
             });
-            mpBar.addEventListener("mouseleave", function(){
-              if(__miniExpandTimer) clearTimeout(__miniExpandTimer);
-              __miniExpandTimer = setTimeout(function(){
-                if(!__miniExpanded) return;
-                __miniExpanded = false;
-                mpBar.classList.remove("mini-expanded");
-                miniShiftX(200);
-                miniSetSize(360, 64);
-              }, 200);
-            });
-          }
+          /* 進度線本地插值：mp-state 最密 500ms 一次，唔插值嘅話
+             進度線會一格格跳。迷你視窗每 250ms 按收到狀態嘅時間
+             推算目前位置，播停/切歌嗰陣新狀態即刻校正。 */
+          setInterval(function(){
+            var st = mpMiniState;
+            if(!st || !st.hasTrack || st.paused || !(st.duration > 0)) return;
+            var t = st.currentTime + (Date.now() - __mpStateAt) / 1000;
+            var pf = $("miniProgFill");
+            if(pf) pf.style.width = Math.min(100, t / st.duration * 100) + "%";
+          }, 250);
         }
       })();
       /* 主視窗 ↔ 迷你視窗事件接線——重試式註冊（同拖放一樣的 bug 類別）：
@@ -8025,6 +8365,7 @@
             var c = e && e.payload;
             if(c === "play-pause" || c === "next" || c === "previous" || c === "stop" || c === "play" || c === "pause") handleMediaKey(c);
             else if(c === "toggle-like"){ if(current >= 0) toggleLike(current); }
+            else if(c === "toggle-mute"){ var mb = $("btnMute"); if(mb) mb.click(); }
             else if(c === "expand"){ var w = currentTauriWindow(); if(w){ w.show(); w.setFocus(); } openNow("cover"); }
           });
           tauriListen("mp-request-state", function(){ emitMpState(true); });

@@ -76,6 +76,10 @@ impl Store {
              );
              CREATE TABLE IF NOT EXISTS folders (
                path TEXT PRIMARY KEY, added_at INTEGER DEFAULT (strftime('%s','now'))
+             );
+             CREATE TABLE IF NOT EXISTS excluded_paths (
+               path TEXT PRIMARY KEY,
+               excluded_at INTEGER DEFAULT (strftime('%s','now'))
              );",
         )
         .map_err(|e| e.to_string())?;
@@ -114,8 +118,34 @@ impl Store {
     /// 歌詞快取；快取只由 set_lyrics_cache（編輯 / 新加 / 匯出）寫入。
     /// added_at 同理：淨係 INSERT 嗰陣寫（冇俾值就用而家時間，毫秒），
     /// ON CONFLICT 更新清單唔含佢，重掃唔會令舊歌變成最近新增。
-    pub fn upsert_tracks(&self, tracks: &[StoredTrack]) -> Result<(), String> {
+    /// `explicit` = 用戶主動加入（加入歌曲 / 加入整個資料夾按鈕、拖放）：
+    /// 呢啲路徑之前就算俾用戶移除過（excluded_paths），主動再加就
+    /// 清走排除記錄、照常入庫——用戶想攞返首歌係要得嘅。
+    /// `explicit = false` = 背景重掃已知資料夾：排除咗嘅路徑一律
+    /// 跳過，唔可以因為資料夾仲登記住、重掃見到個檔就將用戶
+    /// 清除咗嘅歌加返入嚟（「清除咗 refresh / 重開又出現」根因）。
+    /// 排除清單一次過載入 HashSet，1010 首重掃都唔會逐首查 DB。
+    pub fn upsert_tracks(&self, tracks: &[StoredTrack], explicit: bool) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        if explicit {
+            let mut del = conn
+                .prepare("DELETE FROM excluded_paths WHERE path=?1")
+                .map_err(|e| e.to_string())?;
+            for t in tracks {
+                del.execute(params![t.path]).map_err(|e| e.to_string())?;
+            }
+        }
+        let excluded: std::collections::HashSet<String> = if explicit {
+            std::collections::HashSet::new()
+        } else {
+            let mut stmt = conn
+                .prepare("SELECT path FROM excluded_paths")
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+        };
         let mut stmt = conn
             .prepare(
                 "INSERT INTO tracks (path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,added_at)
@@ -130,6 +160,9 @@ impl Store {
             )
             .map_err(|e| e.to_string())?;
         for t in tracks {
+            if excluded.contains(&t.path) {
+                continue;
+            }
             stmt.execute(params![
                 t.path, t.title, t.artist, t.album, t.duration_secs, t.folder,
                 t.sample_rate_hz, t.bit_depth, t.bitrate_kbps, t.cover_path, t.pinned_cover,
@@ -167,11 +200,37 @@ impl Store {
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
+    /// 用戶移除出音樂庫嘅路徑集合（背景重掃要跳過呢啲）。
+    /// 前端合併掃描結果之前，Rust 側先用呢個集合濾走，唔好等
+    /// 前端將已清除嘅歌加返入畫面。
+    pub fn excluded_paths(&self) -> Result<std::collections::HashSet<String>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT path FROM excluded_paths")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+    }
+
     /// 寫入歌詞快取（LRC 全文）：只喺編輯 / 新加 / 匯出嗰陣呼叫。
     /// 上網搵返嚟嘅歌詞唔會行呢度。就算中央 .lrc 檔之後唔見咗，
     /// 呢個快取都令首歌仲讀到編輯過嘅版本。歌未入庫都寫得入（先建一列）。
     pub fn set_lyrics_cache(&self, song_path: &str, text: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        // 已俾用戶移除出音樂庫嘅歌：唔可以因為寫歌詞快取就建返
+        // 一列出嚟令首歌復活。庫入面仲有嘅歌照常更新快取。
+        let excluded: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM excluded_paths WHERE path=?1)",
+                params![song_path],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if excluded {
+            return Ok(());
+        }
         conn.execute(
             "INSERT INTO tracks (path, folder, lyrics_text, added_at)
              VALUES (?1, '', ?2, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
@@ -320,8 +379,17 @@ impl Store {
     }
 
     /// 刪除一首歌的索引（不刪檔案），並同步清出所有播放清單。
+    /// 同時記入 excluded_paths：首歌所屬資料夾通常仲登記喺 folders，
+    /// 啟動 / refresh 嗰陣背景重掃會再見到個檔；冇呢個記錄，
+    /// 重掃 upsert 就會將用戶清除咗嘅歌原封不動加返（單曲同
+    /// 資料夾入面嘅歌都一樣）。用戶主動再加入嗰陣先清走記錄。
     pub fn delete_track(&self, path: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO excluded_paths (path) VALUES (?1)",
+            params![path],
+        )
+        .map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM tracks WHERE path=?1", params![path])
             .map_err(|e| e.to_string())?;
         conn.execute(
@@ -343,6 +411,10 @@ impl Store {
         conn.execute("DELETE FROM playlist_tracks", [])
             .map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM folders", [])
+            .map_err(|e| e.to_string())?;
+        // 排除記錄一併清走：清空係重新開始，之後用戶主動加入
+        // 任何歌（包括之前逐首移除過嘅）都唔應該俾舊記錄擋住。
+        conn.execute("DELETE FROM excluded_paths", [])
             .map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -409,8 +481,7 @@ mod tests {
                 pinned_cover: None,
                 lyrics_text: None,
                 added_at: None,
-            }])
-            .unwrap();
+            }], true).unwrap();
         let loaded = store.load_tracks().unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].sample_rate_hz, Some(48000));
@@ -445,8 +516,7 @@ mod tests {
                 pinned_cover: None,
                 lyrics_text: None,
                 added_at: None,
-            }])
-            .unwrap();
+            }], true).unwrap();
         assert_eq!(store.load_tracks().unwrap().len(), 1);
         assert_eq!(store.list_folders().unwrap().len(), 1);
         store.clear_library().unwrap();
@@ -478,15 +548,15 @@ mod tests {
             added_at,
         };
         // 冇俾加入時間：首次入庫自動寫入而家時間（毫秒，> 0）。
-        store.upsert_tracks(&[mk(None)]).unwrap();
+        store.upsert_tracks(&[mk(None)], false).unwrap();
         let first = store.load_tracks().unwrap()[0].added_at;
         assert!(first.is_some() && first.unwrap() > 0);
         // 重掃（upsert 冇俾值）：加入時間唔可以被覆寫，
         // 否則背景重掃一次全部歌都會變成最近新增。
-        store.upsert_tracks(&[mk(None)]).unwrap();
+        store.upsert_tracks(&[mk(None)], false).unwrap();
         assert_eq!(store.load_tracks().unwrap()[0].added_at, first);
         // 重掃就算俾咗新時間都唔可以覆寫首次加入時間。
-        store.upsert_tracks(&[mk(Some(9_999_999_999_999))]).unwrap();
+        store.upsert_tracks(&[mk(Some(9_999_999_999_999))], false).unwrap();
         assert_eq!(store.load_tracks().unwrap()[0].added_at, first);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -513,8 +583,7 @@ mod tests {
                 pinned_cover: None,
                 lyrics_text: None,
                 added_at: None,
-            }])
-            .unwrap();
+            }], true).unwrap();
         // 未編輯過：快取係空。
         assert!(store.load_tracks().unwrap()[0].lyrics_text.is_none());
         // 編輯後寫入快取。
@@ -539,12 +608,71 @@ mod tests {
                 pinned_cover: None,
                 lyrics_text: None,
                 added_at: None,
-            }])
-            .unwrap();
+            }], true).unwrap();
         assert_eq!(
             store.load_tracks().unwrap()[0].lyrics_text.as_deref(),
             Some("[00:01.00]hello\n")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removed_track_stays_removed_on_rescan_until_explicitly_readded() {
+        let dir = std::env::temp_dir().join("mp-test-store-excluded");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open_in(&dir).unwrap();
+        let mk = |path: &str| StoredTrack {
+            path: path.into(),
+            title: Some("Song".into()),
+            artist: None,
+            album: None,
+            duration_secs: None,
+            folder: "D:\\Music".into(),
+            sample_rate_hz: None,
+            bit_depth: None,
+            bitrate_kbps: None,
+            cover_path: None,
+            pinned_cover: None,
+            lyrics_text: None,
+            added_at: None,
+        };
+        let a = "D:\\Music\\a.flac";
+        let b = "D:\\Music\\b.flac";
+        store.add_folder("D:\\Music").unwrap();
+        store.upsert_tracks(&[mk(a), mk(b)], true).unwrap();
+        store
+            .save_playlists(&[StoredPlaylist {
+                id: "p1".into(),
+                name: "P".into(),
+                custom_cover: None,
+                track_paths: vec![a.into(), b.into()],
+            }])
+            .unwrap();
+        // 用戶喺全部歌曲移除 a：索引同播放清單都清走。
+        store.delete_track(a).unwrap();
+        assert_eq!(store.load_tracks().unwrap().len(), 1);
+        assert_eq!(store.load_playlists().unwrap()[0].track_paths, vec![b.to_string()]);
+        // 背景重掃已知資料夾（explicit=false）：a 唔可以復活。
+        store.upsert_tracks(&[mk(a), mk(b)], false).unwrap();
+        let paths: Vec<String> = store.load_tracks().unwrap().into_iter().map(|t| t.path).collect();
+        assert_eq!(paths, vec![b.to_string()]);
+        assert!(store.excluded_paths().unwrap().contains(a));
+        // 寫歌詞快取都唔可以令已移除嘅歌復活。
+        store.set_lyrics_cache(a, "[00:01.00]x\n").unwrap();
+        assert_eq!(store.load_tracks().unwrap().len(), 1);
+        // 用戶主動再加入（explicit=true）：a 返嚟，排除記錄清走。
+        store.upsert_tracks(&[mk(a)], true).unwrap();
+        assert_eq!(store.load_tracks().unwrap().len(), 2);
+        assert!(!store.excluded_paths().unwrap().contains(a));
+        // 清空音樂庫：排除記錄一併清走，之後主動加入唔受擋。
+        store.delete_track(a).unwrap();
+        store.clear_library().unwrap();
+        assert_eq!(store.load_tracks().unwrap().len(), 0);
+        assert_eq!(store.list_folders().unwrap().len(), 0);
+        assert!(store.excluded_paths().unwrap().is_empty());
+        store.upsert_tracks(&[mk(a), mk(b)], true).unwrap();
+        assert_eq!(store.load_tracks().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

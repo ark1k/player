@@ -9,6 +9,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio_devices;
 mod background;
 mod discord;
 mod library;
@@ -106,15 +107,30 @@ struct ScanRequest {
 
 // ---------- 歌庫 ----------
 
+/// `explicit`：用戶撳「加入整個資料夾」主動掃描 = true（之前移除
+/// 過嘅歌主動再加要返嚟）；啟動 / refresh 背景重掃已知資料夾 =
+/// false（用戶清除咗嘅歌唔可以因為資料夾仲登記住就俾重掃加返，
+/// 結果亦先喺 Rust 側濾走排除路徑，前端合併唔會見到佢哋）。
 #[tauri::command]
-fn scan_folder_cmd(path: String, state: State<AppState>) -> Result<ScanResult, String> {
+fn scan_folder_cmd(
+    path: String,
+    explicit: Option<bool>,
+    state: State<AppState>,
+) -> Result<ScanResult, String> {
+    let explicit = explicit.unwrap_or(false);
     let root = PathBuf::from(&path);
     if !root.is_dir() {
         return Err(format!("資料夾不存在：{path}"));
     }
     // 掃描在呼叫執行緒同步進行；前端應在背景呼叫，避免阻塞 UI。
     // 只讀取標籤，不複製檔案。
-    let result = scan_folder(&root, 8);
+    let mut result = scan_folder(&root, 8);
+    if !explicit {
+        let excluded = state.store.excluded_paths()?;
+        if !excluded.is_empty() {
+            result.tracks.retain(|t| !excluded.contains(&t.path));
+        }
+    }
     let stored: Vec<StoredTrack> = result
         .tracks
         .iter()
@@ -134,7 +150,7 @@ fn scan_folder_cmd(path: String, state: State<AppState>) -> Result<ScanResult, S
             added_at: None,
         })
         .collect();
-    state.store.upsert_tracks(&stored)?;
+    state.store.upsert_tracks(&stored, explicit)?;
     state.store.add_folder(&path)?;
     Ok(result)
 }
@@ -253,7 +269,8 @@ fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, S
         lyrics_text: None,
         added_at: None,
     };
-    state.store.upsert_tracks(&[stored])?;
+    // 主動加入：之前移除過都照加返（清走排除記錄）。
+    state.store.upsert_tracks(&[stored], true)?;
     Ok(meta)
 }
 
@@ -366,7 +383,8 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                     added_at: None,
                 })
                 .collect();
-            store.upsert_tracks(&stored)?;
+            // 拖放係用戶主動加入：移除過嘅歌拖返入嚟要返嚟。
+            store.upsert_tracks(&stored, true)?;
             store.add_folder(raw)?;
             result.folders_scanned += sub.folders_scanned;
             result.tracks.extend(sub.tracks);
@@ -394,7 +412,7 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                     lyrics_text: None,
                     added_at: None,
                 };
-                store.upsert_tracks(&[stored])?;
+                store.upsert_tracks(&[stored], true)?;
                 result.tracks.push(meta);
             } else if IMAGE_EXTS.contains(&ext.as_str()) {
                 let name = p
@@ -684,6 +702,14 @@ fn toggle_maximize_window_cmd(app: AppHandle) -> Result<bool, String> {
     Ok(!maximized)
 }
 
+/// 列出 Windows 連接緊嘅播放裝置（WASAPI 原生列舉，真名 +
+/// 預設標記）。前端播放裝置清單用；實際切換仍然係前端
+/// setSinkId 靠名稱對應，見 audio_devices.rs 說明。
+#[tauri::command]
+fn list_audio_devices_cmd() -> Result<Vec<audio_devices::AudioDevice>, String> {
+    audio_devices::list_audio_devices()
+}
+
 fn main() {
     let store = Store::open().expect("無法開啟音樂庫資料庫");
     // 還原上次儲存的 Discord Client ID 與效能設定。
@@ -771,7 +797,8 @@ fn main() {
             get_app_diag_cmd,
             note_html5_drop_cmd,
             save_background_image_cmd,
-            clear_background_image_cmd
+            clear_background_image_cmd,
+            list_audio_devices_cmd
         ])
         .setup(|app| {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
