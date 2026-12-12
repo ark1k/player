@@ -102,17 +102,16 @@ pub fn save_background_image(data_url: &str) -> Result<String, String> {
         .unwrap_or(0);
     let path = dir.join(format!("custom-bg-{}.{}", stamp, ext));
     std::fs::write(&path, &bytes).map_err(|e| format!("寫入背景圖失敗：{}", e))?;
-    // 刪走其他舊背景圖（包括舊版固定名 custom-bg.<ext>），保留啱啱寫嗰張。
+    // 保留啱啱寫嗰張 + 之前嗰張：前端 probe 新圖失敗嗰陣 DB
+    // 指住嘅舊圖要仲喺度，唔可以即刻刪晒。只清更舊嘅殘檔。
     if let Ok(entries) = std::fs::read_dir(&dir) {
-        for e in entries.flatten() {
-            if e.path() == path {
-                continue;
-            }
-            if let Some(n) = e.file_name().to_str() {
-                if n.starts_with("custom-bg") {
-                    let _ = std::fs::remove_file(e.path());
-                }
-            }
+        let mut olds: Vec<_> = entries.flatten()
+            .filter(|e| e.path() != path && e.file_name().to_str().map(|n| n.starts_with("custom-bg")).unwrap_or(false))
+            .collect();
+        olds.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+        let keep_from = olds.len().saturating_sub(1);
+        for e in olds.iter().take(keep_from) {
+            let _ = std::fs::remove_file(e.path());
         }
     }
     Ok(path.to_string_lossy().to_string())

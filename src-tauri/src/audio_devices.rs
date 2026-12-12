@@ -195,7 +195,7 @@ mod win {
                 if value.vt == VT_LPWSTR && !value.value.is_null() {
                     name = wide_to_string(value.value);
                 }
-                if !value.value.is_null() {
+                if value.vt == VT_LPWSTR && !value.value.is_null() {
                     CoTaskMemFree(value.value as *mut c_void);
                 }
             }

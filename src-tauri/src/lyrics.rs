@@ -138,8 +138,11 @@ const MARKER_PREFIX: &str = "[x-song-path:";
 /// 讀出一個中央 `.lrc` 嘅擁有者（歌曲完整路徑），冇標記就返 None。
 /// 只讀頭 2KB，唔使成個檔讀入。
 fn lyric_file_owner(path: &Path) -> Option<String> {
-    let data = std::fs::read(path).ok()?;
-    let head = String::from_utf8_lossy(&data[..data.len().min(2048)]);
+    use std::io::Read;
+    let mut buf = vec![0u8; 2048];
+    let n = std::fs::File::open(path).ok()?.read(&mut buf).ok()?;
+    buf.truncate(n);
+    let head = String::from_utf8_lossy(&buf);
     for line in head.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix(MARKER_PREFIX) {
@@ -160,10 +163,15 @@ pub fn strip_marker(text: &str) -> String {
 }
 
 fn find_in(dir: &Path, song_path: &Path, artist: &str) -> Option<PathBuf> {
+    let mine = song_path.to_string_lossy().to_lowercase();
     for name in candidate_names(song_path, artist) {
         let cand = dir.join(name);
         if cand.is_file() {
-            return Some(cand);
+            // 有 owner 標記但係另一首歌嘅，唔好讀錯人哋份歌詞。
+            match lyric_file_owner(&cand) {
+                Some(owner) if owner.to_lowercase() != mine => continue,
+                _ => return Some(cand),
+            }
         }
     }
     None

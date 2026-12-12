@@ -70,6 +70,7 @@ impl Store {
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA synchronous=NORMAL;
+             PRAGMA busy_timeout=5000;
              CREATE TABLE IF NOT EXISTS tracks (
                path TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT,
                duration_secs REAL, folder TEXT, pinned_cover TEXT,
@@ -169,11 +170,15 @@ impl Store {
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,
                          COALESCE(?12, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)))
                  ON CONFLICT(path) DO UPDATE SET
-                   title=excluded.title, artist=excluded.artist,
-                   album=excluded.album, duration_secs=excluded.duration_secs,
-                   folder=excluded.folder, sample_rate_hz=excluded.sample_rate_hz,
-                   bit_depth=excluded.bit_depth, bitrate_kbps=excluded.bitrate_kbps,
-                   cover_path=excluded.cover_path",
+                   title=COALESCE(excluded.title, tracks.title),
+                   artist=COALESCE(excluded.artist, tracks.artist),
+                   album=COALESCE(excluded.album, tracks.album),
+                   duration_secs=COALESCE(excluded.duration_secs, tracks.duration_secs),
+                   folder=COALESCE(NULLIF(excluded.folder,''), tracks.folder),
+                   sample_rate_hz=COALESCE(excluded.sample_rate_hz, tracks.sample_rate_hz),
+                   bit_depth=COALESCE(excluded.bit_depth, tracks.bit_depth),
+                   bitrate_kbps=COALESCE(excluded.bitrate_kbps, tracks.bitrate_kbps),
+                   cover_path=COALESCE(excluded.cover_path, tracks.cover_path)",
             )
             .map_err(|e| e.to_string())?;
         for t in tracks {
@@ -193,7 +198,7 @@ impl Store {
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
-            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at,lyrics_online,lyrics_offset FROM tracks ORDER BY sort_order IS NULL, sort_order, path")
+            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at,lyrics_online,lyrics_offset FROM tracks WHERE NOT (folder='' AND title IS NULL) ORDER BY sort_order IS NULL, sort_order, path")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -271,9 +276,7 @@ impl Store {
             return Ok(());
         }
         conn.execute(
-            "INSERT INTO tracks (path, folder, lyrics_text, lyrics_online, added_at)
-             VALUES (?1, '', ?2, 0, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
-             ON CONFLICT(path) DO UPDATE SET lyrics_text=excluded.lyrics_text, lyrics_online=0",
+            "UPDATE tracks SET lyrics_text=?2, lyrics_online=0 WHERE path=?1",
             params![song_path, text],
         )
         .map_err(|e| e.to_string())?;
@@ -297,10 +300,8 @@ impl Store {
             return Ok(());
         }
         conn.execute(
-            "INSERT INTO tracks (path, folder, lyrics_text, lyrics_online, added_at)
-             VALUES (?1, '', ?2, 1, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
-             ON CONFLICT(path) DO UPDATE SET lyrics_text=excluded.lyrics_text, lyrics_online=1
-             WHERE tracks.lyrics_text IS NULL OR tracks.lyrics_online=1",
+            "UPDATE tracks SET lyrics_text=?2, lyrics_online=1 WHERE path=?1
+             AND (lyrics_text IS NULL OR lyrics_online=1)",
             params![song_path, text],
         )
         .map_err(|e| e.to_string())?;
@@ -356,9 +357,7 @@ impl Store {
         let clamped = offset.clamp(-10.0, 10.0);
         let value: Option<f64> = if clamped.abs() < 0.001 { None } else { Some(clamped) };
         conn.execute(
-            "INSERT INTO tracks (path, folder, lyrics_offset, added_at)
-             VALUES (?1, '', ?2, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
-             ON CONFLICT(path) DO UPDATE SET lyrics_offset=excluded.lyrics_offset",
+            "UPDATE tracks SET lyrics_offset=?2 WHERE path=?1",
             params![song_path, value],
         )
         .map_err(|e| e.to_string())?;
@@ -385,6 +384,28 @@ impl Store {
             .collect();
         stmt.execute(rusqlite::params_from_iter(params))
             .map_err(|e| e.to_string())
+    }
+
+    /// 清理某資料夾底下檔案已不存在嘅幽靈歌（只刪索引）。
+    /// 只刪真係唔存在嘅檔案，離線磁碟成個 root 唔存在嗰陣
+    /// scan_folder_cmd 已經報錯唔會行到呢度。
+    pub fn prune_ghosts_under(&self, root: &std::path::Path) -> Result<usize, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare("SELECT path FROM tracks").map_err(|e| e.to_string())?;
+        let paths: Vec<String> = stmt.query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+        drop(stmt);
+        let mut removed = 0usize;
+        for path in paths {
+            let p = std::path::Path::new(&path);
+            if p.starts_with(root) && !p.is_file() {
+                removed += conn.execute("DELETE FROM tracks WHERE path=?1", params![path])
+                    .map_err(|e| e.to_string())?;
+                let _ = conn.execute("DELETE FROM playlist_tracks WHERE track_path=?1", params![path]);
+            }
+        }
+        Ok(removed)
     }
 
     pub fn save_playlists(&self, playlists: &[StoredPlaylist]) -> Result<(), String> {
@@ -819,6 +840,14 @@ mod tests {
         let store = Store::open_in(&dir).unwrap();
         let a = "D:\\Music\\a.flac";
         let b = "D:\\Music\\b.flac";
+        // 歌要先入庫先寫得入快取（update-only，唔建幽靈列）。
+        let mk = |path: &str| StoredTrack {
+            path: path.into(), title: Some("Song".into()), artist: None, album: None,
+            duration_secs: None, folder: "D:\\Music".into(), sample_rate_hz: None,
+            bit_depth: None, bitrate_kbps: None, cover_path: None, pinned_cover: None,
+            lyrics_text: None, lyrics_online: None, lyrics_offset: None, added_at: None,
+        };
+        store.upsert_tracks(&[mk(a), mk(b)], true).unwrap();
         store.set_online_lyrics_cache(a, "[00:01.00]online\n").unwrap();
         let stats = store.online_lyrics_cache_stats().unwrap();
         assert_eq!(stats.count, 1);

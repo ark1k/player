@@ -112,7 +112,7 @@ struct ScanRequest {
 /// 過嘅歌主動再加要返嚟）；啟動 / refresh 背景重掃已知資料夾 =
 /// false（用戶清除咗嘅歌唔可以因為資料夾仲登記住就俾重掃加返，
 /// 結果亦先喺 Rust 側濾走排除路徑，前端合併唔會見到佢哋）。
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_folder_cmd(
     path: String,
     explicit: Option<bool>,
@@ -155,6 +155,7 @@ fn scan_folder_cmd(
         .collect();
     state.store.upsert_tracks(&stored, explicit)?;
     state.store.add_folder(&path)?;
+    let _ = state.store.prune_ghosts_under(&root);
     Ok(result)
 }
 
@@ -293,7 +294,7 @@ fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, S
 /// getAsFileSystemHandle() 讀拖放檔案時彈出的；原生路徑不會彈出）。
 /// 注意：路徑原樣傳入、原樣存入——不做任何 slice / strip / 正規化，
 /// 絕對路徑（例如 F:\music\…）的磁碟機字母一定保留。
-#[tauri::command]
+#[tauri::command(async)]
 fn add_dropped_paths_cmd(paths: Vec<String>, state: State<AppState>) -> Result<ScanResult, String> {
     let r = add_dropped_paths(&state.store, &paths);
     let first = paths.first().cloned().unwrap_or_default();
@@ -562,7 +563,17 @@ fn set_lyrics_offset_cmd(
 /// 讀取歌詞檔內容（供原生拖放的 .lrc/.txt 用）。
 #[tauri::command]
 fn read_lyric_cmd(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+    let p = std::path::Path::new(&path);
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    if ext != "lrc" && ext != "txt" {
+        return Err("只可以讀取 .lrc / .txt 歌詞檔".to_string());
+    }
+    let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
+    if meta.len() > 2 * 1024 * 1024 {
+        return Err("歌詞檔太大".to_string());
+    }
+    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).to_string())
 }
 
 /// 將單獨拖放的圖片釘選為某首歌的封面，並寫入資料庫（重開保留）。
@@ -604,7 +615,7 @@ fn get_update_interval_cmd(state: State<AppState>) -> Result<u64, String> {
 
 /// 偵測 MP4/M4A 檔案實際 codec（stsd + esds），俾播放診斷顯示，
 /// 唔使再估係咪 ALAC。只讀頭尾，唔成個檔載入。
-#[tauri::command]
+#[tauri::command(async)]
 fn probe_audio_codec_cmd(path: String) -> Result<decode::CodecInfo, String> {
     decode::probe_audio_codec(std::path::Path::new(&path))
 }
@@ -628,7 +639,7 @@ fn spectrum_allowed_cmd(state: State<AppState>) -> Result<bool, String> {
 
 /// 清除封面縮圖快取（%APPDATA%/Music Player/thumbs/），釋放磁碟空間。
 /// 只刪縮圖，不刪音樂庫索引、不刪歌曲。
-#[tauri::command]
+#[tauri::command(async)]
 fn clear_cover_cache_cmd(state: State<AppState>) -> Result<u64, String> {
     let dir = store::Store::cache_dir();
     let mut freed: u64 = 0;
@@ -653,7 +664,7 @@ fn decode_cache_size_cmd() -> decode::DecodeCacheStats {
 }
 
 /// 清除解碼快取；keep_path 係播緊嗰首正用緊嘅快取檔，跳過唔刪。
-#[tauri::command]
+#[tauri::command(async)]
 fn clear_decode_cache_cmd(keep_path: Option<String>) -> decode::DecodeCacheClearResult {
     let keep = keep_path.as_deref().map(std::path::Path::new);
     decode::clear_decode_cache(keep)
@@ -674,14 +685,14 @@ fn cache_size_cmd() -> Result<u64, String> {
 
 // ---------- Discord ----------
 
-#[tauri::command]
+#[tauri::command(async)]
 fn discord_connect_cmd(client_id: String, state: State<AppState>) -> Result<DiscordStatus, String> {
     state.discord.set_client_id(&client_id);
     state.store.set_setting("discord.client_id", &client_id)?;
     Ok(state.discord.connect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn discord_set_activity_cmd(activity: Activity, force: bool, state: State<AppState>) -> Result<DiscordStatus, String> {
     // 背景節流在 discord.rs 內再守一次（15 秒），此處不再重送。
     let _ = state.perf.discord_throttle_secs();
@@ -785,7 +796,7 @@ fn toggle_maximize_window_cmd(app: AppHandle) -> Result<bool, String> {
 /// 列出 Windows 連接緊嘅播放裝置（WASAPI 原生列舉，真名 +
 /// 預設標記）。前端播放裝置清單用；實際切換仍然係前端
 /// setSinkId 靠名稱對應，見 audio_devices.rs 說明。
-#[tauri::command]
+#[tauri::command(async)]
 fn list_audio_devices_cmd() -> Result<Vec<audio_devices::AudioDevice>, String> {
     audio_devices::list_audio_devices()
 }
@@ -798,21 +809,47 @@ fn list_audio_devices_cmd() -> Result<Vec<audio_devices::AudioDevice>, String> {
 /// v1.0.11 refresh 補封面：前端傳入冇封面嘅歌所屬 folder 清單，
 /// 淨係列嗰啲 folder 入面一層嘅圖檔（連修改時間），唔遞迴、
 /// 唔讀標籤，負擔最低。有封面嘅歌前端唔會傳佢哋嘅 folder 入嚟。
-#[tauri::command]
+#[tauri::command(async)]
 fn check_folder_covers_cmd(folders: Vec<String>) -> Vec<FolderImage> {
     let capped: Vec<String> = folders.into_iter().take(2000).collect();
     list_folder_images(&capped)
+}
+
+/// 砌 explorer.exe /select 參數。v1.0.13 修：舊版用
+/// Command::arg("/select,<path>")，路徑有空格嗰陣 Rust 會將
+/// 成個參數用引號包住（"/select,C:\a b\file.flac"），
+/// explorer.exe 解析唔到 /select，淨係開個檔案總管出嚟，
+/// 唔會去到首歌個位置。正確格式係 /select,"<path>"
+/// （引號淨係包路徑），要用 raw_arg 原樣傳入。
+/// 順手將 / 轉返 \，同剝走 canonicalize 可能帶嚟嘅 \\?\
+/// 前綴（explorer 唔識嗰種路徑）。
+fn explorer_select_arg(path: &str) -> String {
+    let mut p = path.replace('/', "\\");
+    if let Some(rest) = p.strip_prefix("\\\\?\\UNC\\") {
+        p = format!("\\\\{}", rest);
+    } else if let Some(rest) = p.strip_prefix("\\\\?\\") {
+        p = rest.to_string();
+    }
+    format!("/select,\"{}\"", p)
 }
 
 #[tauri::command]
 fn reveal_in_explorer_cmd(path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
-        if !std::path::Path::new(&path).exists() {
+        use std::os::windows::process::CommandExt;
+        let p = std::path::Path::new(&path);
+        if !p.exists() {
             return Err("檔案不存在".to_string());
         }
+        /* canonicalize 攞絕對路徑（相對路徑 / 符號連結都跟到
+           真檔案），失敗就用原路徑；explorer_select_arg 會
+           剝走 \\?\ 前綴。 */
+        let abs = std::fs::canonicalize(p)
+            .map(|c| c.to_string_lossy().to_string())
+            .unwrap_or_else(|_| path.clone());
         std::process::Command::new("explorer.exe")
-            .arg(format!("/select,{}", path))
+            .raw_arg(explorer_select_arg(&abs))
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())
@@ -986,7 +1023,7 @@ fn main() {
             // 係另一條獨立路徑，兩路並行，邊路收到都播到。
             #[cfg(desktop)]
             {
-                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
                 // on_shortcut 的 handler 第一個參數就是 AppHandle，直接用它
                 // 發事件，不要再 capture 外面的 app_handle（會借用衝突）。
                 let gs = app.handle().global_shortcut();
@@ -1012,7 +1049,8 @@ fn main() {
                 };
                 let r1 = gs.on_shortcut(
                     Shortcut::new(Some(Modifiers::empty()), Code::MediaPlayPause),
-                    move |app, _shortcut, _event| {
+                    move |app, _shortcut, event| {
+                        if event.state != ShortcutState::Pressed { return; }
                         record_hit(app, "play-pause");
                         let _ = app.emit("media-key", "play-pause");
                     },
@@ -1020,7 +1058,8 @@ fn main() {
                 record_reg(app.handle(), "MediaPlayPause", &r1);
                 let r2 = gs.on_shortcut(
                     Shortcut::new(Some(Modifiers::empty()), Code::MediaTrackNext),
-                    move |app, _shortcut, _event| {
+                    move |app, _shortcut, event| {
+                        if event.state != ShortcutState::Pressed { return; }
                         record_hit(app, "next");
                         let _ = app.emit("media-key", "next");
                     },
@@ -1028,7 +1067,8 @@ fn main() {
                 record_reg(app.handle(), "MediaTrackNext", &r2);
                 let r3 = gs.on_shortcut(
                     Shortcut::new(Some(Modifiers::empty()), Code::MediaTrackPrevious),
-                    move |app, _shortcut, _event| {
+                    move |app, _shortcut, event| {
+                        if event.state != ShortcutState::Pressed { return; }
                         record_hit(app, "previous");
                         let _ = app.emit("media-key", "previous");
                     },
@@ -1038,7 +1078,8 @@ fn main() {
                 // 鍵盤 / 耳機媒體鍵在程式背景、最小化時一樣收到。
                 let r4 = gs.on_shortcut(
                     Shortcut::new(Some(Modifiers::empty()), Code::MediaStop),
-                    move |app, _shortcut, _event| {
+                    move |app, _shortcut, event| {
+                        if event.state != ShortcutState::Pressed { return; }
                         record_hit(app, "stop");
                         let _ = app.emit("media-key", "stop");
                     },
@@ -1277,6 +1318,24 @@ mod tests {
         let back: DropDiag = serde_json::from_str(&s).unwrap();
         assert_eq!(back.count, 3);
         assert_eq!(back.first_path, r"F:\music\song.flac");
+    }
+
+    /// explorer /select 參數：引號淨係包路徑，空格 / 中文 /
+    /// 日文 / 逗號路徑都啱格式；\\?\ 前綴剝走；/ 轉 \。
+    #[test]
+    fn explorer_select_arg_quotes_path_only() {
+        assert_eq!(
+            explorer_select_arg(r"F:\ikik's file\music\FLAC\東方\09. 源流懷古.m4a"),
+            r#"/select,"F:\ikik's file\music\FLAC\東方\09. 源流懷古.m4a""#
+        );
+        assert_eq!(
+            explorer_select_arg(r"\\?\F:\music\a,b.flac"),
+            r#"/select,"F:\music\a,b.flac""#
+        );
+        assert_eq!(
+            explorer_select_arg("F:/music/song.flac"),
+            r#"/select,"F:\music\song.flac""#
+        );
     }
 
     /// 拖放共用路徑的往返測試：單個音訊檔 + 整個資料夾 + .lrc 混合拖入，

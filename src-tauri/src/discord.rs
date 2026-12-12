@@ -550,6 +550,14 @@ impl DiscordClient {
             // 設定為暫停時不顯示：清除活動。
             return self.clear_activity();
         }
+        // Discord details/state 上限 128 字元，超長成個 presence 會俾丟棄。
+        for field in ["details", "state"] {
+            if let Some(v) = act[field].as_str() {
+                if v.chars().count() > 128 {
+                    act[field] = json!(v.chars().take(127).collect::<String>() + "…");
+                }
+            }
+        }
         let payload = json!({
         "cmd": "SET_ACTIVITY",
         "args": { "pid": std::process::id(), "activity": act},
@@ -589,6 +597,8 @@ impl DiscordClient {
     }
 
     pub fn clear_activity(&self) -> DiscordStatus {
+        if let Ok(mut k) = self.last_activity_key.lock() { k.clear(); }
+        if let Ok(mut t) = self.last_sent_at.lock() { *t = 0; }
         let payload = json!({
         "cmd": "SET_ACTIVITY",
         "args": { "pid": std::process::id(), "activity": null},

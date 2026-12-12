@@ -311,22 +311,39 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 pub fn probe_audio_codec(path: &Path) -> Result<CodecInfo, String> {
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let len = file.metadata().map_err(|e| e.to_string())?.len();
-    const CHUNK: u64 = 8 * 1024 * 1024;
-    let head_len = len.min(CHUNK);
-    let mut head = vec![0u8; head_len as usize];
-    file.read_exact(&mut head).map_err(|e| e.to_string())?;
-    if let Some(info) = probe_mp4_codec_bytes(&head) {
-        return Ok(info);
-    }
-    if len > CHUNK {
-        let tail_start = len - CHUNK;
-        file.seek(SeekFrom::Start(tail_start))
-            .map_err(|e| e.to_string())?;
-        let mut tail = vec![0u8; CHUNK as usize];
-        file.read_exact(&mut tail).map_err(|e| e.to_string())?;
-        if let Some(info) = probe_mp4_codec_bytes(&tail) {
-            return Ok(info);
+    // 逐個 top-level box 跳住搵 moov（moov-at-end 檔案尾段 chunk
+    // 唔對齊 box 邊界，舊版掃 tail 基本搵唔到）。只讀 header 跳躍，
+    // 搵到 moov 先讀入（上限 16MB）。
+    let mut off: u64 = 0;
+    while off + 8 <= len {
+        file.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
+        let mut hdr = [0u8; 16];
+        let n = file.read(&mut hdr).map_err(|e| e.to_string())?;
+        if n < 8 { break; }
+        let size32 = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as u64;
+        let typ = &hdr[4..8];
+        let (header, size) = if size32 == 1 {
+            if n < 16 { break; }
+            let hi = u32::from_be_bytes([hdr[8], hdr[9], hdr[10], hdr[11]]) as u64;
+            let lo = u32::from_be_bytes([hdr[12], hdr[13], hdr[14], hdr[15]]) as u64;
+            (16u64, (hi << 32) | lo)
+        } else if size32 == 0 {
+            (8u64, len - off)
+        } else {
+            (8u64, size32)
+        };
+        if size < header { break; }
+        if typ == b"moov" {
+            let read_len = size.min(16 * 1024 * 1024) as usize;
+            let mut buf = vec![0u8; read_len];
+            file.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
+            file.read_exact(&mut buf).map_err(|e| e.to_string())?;
+            if let Some(info) = probe_mp4_codec_bytes(&buf) {
+                return Ok(info);
+            }
+            break;
         }
+        off = match off.checked_add(size) { Some(v) => v, None => break };
     }
     Err("無法由 MP4 結構偵測 codec（可能唔係 MP4 容器）".to_string())
 }
@@ -392,6 +409,7 @@ pub fn decode_to_wav(path: &Path) -> Result<DecodeResult, String> {
     let out_path = dir.join(format!("{}.wav", cache_key(path)));
     if out_path.is_file()
         && std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0) > 44
+        && std::fs::File::open(&out_path).and_then(|mut f| { let mut h=[0u8;4]; f.read_exact(&mut h).map(|_| h) }).map(|h| &h == b"RIFF").unwrap_or(false)
     {
         return Ok(DecodeResult {
             path: out_path.to_string_lossy().to_string(),
@@ -451,7 +469,7 @@ fn decode_to_wav_fresh(
             )
         })?;
 
-    let tmp_path = out_path.with_extension("wav.part");
+    let tmp_path = out_path.with_extension(format!("wav.{}.part", std::process::id()));
     let mut out = std::io::BufWriter::new(
         std::fs::File::create(&tmp_path).map_err(|e| e.to_string())?,
     );
@@ -611,7 +629,9 @@ fn clear_decode_cache_in(dir: &Path, keep: Option<&Path>) -> DecodeCacheClearRes
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.filter_map(|e| e.ok()) {
             let path = entry.path();
-            if !path.extension().map(|e| e == "wav").unwrap_or(false) {
+            let is_wav = path.extension().map(|e| e == "wav").unwrap_or(false);
+            let is_part = path.to_string_lossy().ends_with(".part");
+            if !is_wav && !is_part {
                 continue;
             }
             if keep.map(|k| k == path.as_path()).unwrap_or(false) {
@@ -694,11 +714,11 @@ mod tests {
         assert_eq!(stats.bytes, 150);
         let keep = dir.join("a.wav");
         let res = clear_decode_cache_in(&dir, Some(&keep));
-        assert_eq!(res.removed, 1);
-        assert_eq!(res.freed_bytes, 50);
+        assert_eq!(res.removed, 2); // b.wav + 殘留 .part 一齊清
+        assert_eq!(res.freed_bytes, 1049);
         assert_eq!(res.skipped, 1);
         assert!(keep.is_file());
-        assert!(dir.join("c.wav.part").is_file());
+        assert!(!dir.join("c.wav.part").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
