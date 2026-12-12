@@ -1,0 +1,34 @@
+# UI 版本快照
+
+呢度留低播放器介面嘅舊版本快照，等之後改 UI 改得唔啱嗰陣，可以返返去之前嗰版。
+
+## UI v1（第一版）
+
+- 檔案：`index-ui-v1.html`，係 v1.0.6 嗰陣 `src/index.html` 嘅完整副本
+  （主列表有專輯欄、兩步歌詞搜尋、Spotify 式隨機佇列嗰一版介面）。
+- 同一狀態亦有一個 git tag：`ui-v1`，指向包含呢版 UI 嘅 commit。
+- 呢個資料夾嘅檔案**唔會俾程式載入**，純粹係留底，唔影響 build。
+
+## 點樣還原去 UI v1
+
+方法一（最簡單，淨係還原介面檔案）：
+
+將 `ui-versions/index-ui-v1.html` 複製去 `src/index.html`，覆蓋現有檔案，
+再重新 build / 發佈就得。注意：咁樣會連 `src/index.html` 入面之後加嘅
+非 UI 功能一齊還原走，所以還原之前最好先確認之後嗰啲改動係咪真係唔要，
+或者只係將 UI 相關部分（CSS 同 HTML 結構）搬返過去。
+
+方法二（用 git tag 還原成個 project 去嗰一刻）：
+
+```powershell
+git checkout ui-v1
+```
+
+咁會將成個 project 切換去 UI v1 嗰個 commit 嘅狀態。睇完想返返最新版，
+就 `git checkout main`（或者你而家用緊嗰條 branch）。
+
+淨係想攞返嗰一版嘅介面檔案、唔郁其他嘢，可以：
+
+```powershell
+git show ui-v1:src/index.html > src/index.html
+```

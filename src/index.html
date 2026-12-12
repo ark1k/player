@@ -194,7 +194,11 @@
       .t-thumb{width:42px;height:42px;border-radius:10px;object-fit:cover;flex:0 0 auto;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
       .t-thumb-fallback{width:42px;height:42px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
       .t-thumb-fallback svg{width:19px;height:19px}
-      .t-meta{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center}
+      .t-meta{flex:1.2 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center}
+      /* v1.0.6：主列表中間加專輯欄（用戶圈住嘅空位）。有專輯標籤先顯示
+         文字，冇就留空（唔放 placeholder），欄位闊度照留，令各行對齊。
+         次要色、過長省略號；窄窗先收窄、再隱藏，唔擠壓歌名同右邊掣。 */
+      .t-album{flex:1 1 0;min-width:0;font-size:13px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
       .t-title{display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .t-artist{display:block;font-size:13px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .t-dur{font-size:13px;color:var(--text-faint);font-variant-numeric:tabular-nums}
@@ -900,6 +904,7 @@
         /* 次要按鈕收起（歌詞 / 隊列 / 迷你播放器在全屏頁 / 設定仍用到；
            輸出裝置掣保留，因為只得呢度可以切換裝置） */
         #btnBarLyrics,#btnBarQueue,#btnBarMini{display:none}
+        .t-album{flex:.7 1 0;padding:0 6px}
         .pb-row{gap:10px}
         .bar-thumb,.bar-thumb-fallback{width:44px;height:44px}
         .bar-chev{display:none}
@@ -935,6 +940,7 @@
         .lib-actions{width:100%}
         .chip-btn{padding:8px 11px;font-size:13px}
         .t-bit{display:none}
+        .t-album{display:none}
       }
       /* ---------- Windows 版修正：視窗大小可調 + 介面自適應 ----------
          成因：.app 被 max-width:1300px 釘死，.sidebar 是固定 268px，
@@ -1340,7 +1346,7 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入播放清單</div><div class="set-row-desc">在全屏播放頁的「接下來播放」清單中，點擊歌曲旁的 + 按鈕會開啟清單選擇面板，可搜尋清單、即時建立新清單，點按清單即可加入或移除，綠色剔號代表歌曲已在該清單內。播放清單的封面會自動以清單內歌曲的封面拼圖，亦可在清單頁面點擊封面自訂圖片，並可改名。</div></div></div>
                 <div class="set-subhead">歌詞</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調與清除歌詞的按鈕。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會以歌曲的歌名與歌手，先向 LRCLIB 搜尋附同步時間的歌詞，並按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步及歌曲長度是否接近；LRCLIB 找不到時才改向 lyrics.ovh 搜尋純文字歌詞。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分兩步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同），但只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。兩步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步及歌曲長度是否接近；LRCLIB 找不到時才改向 lyrics.ovh 搜尋純文字歌詞。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。</div></div></div>
               </div>
               <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
@@ -1709,6 +1715,17 @@
       var lastTapIdx = -1, lastTapTime = 0;
       var shuffle = false;
       var repeatMode = 0;        // 0 off, 1 all, 2 one
+      /* v1.0.6 Spotify 式隨機佇列：開隨機嗰陣一次過洗牌生成固定佇列
+         （存 track id，唔存 index——歌單增刪 / 排序令 index 移位都唔會
+         亂），之後下一首 / 上一首 / 播完只沿佇列行，唔再每次隨機揀。
+         queuePos 係目前歌曲喺佇列入面嘅位置；queueBaseIds 係洗牌前
+         嘅原本次序（目前歌單）；recentlyPlayedIds 記最近播過嘅歌，
+         洗牌時避開佢哋擠喺前面。 */
+      var playQueueIds = [];
+      var queuePos = -1;
+      var queueBaseIds = [];
+      var queueBasePlaylistId = null;
+      var recentlyPlayedIds = [];
       var lyricOffset = 0;
       var activeLine = -1;
       var autoLyric = true;
@@ -1907,7 +1924,7 @@
         }
         p.then(function(update){
           if(!update){
-            say("已是最新版本（v1.0.5）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
+            say("已是最新版本（v1.0.6）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
             if(manual) toast("已是最新版本");
             return;
           }
@@ -2352,7 +2369,7 @@
         parts.push("來源：" + (tr && tr.url ? String(tr.url) : "無"));
         parts.push("檔案路徑：" + (tr && tr.path ? tr.path : "無"));
         parts.push("來源種類：" + (tr && tr._srcKind ? tr._srcKind : "未知"));
-        parts.push("版本：Music Player 1.0.5（Tauri 2.13，asset 協定）");
+        parts.push("版本：Music Player 1.0.6（Tauri 2.13，asset 協定）");
         if(e) parts.push("audio.error code=" + e.code + " message=" + (e.message || ""));
         if(err && err.name) parts.push("play() " + err.name + "：" + (err.message || ""));
         try{
@@ -3935,7 +3952,7 @@
         viewOrder().forEach(function(i){
           var tr = tracks[i];
           if(!tr) return;
-          if(q && (tr.title + " " + tr.artist).toLowerCase().indexOf(q) < 0) return;
+          if(q && (tr.title + " " + tr.artist + " " + (tr.album || "")).toLowerCase().indexOf(q) < 0) return;
           shown++;
           var li = document.createElement("li");
           li.setAttribute("data-tidx", i);
@@ -3955,6 +3972,7 @@
           btn.innerHTML = thumbHTML(tr) +
             '<span class="t-meta"><span class="t-title">' + esc(tr.title) + '</span>' +
             '<span class="t-artist" style="display:block">' + esc(tr.artist || "未知歌手") + '</span></span>' +
+            '<span class="t-album" aria-hidden="true"' + (tr.album ? ' title="' + esc(tr.album) + '"' : "") + '>' + esc(tr.album || "") + '</span>' +
             '<span class="eq"><span></span><span></span><span></span></span>' +
             '<span class="t-fmt">' + esc(tr.ext) + '</span>' +
             '<span class="t-dur">' + (tr.duration ? fmtTime(tr.duration) : "--:--") + '</span>';
@@ -4013,18 +4031,24 @@
         var isFresh = list.children.length === 0;
         list.classList.toggle("fresh", isFresh);
         list.innerHTML = "";
-        $("queueEmpty").style.display = tracks.length ? "none" : "block";
-        $("queueCount").textContent = tracks.length + " 首";
+        /* 接下來清單顯示嘅就係實際會播嘅次序：開隨機係嗰份固定
+           隨機佇列，閂隨機係原本歌單次序；兩者都由目前歌曲開始
+           顯示，之後跟住次序繞返去頭。 */
+        var orderIds = activeOrderIds();
+        $("queueEmpty").style.display = orderIds.length ? "none" : "block";
+        $("queueCount").textContent = orderIds.length + " 首";
         $("queueNote").textContent = shuffle
-          ? "隨機播放已開啟，下一首將隨機選取；以下為歌曲列表的次序，點按一下選擇，點按兩下播放。"
+          ? "隨機播放已開啟，以下為隨機佇列的次序（由目前歌曲開始），點按一下選擇，點按兩下播放。"
           : "依照歌曲列表的次序排列，點按一下選擇歌曲，點按兩下即可播放。";
-        if(!tracks.length) return;
+        if(!orderIds.length) return;
         var order = [];
-        if(current >= 0){
-          for(var k = 0; k < tracks.length; k++) order.push((current + k) % tracks.length);
+        var startPos = orderIds.indexOf(currentTrackId());
+        if(startPos >= 0){
+          for(var k = 0; k < orderIds.length; k++) order.push(trackIndexById(orderIds[(startPos + k) % orderIds.length]));
         } else {
-          for(var j = 0; j < tracks.length; j++) order.push(j);
+          orderIds.forEach(function(id){ order.push(trackIndexById(id)); });
         }
+        order = order.filter(function(i){ return i >= 0; });
         order.forEach(function(i, pos){
           var tr = tracks[i];
           var li = document.createElement("li");
@@ -4061,6 +4085,7 @@
         if(pl){
           var ix = pl.trackIds.indexOf(tr.id);
           if(ix >= 0) pl.trackIds.splice(ix, 1);
+          syncShuffleQueue();
           renderSidebar(); renderPlaylist();
           toast("已從播放清單移除");
           return;
@@ -4079,6 +4104,7 @@
           current = -1; updateNowPlaying(); clearLyricsView("");
         } else if(i < current){ current--; }
         if(i === selected) selected = -1; else if(i < selected) selected--;
+        syncShuffleQueue();
         renderPlaylist();
       }
 
@@ -4196,6 +4222,126 @@
       $("btnBarLyrics").addEventListener("click", function(){ togglePaneFromBar("lyrics"); });
       $("btnBarQueue").addEventListener("click", function(){ togglePaneFromBar("queue"); });
 
+      /* ---------------- Spotify 式隨機佇列（v1.0.6） ----------------
+         舊版每次按下一首就獨立隨機揀一首（Math.random 揀到唔同 current
+         為止）：上一首返唔到啱啱播嗰首、接下來清單顯示嘅次序同實際
+         播放完全無關、循環亦冇固定次序可跟。
+         新邏輯跟 Spotify：開隨機嗰一刻，將目前歌單一次過洗牌生成
+         一份固定佇列（Shuffled Queue），播放位置重設；如果而家播緊
+         一首，嗰首放佇列第一首、唔切走佢，其餘洗牌排後面。之後
+         下一首 / 上一首 / 播完自動切歌，全部只沿住呢份佇列行
+         （queuePos ±1），絕不重新洗牌。只有閂咗再開隨機（主動重新
+         洗牌）先生成新佇列，一樣保留目前播緊嗰首做起點。
+         閂隨機：佇列丟棄，下一首 / 上一首改跟原本歌單次序，由目前
+         歌曲喺原本歌單嘅位置繼續行。
+         循環：跟目前生效嘅次序——開隨機就沿隨機佇列循環，閂隨機
+         就沿原本歌單循環；單曲循環照舊重播目前嗰首。循環關閉時，
+         佇列 / 歌單播到尾自動停（手動按下一首仍然繞返去第一首，
+         同舊版手動切歌行為一致）。上一首：播咗超過 3 秒先重播目前
+         嗰首，否則退返佇列上一個位置（去到頭就繞去尾），唔隨機跳。
+         洗牌質素：加權隨機令最近播過嘅歌傾向排後啲，再做幾輪
+         交換修復，盡量唔好連續兩首同一歌手。 */
+      function trackIndexById(id){
+        for(var i = 0; i < tracks.length; i++) if(tracks[i].id === id) return i;
+        return -1;
+      }
+      function currentTrackId(){
+        return (current >= 0 && tracks[current]) ? tracks[current].id : null;
+      }
+      /* 目前歌單嘅原本次序（track id 陣列）：睇緊播放清單就係嗰個
+         清單嘅次序，睇緊全部歌曲就係成個歌庫次序。如果目前播緊嘅
+         歌唔喺睇緊嘅清單入面（例如播住全部歌曲再切去第二個清單
+         睇），就用成個歌庫次序，唔好令目前嗰首跌出佇列。 */
+      function baseOrderIds(){
+        var ids = viewOrder().map(function(i){ return tracks[i].id; });
+        var curId = currentTrackId();
+        if(curId && ids.indexOf(curId) < 0) ids = tracks.map(function(t){ return t.id; });
+        return ids;
+      }
+      function shuffleIds(ids, keepFirstId){
+        var rest = ids.filter(function(id){ return id !== keepFirstId; });
+        var keyed = rest.map(function(id){
+          var r = recentlyPlayedIds.indexOf(id);
+          /* 最近播過嘅歌加罰分（越近罰得越重），令佢哋傾向排後，
+             唔好啱啱播完又擠喺佇列前面。 */
+          var penalty = r >= 0 ? 0.45 * (1 - Math.min(r, 40) / 40) : 0;
+          return { id: id, key: Math.random() + penalty };
+        });
+        function artistOf(id){
+          var t = trackById(id);
+          return t ? String(t.artist || "").trim().toLowerCase() : "";
+        }
+        /* 減少連續同一歌手：逐首砌佇列，每步只揀同上一首唔同歌手
+           嘅歌（冇得揀先至例外，例如成個清單得一位歌手）；可揀嘅
+           入面，優先排剩得最多歌嗰位歌手，免得佢啲歌留到尾先嚟
+           連續出現；同分就按上面加權隨機 key 排，保留隨機感同
+           最近播過排後嘅效果。 */
+        var seq = keepFirstId ? [keepFirstId] : [];
+        var remaining = keyed.slice();
+        while(remaining.length){
+          var lastArtist = seq.length ? artistOf(seq[seq.length - 1]) : "";
+          var counts = {};
+          remaining.forEach(function(x){ var a = artistOf(x.id); counts[a] = (counts[a] || 0) + 1; });
+          var pool = remaining.filter(function(x){ return !lastArtist || artistOf(x.id) !== lastArtist; });
+          if(!pool.length) pool = remaining;
+          pool.sort(function(a, b){
+            var ca = counts[artistOf(a.id)] || 0, cb = counts[artistOf(b.id)] || 0;
+            if(cb !== ca) return cb - ca;
+            return a.key - b.key;
+          });
+          var pick = pool[0];
+          seq.push(pick.id);
+          remaining.splice(remaining.indexOf(pick), 1);
+        }
+        return seq;
+      }
+      function buildShuffleQueue(){
+        var pl = viewPlaylist();
+        var curId = currentTrackId();
+        /* 佇列係跟邊個清單洗牌：睇緊播放清單、而且目前歌曲喺嗰個
+           清單入面（或者未播任何歌），就跟嗰個清單；否則跟成個
+           歌庫。記低清單 id，等之後新加入嗰個清單嘅歌識排入佇列尾。 */
+        queueBasePlaylistId = (pl && (!curId || pl.trackIds.indexOf(curId) >= 0)) ? pl.id : null;
+        queueBaseIds = baseOrderIds();
+        playQueueIds = shuffleIds(queueBaseIds, curId);
+        queuePos = curId ? 0 : -1;
+      }
+      /* 佇列同歌庫同步：歌被移除就喺佇列剔走；之後新加入、又屬於
+         佇列原本嗰個清單嘅歌，排到佇列尾（唔重新洗牌，唔打亂已經
+         排好嘅次序）。queuePos 永遠對準目前播緊嗰首。 */
+      function syncShuffleQueue(){
+        if(!shuffle) return;
+        if(!playQueueIds.length){ if(tracks.length) buildShuffleQueue(); return; }
+        var curId = currentTrackId();
+        var allowed = null;
+        if(queueBasePlaylistId){
+          var pl = getPlaylist(queueBasePlaylistId);
+          if(pl) allowed = pl.trackIds.slice();
+        }
+        playQueueIds = playQueueIds.filter(function(id){
+          return trackIndexById(id) >= 0 && (!allowed || allowed.indexOf(id) >= 0 || id === curId);
+        });
+        queueBaseIds = queueBaseIds.filter(function(id){
+          return trackIndexById(id) >= 0 && (!allowed || allowed.indexOf(id) >= 0 || id === curId);
+        });
+        var candidates = allowed || tracks.map(function(t){ return t.id; });
+        candidates.forEach(function(id){
+          if(trackIndexById(id) < 0) return;
+          if(playQueueIds.indexOf(id) < 0) playQueueIds.push(id);
+          if(queueBaseIds.indexOf(id) < 0) queueBaseIds.push(id);
+        });
+        if(curId){
+          var p = playQueueIds.indexOf(curId);
+          if(p >= 0) queuePos = p;
+        }
+        if(queuePos >= playQueueIds.length) queuePos = playQueueIds.length - 1;
+      }
+      /* 目前生效嘅播放次序：開隨機係固定佇列，閂隨機係原本歌單。 */
+      function activeOrderIds(){
+        if(shuffle){ syncShuffleQueue(); return playQueueIds.slice(); }
+        return baseOrderIds();
+      }
+
       /* ---------------- Playback ---------------- */
       function loadTrack(i, autoplay){
         if(i < 0 || i >= tracks.length) return;
@@ -4203,6 +4349,16 @@
         current = i;
         selected = i;
         var tr = tracks[i];
+        /* 記低最近播過（洗牌避開佢哋擠前面）；開咗隨機就將佇列位置
+           對準呢首——經下一首 / 上一首嚟嘅，位置自然跟住行；用戶
+           自己雙擊揀另一首嘅，就由嗰首喺佇列嘅位置繼續行；揀嘅歌
+           唔喺佇列入面（例如第二個清單），就以佢做起點重新洗牌。 */
+        recentlyPlayedIds = [tr.id].concat(recentlyPlayedIds.filter(function(x){ return x !== tr.id; })).slice(0, 50);
+        if(shuffle){
+          syncShuffleQueue();
+          var qp = playQueueIds.indexOf(tr.id);
+          if(qp >= 0) queuePos = qp; else buildShuffleQueue();
+        }
         if(isNativeMode() && tr.path) saveNativeSetting("player.last_track", tr.path);
         audio.src = tr.url;
         tr._srcKind = (tr.url && tr.url.indexOf("asset.localhost") >= 0) ? "asset" : "blob";
@@ -4359,31 +4515,51 @@
       }
       function togglePlay(){
         if(isMiniWindow){ sendMpCommand("play-pause"); return; }
-        if(current < 0){ if(tracks.length) loadTrack(0, true); return; }
+        if(current < 0){
+          if(tracks.length){
+            var ids = activeOrderIds();
+            var n0 = ids.length ? trackIndexById(ids[0]) : 0;
+            loadTrack(n0 >= 0 ? n0 : 0, true);
+          }
+          return;
+        }
         if(audio.paused) playAudio(); else audio.pause();
       }
+      /* 下一首 / 上一首只沿目前生效嘅次序行：開隨機係固定佇列，
+         閂隨機係原本歌單。媒體鍵同迷你視窗都係經呢度，次序一致。 */
       function next(auto){
         if(isMiniWindow){ sendMpCommand("next"); return; }
         if(!tracks.length) return;
         if(auto && repeatMode === 2){ audio.currentTime = 0; playAudio(); return; }
-        var n;
-        if(shuffle && tracks.length > 1){
-          do { n = Math.floor(Math.random()*tracks.length); } while(n === current);
-        } else {
-          n = current + 1;
-          if(n >= tracks.length){
-            if(auto && repeatMode === 0 && !autoPlaySimilar){ audio.pause(); audio.currentTime = 0; return; }
-            n = 0;
-          }
+        var orderIds = activeOrderIds();
+        if(!orderIds.length) return;
+        var pos = shuffle ? queuePos : orderIds.indexOf(currentTrackId());
+        var np = pos + 1;
+        if(np >= orderIds.length){
+          /* 播到尾：循環關閉就停（自動切歌先停，手動按下一首繞返
+             去第一首）；全部循環就沿同一份次序繞返去頭再播。 */
+          if(auto && repeatMode === 0 && !autoPlaySimilar){ audio.pause(); audio.currentTime = 0; return; }
+          np = 0;
         }
+        var n = trackIndexById(orderIds[np]);
+        if(n < 0) return;
+        if(shuffle) queuePos = np;
         loadTrack(n, true);
       }
       function prev(){
         if(isMiniWindow){ sendMpCommand("previous"); return; }
         if(!tracks.length) return;
+        /* 播咗超過 3 秒按上一首係重播目前呢首；未夠就退返次序上
+           一個位置（去到頭就繞去尾），唔會隨機跳去第度。 */
         if(audio.currentTime > 3){ audio.currentTime = 0; return; }
-        var n = current - 1;
-        if(n < 0) n = tracks.length - 1;
+        var orderIds = activeOrderIds();
+        if(!orderIds.length) return;
+        var pos = shuffle ? queuePos : orderIds.indexOf(currentTrackId());
+        var np = pos - 1;
+        if(np < 0) np = orderIds.length - 1;
+        var n = trackIndexById(orderIds[np]);
+        if(n < 0) return;
+        if(shuffle) queuePos = np;
         loadTrack(n, true);
       }
 
@@ -4520,6 +4696,11 @@
       $("btnShuffle").addEventListener("click", function(){
         shuffle = !shuffle;
         $("btnShuffle").classList.toggle("active", shuffle);
+        /* 開隨機嗰一刻先洗牌生成固定佇列（播緊嗰首做起點、唔切走）；
+           閂隨機丟棄佇列，之後跟返原本歌單次序，由目前歌曲嘅位置
+           繼續行。再開一次就係主動重新洗牌，生成一份新佇列。 */
+        if(shuffle) buildShuffleQueue();
+        else { playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1; }
         renderQueue();
         toast(shuffle ? "隨機播放：已開啟" : "隨機播放：已關閉");
         saveNativeSetting("player.shuffle", shuffle ? "true" : "false");
@@ -4682,7 +4863,7 @@
         if(/[a-zA-Z]/.test(text)) return "en";
         return "";
       }
-      function pickBestLyricResult(results, tr, title, artist){
+      function pickBestLyricResult(results, tr, title, artist, durationGate){
         if(!Array.isArray(results)) return null;
         /* The song's own language, from its title/artist. A CJK script there is
            a strong signal; a latin-only title is weak (romaji titles exist). */
@@ -4691,6 +4872,10 @@
         var best = null, bestScore = -Infinity;
         results.forEach(function(x){
           if(!x || x.instrumental || (!x.syncedLyrics && !x.plainLyrics)) return;
+          /* 第二步（淨係歌名）嘅把關：結果時長同首歌差超過約 5 秒
+             一律唔接受，寧願當搵唔到，都唔好入同名另一首歌嘅詞。
+             首歌時長未知嗰陣冇得把關，第二步結果全部唔接受。 */
+          if(durationGate && (!tr.duration || !x.duration || Math.abs(x.duration - tr.duration) > 5)) return;
           var text = x.syncedLyrics || x.plainLyrics;
           var score = x.syncedLyrics ? 30 : 0;
           var ll = detectScriptLang(String(text).slice(0, 1500));
@@ -4730,26 +4915,54 @@
           }
         }).catch(function(){});
       }
+      /* 兩步在線搜尋歌詞（v1.0.6）：
+         第一步：歌名 + 歌手一齊向 LRCLIB 搵（最準，照舊）。
+         第二步：第一步搵唔到先至淨係用歌名搵——cover 歌嘅歌手
+         標籤係翻唱者，但 LRCLIB 入面首歌掛原作者名，歌名 + 歌手
+         對唔上就乜都搵唔到；淨係歌名就搵得返原版歌詞。為免同名
+         歌入錯詞，第二步結果要過時長把關（同首歌差約 5 秒內先
+         接受，見 pickBestLyricResult 嘅 durationGate），唔啱就當
+         搵唔到。兩步都保留原語言優先評分；LRCLIB 兩步都冇，先至
+         用 lyrics.ovh 純文字做最後後備。搵返嚟嘅歌詞照舊唔寫檔、
+         唔寫 DB，淨係留喺記憶體。 */
       function fetchOnlineLyrics(manual){
         var tr = tracks[current];
         if(!tr){ if(manual) toast("請先選擇歌曲，才可搜尋歌詞"); return; }
         var seq = ++lyricFetchSeq;
         setLyricStatus("正在搜尋歌詞…");
         var title = tr.title || "", artist = tr.artist || "";
-        var searchUrl = "https://lrclib.net/api/search?track_name=" + encodeURIComponent(title) + (artist ? "&artist_name=" + encodeURIComponent(artist) : "");
-        fetch(searchUrl, { headers: { "Accept": "application/json" } })
-          .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
+        function lrclibSearch(withArtist){
+          var url = "https://lrclib.net/api/search?track_name=" + encodeURIComponent(title) +
+            (withArtist && artist ? "&artist_name=" + encodeURIComponent(artist) : "");
+          return fetch(url, { headers: { "Accept": "application/json" } })
+            .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); });
+        }
+        function applyBest(results, durationGate){
+          var best = pickBestLyricResult(results, tr, title, artist, durationGate);
+          if(!best) return false;
+          var lyr = makeLyrics(best.syncedLyrics || best.plainLyrics, "LRCLIB 在線歌詞");
+          if(!lyr) return false;
+          tr.lyrics = lyr; renderLyrics(lyr);
+          return true;
+        }
+        function step2(){
+          if(seq !== lyricFetchSeq) return;
+          /* 冇歌手標籤嗰陣第一步本身已經係淨係歌名（而且已經過咗
+             時長把關），唔使再搵第二次。 */
+          if(!artist){ tryOvh(tr, seq); return; }
+          lrclibSearch(false)
+            .then(function(results){
+              if(seq !== lyricFetchSeq) return;
+              if(!applyBest(results, true)) tryOvh(tr, seq);
+            })
+            .catch(function(){ if(seq === lyricFetchSeq) tryOvh(tr, seq); });
+        }
+        lrclibSearch(true)
           .then(function(results){
             if(seq !== lyricFetchSeq) return;
-            var best = pickBestLyricResult(results, tr, title, artist);
-            if(best){
-              var text = best.syncedLyrics || best.plainLyrics;
-              var lyr = makeLyrics(text, "LRCLIB 在線歌詞");
-              if(lyr){ tr.lyrics = lyr; renderLyrics(lyr); return; }
-            }
-            return tryOvh(tr, seq);
+            if(!applyBest(results, !artist)) step2();
           })
-          .catch(function(){ if(seq === lyricFetchSeq) tryOvh(tr, seq); });
+          .catch(function(){ step2(); });
       }
       function tryOvh(tr, seq){
         if(!tr.artist || !tr.title){ notFoundLyric(); return; }
@@ -4954,6 +5167,7 @@
         persistPlaylists();
         tracks.forEach(function(tr){ if(tr.url && tr.url.indexOf("blob:") === 0) URL.revokeObjectURL(tr.url); if(tr.cover && !tr.coverIsFolder && tr.cover.indexOf("blob:") === 0) URL.revokeObjectURL(tr.cover); });
         tracks = []; current = -1; selected = -1; lastTapIdx = -1;
+        playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1; recentlyPlayedIds = [];
         playlists.forEach(function(p){ p.trackIds = []; });
         audio.pause(); audio.removeAttribute("src"); audio.load();
         updateNowPlaying(); clearLyricsView("");

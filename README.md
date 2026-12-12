@@ -31,7 +31,8 @@ Electron 即使閒置也要養住一個 Chromium，Tauri 只養一個 WebView2 �
 - 單擊選取 / 雙擊播放（400ms 內）、整行拖動排序（FLIP 動畫）、
   讚好心心（對稱置中 SVG，空心 / 實心紅）、新增至播放清單面板、
   播放清單拼貼封面（1 張全幅、2 張並排、3–4 張 2×2）與自訂圖片、改名
-- 歌詞：LRCLIB 優先（原語言評分：假名=日文、諺文=韓文、漢字=中文、拉丁=英文）、
+- 歌詞：LRCLIB 優先（原語言評分：假名=日文、諺文=韓文、漢字=中文、拉丁=英文），
+  兩步搜尋（歌名 + 歌手搵唔到，先至淨係歌名搵，但要過時長把關，見 v1.0.6）、
   lyrics.ovh 後備、.lrc / .txt 自動配對；32px 大字（20–48px 可調）、隱藏捲軸、
   未唱歌詞較暗、新亮起歌詞柔和白色光暈（顏色 / 強度可調）
 - 設定：播放、聲音、10 段均衡器、歌詞、主題、外觀、迷你播放器、
@@ -526,6 +527,12 @@ v18 前端原本經 CDN 載入 jsmediatags 3.9.5 與 Google Fonts。
 
 ## Build 狀態
 <!-- 由 build 流程填寫：cargo check / npm run tauri build 的實際結果 -->
+- **v1.0.6 兩步歌詞搜尋 / 主列表專輯欄 / Spotify 式隨機佇列 / UI v1 快照（2026-12-12）：**
+  - **兩步歌詞搜尋**：舊版上網搵歌詞淨係歌名 + 歌手一齊向 LRCLIB 搵，cover 歌嘅歌手標籤係翻唱者、LRCLIB 入面首歌掛原作者名，對唔上就搵唔到。修法：第一步照舊歌名 + 歌手；搵唔到先至第二步淨係歌名搵，但結果要過時長把關——同首歌差超過約 5 秒一律唔接受（首歌時長未知就全部唔接受），寧願當搵唔到都唔入同名另一首歌嘅詞。兩步都保留原語言優先評分；LRCLIB 兩步都冇先至用 lyrics.ovh 純文字後備；上網搵返嚟嘅歌詞照舊唔寫檔、唔寫 DB。設定 → 說明嘅歌詞原理已同步更新。
+  - **主列表專輯欄**：主歌單每一行中間空位加咗專輯名（`.t-album`），有專輯標籤先顯示文字、冇就留空（唔放 placeholder），欄位闊度照留令各行對齊；次要色、過長省略號、hover 睇全名；窄窗（≤900px）先收窄、再窄（≤760px）隱藏，唔擠壓歌名同右邊掣。搜尋亦改為歌名 + 歌手 + 專輯一齊配對。
+  - **Spotify 式隨機佇列**：舊版每次按下一首就獨立隨機揀一首，上一首返唔到啱啱播嗰首、接下來清單同實際播放次序無關。修法：開隨機嗰一刻將目前歌單一次過洗牌生成固定佇列（存 track id），播緊嗰首放第一首唔切走，其餘洗牌排後面；下一首 / 上一首 / 播完只沿佇列行（上一首播咗超過 3 秒先重播目前嗰首，否則退返佇列上一個位置），絕不重新洗牌；閂咗再開先係重新洗牌。閂隨機就丟棄佇列，跟返原本歌單次序由目前歌曲位置繼續。循環跟目前生效次序（開隨機沿佇列循環、閂隨機沿原本歌單循環，單曲循環照舊；循環關閉播到尾自動停，手動下一首繞返去頭）。接下來清單顯示嘅就係實際佇列次序；媒體鍵 / 迷你視窗經同一條 next/prev 路徑，次序一致。洗牌會盡量唔連續同一歌手，亦令最近播過嘅歌傾向排後；佇列期間新加入屬於同一清單嘅歌排到佇列尾，被移除嘅歌即時剔走。
+  - **UI v1 快照**：今批 UI（連專輯欄）定為 UI 第一版，留咗兩個還原點——本機 git tag `ui-v1`，同埋 project 入面 `ui-versions/index-ui-v1.html`（`src/index.html` 嘅完整副本）+ `ui-versions/README.md` 還原說明。快照檔案唔會俾程式載入，唔影響 build；之後改 UI 改壞咗，可以照 README 將快照複製返去 `src/index.html`，或者用 git tag 還原。
+  - 版本升到 1.0.6（`tauri.conf.json` / `Cargo.toml` / `Cargo.lock` / `package.json` / `src/index.html` 版本字串）。今批冇改 Rust 程式碼；Linux VM 缺 GTK 開發庫（`gdk-3.0.pc`），`cargo check` 跑唔到，同之前幾批一樣嘅限制。**唔好推去 GitHub、唔好打版本 tag**——parent 另外處理發佈（`ui-v1` tag 由 parent 推，佢唔符合 `v*` 觸發條件，唔會觸發 release workflow）。
 - **v1.0.5 自訂背景圖 / Discord / scrollbar / 效能解說 / 拖放提示 / 媒體鍵 / 診斷頁 / 標題列設定掣 / 底部歌名省略號 / 迷你播放器（2026-12-12）：**
   - **自訂背景圖重開唔見咗**：`bgInput` change handler 只做 `URL.createObjectURL(f)`（session-only blob URL，閂程式就死）同埋存 `player.theme_preset = "-1"`，從來冇寫過圖片落磁碟、亦冇存過圖片路徑。修法：新增 `src-tauri/src/background.rs`（`save_background_image` / `clear_background_image`，手寫 base64 解碼、唔加新 crate，20 MB 上限）將圖片複製去 `%APPDATA%\Music Player\backgrounds\custom-bg.<副檔名>`，前端 `bgInput` 經 `saveBackgroundImage()` + `saveNativeSetting("player.bg_image", path)` 存絕對路徑；開機 `restoreNativeSettings` 先讀 `player.bg_image`，圖片唔見咗就清設定、退返去存低嘅 preset；撳 preset / 自訂純色會清 `player.bg_image`。自訂純色背景（`#bgColor`）同自訂主色（`#accentColor`）本身已經經通用 listener 存 `ui.bgColor` / `ui.accentColor`，查過冇同類 bug，只係補返佢哋唔清 `player.bg_image` 嗰個缺口。
   - **Discord Rich Presence 用唔到**：前端只行已廢棄嘅 WebSocket RPC（`ws://127.0.0.1:6463`，Discord 會按 Origin 驗證、Tauri 嘅 `https://asset.localhost` 唔會過），而且 `discord.rs` 收到唔到 READY 都當連接成功、送 `assets: { large_image: "cover" }`（從來冇上載過嘅圖 key，Discord 會成個 presence 掉咗）。修法：`discord.rs` 重寫——Windows 行 named pipe（`\\?\pipe\discord-ipc-{n}`，Win32 原生呼叫、唔加新 crate），connect 一定要收到 READY 先當成功，`set_activity` 唔再送 `assets`，時間戳用秒；前端改行原生 `discord_set_activity_cmd` / `discord_connect_cmd`；設定 → 診斷加 Discord 連接診斷行。**用戶必須做嘅嘢（程式碼修唔到）**：去 discord.com/developers 開一個 Application，將佢嘅 Client ID 填入「設定 → Discord → Client ID」，並且喺 Discord「設定 → 活動隱私」開「將目前活動顯示為狀態訊息」。冇有效 Client ID，Rich Presence 點都唔會 work。
