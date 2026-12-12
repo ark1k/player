@@ -106,6 +106,8 @@ impl Store {
             "ALTER TABLE tracks ADD COLUMN lyrics_online INTEGER DEFAULT 0",
             "ALTER TABLE tracks ADD COLUMN lyrics_offset REAL",
             "ALTER TABLE tracks ADD COLUMN added_at INTEGER",
+            // v1.0.12：全部歌曲自訂次序（拖單曲 / ui_V2 拖專輯成組搬位）。
+            "ALTER TABLE tracks ADD COLUMN sort_order INTEGER",
         ] {
             let _ = conn.execute(col, []);
         }
@@ -191,7 +193,7 @@ impl Store {
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
-            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at,lyrics_online,lyrics_offset FROM tracks ORDER BY path")
+            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at,lyrics_online,lyrics_offset FROM tracks ORDER BY sort_order IS NULL, sort_order, path")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -215,6 +217,26 @@ impl Store {
             })
             .map_err(|e| e.to_string())?;
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// 儲存全部歌曲自訂次序（v1.0.12）：前端拖單曲 / ui_V2 拖
+    /// 專輯標題成組搬位後，將成個次序（路徑陣列）寫入
+    /// sort_order；load_tracks 按 sort_order 排返，未排過嘅歌
+    /// （NULL）排喺後面跟路徑。重掃 upsert 唔掂呢欄，次序唔會
+    /// 俾背景重掃洗走。
+    pub fn set_library_order(&self, paths: &[String]) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut stmt = tx
+                .prepare("UPDATE tracks SET sort_order=?1 WHERE path=?2")
+                .map_err(|e| e.to_string())?;
+            for (i, path) in paths.iter().enumerate() {
+                stmt.execute(params![i as i64, path])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
     }
 
     /// 用戶移除出音樂庫嘅路徑集合（背景重掃要跳過呢啲）。
@@ -825,6 +847,43 @@ mod tests {
         store.set_lyrics_offset(a, 0.0).unwrap();
         let tracks = store.load_tracks().unwrap();
         assert!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn library_order_persists() {
+        let dir = std::env::temp_dir().join("mp-test-store-library-order");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open_in(&dir).unwrap();
+        let mk = |path: &str| StoredTrack {
+            path: path.into(),
+            title: None,
+            artist: None,
+            album: None,
+            duration_secs: None,
+            folder: "D:\\Music".into(),
+            sample_rate_hz: None,
+            bit_depth: None,
+            bitrate_kbps: None,
+            cover_path: None,
+            pinned_cover: None,
+            lyrics_text: None,
+            lyrics_online: None,
+            lyrics_offset: None,
+            added_at: None,
+        };
+        let (a, b, c) = ("D:\\Music\\a.flac", "D:\\Music\\b.flac", "D:\\Music\\c.flac");
+        store.upsert_tracks(&[mk(a), mk(b), mk(c)], true).unwrap();
+        // 未排過：跟路徑次序。
+        let paths: Vec<String> = store.load_tracks().unwrap().into_iter().map(|t| t.path).collect();
+        assert_eq!(paths, vec![a.to_string(), b.to_string(), c.to_string()]);
+        // 成組搬位後嘅次序寫入，重開庫都保留；重掃唔洗走。
+        store
+            .set_library_order(&[c.to_string(), a.to_string(), b.to_string()])
+            .unwrap();
+        store.upsert_tracks(&[mk(a), mk(b), mk(c)], false).unwrap();
+        let paths: Vec<String> = store.load_tracks().unwrap().into_iter().map(|t| t.path).collect();
+        assert_eq!(paths, vec![c.to_string(), a.to_string(), b.to_string()]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

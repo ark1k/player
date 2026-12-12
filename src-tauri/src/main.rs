@@ -173,6 +173,12 @@ fn save_playlists_cmd(playlists: Vec<StoredPlaylist>, state: State<AppState>) ->
     state.store.save_playlists(&playlists)
 }
 
+/// 全部歌曲自訂次序（v1.0.12）：拖單曲 / ui_V2 拖專輯成組搬位後寫入。
+#[tauri::command]
+fn save_library_order_cmd(paths: Vec<String>, state: State<AppState>) -> Result<(), String> {
+    state.store.set_library_order(&paths)
+}
+
 #[tauri::command]
 fn save_setting_cmd(key: String, value: String, state: State<AppState>) -> Result<(), String> {
     // 效能相關設定即時同步到 PerfState，令背景節流立即生效。
@@ -887,6 +893,7 @@ fn main() {
             load_library_cmd,
             load_playlists_cmd,
             save_playlists_cmd,
+            save_library_order_cmd,
             save_setting_cmd,
             load_settings_cmd,
             list_folders_cmd,

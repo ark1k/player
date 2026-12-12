@@ -120,6 +120,8 @@
     deleteTrack: function (path) { return invoke('delete_track_cmd', { path: path }); },
     clearLibrary: function () { return invoke('clear_library_cmd'); },
     savePlaylists: function (playlists) { return invoke('save_playlists_cmd', { playlists: playlists }); },
+    // 全部歌曲自訂次序（拖單曲 / ui_V2 拖專輯成組搬位後寫入）。
+    saveLibraryOrder: function (paths) { return invoke('save_library_order_cmd', { paths: paths }); },
     loadPlaylists: function () { return invoke('load_playlists_cmd'); },
     saveSetting: function (key, value) { return invoke('save_setting_cmd', { key: key, value: String(value) }); },
     loadSettings: function () { return invoke('load_settings_cmd'); },
