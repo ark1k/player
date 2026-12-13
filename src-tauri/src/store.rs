@@ -354,7 +354,7 @@ impl Store {
         if excluded {
             return Ok(());
         }
-        let clamped = offset.clamp(-10.0, 10.0);
+        let clamped = offset.clamp(-30.0, 30.0);
         let value: Option<f64> = if clamped.abs() < 0.001 { None } else { Some(clamped) };
         conn.execute(
             "UPDATE tracks SET lyrics_offset=?2 WHERE path=?1",
@@ -517,6 +517,19 @@ impl Store {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
             "UPDATE tracks SET pinned_cover=?2 WHERE path=?1",
+            params![song_path, cover_path],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// 強制寫入/清除內嵌封面路徑（封面修復用）。upsert 嗰邊用
+    /// COALESCE 保留舊值，爛封面路徑清唔走；修復驗證失敗嗰陣
+    /// 要真係清走/換新，唔可以再俾舊值佔住。
+    pub fn set_cover_path(&self, song_path: &str, cover_path: Option<&str>) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE tracks SET cover_path=?2 WHERE path=?1",
             params![song_path, cover_path],
         )
         .map_err(|e| e.to_string())?;
@@ -872,7 +885,7 @@ mod tests {
         store.set_lyrics_offset(b, 99.0).unwrap();
         let tracks = store.load_tracks().unwrap();
         assert_eq!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset, Some(1.5));
-        assert_eq!(tracks.iter().find(|t| t.path == b).unwrap().lyrics_offset, Some(10.0));
+        assert_eq!(tracks.iter().find(|t| t.path == b).unwrap().lyrics_offset, Some(30.0));
         store.set_lyrics_offset(a, 0.0).unwrap();
         let tracks = store.load_tracks().unwrap();
         assert!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset.is_none());

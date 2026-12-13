@@ -10,10 +10,15 @@
 //! DEVICE_STATE_ACTIVE) + GetDefaultAudioEndpoint(eRender,
 //! eMultimedia)，每部裝置讀 GetId + PKEY_Device_FriendlyName。
 //!
-//! 注意：呢度只負責「列舉」；實際切換輸出仍然係前端用
-//! HTMLAudioElement.setSinkId（WebView2），靠裝置名稱對應返
-//! enumerateDevices 嘅 deviceId。原生 endpoint id 同 WebView2
-//! deviceId 係兩套 id，唔可以直接互換，所以回傳埋名稱俾前端對應。
+//! 切換輸出（v1.0.15）：用戶要求完全唔經咪高峰/錄音授權，
+//! 淨係切換聲音輸出。WebView2 冇 selectAudioOutput，
+//! enumerateDevices 標籤又要麥克風權限，setSinkId 條路非經
+//! 咪不可，所以改原生：IPolicyConfig::SetDefaultEndpoint
+//! （未公開介面，EarTrumpet/SoundSwitch 同類做法）將揀中裝置
+//! 設做 Windows 預設輸出（eConsole + eMultimedia，唔郁
+//! eCommunications）。副作用講明：成個 Windows 預設跟住改，
+//! 其他程式（冇 per-app 指定嗰啲）一齊跟。per-app 路由綁
+//! msedgewebview2.exe 會影響其他 WebView2 程式，唔用。
 //!
 //! Windows-only：非 Windows 回傳空清單（前端會退返瀏覽器清單）。
 //! Linux VM 編譯唔到 cfg(windows) 部分，要 Windows build 先證明到。
@@ -307,6 +312,58 @@ mod win {
         devices.sort_by_key(|d| !d.is_default);
         Ok(devices)
     }
+    const CLSID_POLICY_CONFIG_CLIENT: Guid = Guid {
+        data1: 0x870A_F99C,
+        data2: 0x171D,
+        data3: 0x4F9E,
+        data4: [0x90, 0x83, 0xF5, 0x37, 0x7E, 0x6A, 0x35, 0x55],
+    };
+    const IID_IPOLICY_CONFIG: Guid = Guid {
+        data1: 0xF867_9F50,
+        data2: 0x850A,
+        data3: 0x41CF,
+        data4: [0x9C, 0x72, 0x43, 0x0F, 0x29, 0x02, 0x90, 0xC8],
+    };
+    const E_CONSOLE: u32 = 0;
+
+    /// IPolicyConfig::SetDefaultEndpoint（vtable 13，Win7+ 變體；
+    /// Vista 變體係 12，唔支援咁舊）。設 eConsole + eMultimedia。
+    pub fn set_default_render_device(device_id: &str) -> Result<(), String> {
+        unsafe {
+            let hr_init = CoInitializeEx(null_mut(), COINIT_MULTITHREADED);
+            let need_uninit = hr_init == S_OK || hr_init == 1;
+            let result = set_default_inner(device_id);
+            if need_uninit {
+                CoUninitialize();
+            }
+            result
+        }
+    }
+
+    unsafe fn set_default_inner(device_id: &str) -> Result<(), String> {
+        let mut ptr: *mut c_void = null_mut();
+        let hr = CoCreateInstance(
+            &CLSID_POLICY_CONFIG_CLIENT,
+            null_mut(),
+            CLSCTX_ALL,
+            &IID_IPOLICY_CONFIG,
+            &mut ptr,
+        );
+        if hr != S_OK || ptr.is_null() {
+            return Err(format!("無法建立裝置切換介面（HRESULT {:#010x}）", hr as u32));
+        }
+        let policy = ComPtr(ptr);
+        let set_default: unsafe extern "system" fn(*mut c_void, *const u16, u32) -> HResult =
+            std::mem::transmute(policy.vtbl_fn(13));
+        let wide: Vec<u16> = device_id.encode_utf16().chain(std::iter::once(0)).collect();
+        for role in [E_CONSOLE, E_MULTIMEDIA] {
+            let hr = set_default(policy.as_ptr(), wide.as_ptr(), role);
+            if hr != S_OK {
+                return Err(format!("切換輸出裝置失敗（HRESULT {:#010x}）", hr as u32));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// 列出 Windows 目前連接緊嘅播放裝置（真名 + 預設標記）。
@@ -319,5 +376,19 @@ pub fn list_audio_devices() -> Result<Vec<AudioDevice>, String> {
     #[cfg(not(windows))]
     {
         Ok(Vec::new())
+    }
+}
+
+/// 將指定裝置設做 Windows 預設輸出（免咪高峰授權）。
+/// 非 Windows 回錯誤，前端如實提示。
+pub fn set_default_audio_device(device_id: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        win::set_default_render_device(device_id)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = device_id;
+        Err("此平台不支援切換輸出裝置".to_string())
     }
 }

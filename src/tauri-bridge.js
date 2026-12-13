@@ -135,12 +135,15 @@
     noteHtml5Drop: function (count, firstName) { return invoke('note_html5_drop_cmd', { count: count, firstName: firstName }); },
     // Windows 播放裝置原生列舉（WASAPI）：真名 + 預設標記。
     listAudioDevices: function () { return invoke('list_audio_devices_cmd'); },
+    setDefaultAudioDevice: function (deviceId) { return invoke('set_default_audio_device_cmd', { deviceId: deviceId }); },
     probeAudioCodec: function (path) { return invoke('probe_audio_codec_cmd', { path: path }); },
     decodeAudio: function (path) { return invoke('decode_audio_cmd', { path: path }); },
     // 喺檔案總管顯示並選中該檔案（歌曲「…」選單「開啟檔案位置」）。
     revealInExplorer: function (path) { return invoke('reveal_in_explorer_cmd', { path: path }); },
     // refresh 補封面：列出指定 folder 入面一層嘅圖檔（連修改時間）。
     checkFolderCovers: function (folders) { return invoke('check_folder_covers_cmd', { folders: folders }); },
+    // 封面修復：驗證 DB 封面檔，爛咗重新抽內嵌封面/清走舊路徑。
+    repairCovers: function (items) { return invoke('repair_covers_cmd', { items: items }); },
     quit: function () { return invoke('quit_app_cmd'); }
   };
 

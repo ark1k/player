@@ -290,6 +290,108 @@ pub fn image_ext_of(data: &[u8], mime: &str) -> &'static str {
     }
 }
 
+
+/// 由圖檔頭讀尺寸（唔使解碼成張圖）：PNG IHDR / GIF / BMP /
+/// JPEG SOF / WebP VP8·VP8L·VP8X。讀唔到回 None——驗證嗰陣
+/// 當爛圖處理，唔好再扮有封面。
+pub fn image_dimensions(data: &[u8]) -> Option<(u32, u32)> {
+    if data.len() >= 24 && data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        let w = u32::from_be_bytes(data[16..20].try_into().ok()?);
+        let h = u32::from_be_bytes(data[20..24].try_into().ok()?);
+        return Some((w, h));
+    }
+    if data.len() >= 10 && data.starts_with(b"GIF8") {
+        let w = u16::from_le_bytes(data[6..8].try_into().ok()?) as u32;
+        let h = u16::from_le_bytes(data[8..10].try_into().ok()?) as u32;
+        return Some((w, h));
+    }
+    if data.len() >= 26 && data.starts_with(b"BM") {
+        let w = i32::from_le_bytes(data[18..22].try_into().ok()?).unsigned_abs();
+        let h = i32::from_le_bytes(data[22..26].try_into().ok()?).unsigned_abs();
+        return Some((w, h));
+    }
+    if data.len() >= 30 && &data[0..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        match &data[12..16] {
+            b"VP8X" => {
+                let w = 1 + (data[24] as u32 | ((data[25] as u32) << 8) | ((data[26] as u32) << 16));
+                let h = 1 + (data[27] as u32 | ((data[28] as u32) << 8) | ((data[29] as u32) << 16));
+                return Some((w, h));
+            }
+            b"VP8L" if data.len() >= 25 => {
+                let b0 = data[21] as u32; let b1 = data[22] as u32;
+                let b2 = data[23] as u32; let b3 = data[24] as u32;
+                let w = 1 + (b0 | ((b1 & 0x3F) << 8));
+                let h = 1 + ((b1 >> 6) | (b2 << 2) | ((b3 & 0x0F) << 10));
+                return Some((w, h));
+            }
+            b"VP8 " if data.len() >= 30 => {
+                let w = (u16::from_le_bytes(data[26..28].try_into().ok()?) & 0x3FFF) as u32;
+                let h = (u16::from_le_bytes(data[28..30].try_into().ok()?) & 0x3FFF) as u32;
+                return Some((w, h));
+            }
+            _ => return None,
+        }
+    }
+    if data.len() >= 4 && data.starts_with(&[0xFF, 0xD8]) {
+        let mut i = 2usize;
+        while i + 9 < data.len() {
+            if data[i] != 0xFF { i += 1; continue; }
+            let marker = data[i + 1];
+            if marker == 0xD9 || marker == 0xDA { break; }
+            if (0xD0..=0xD7).contains(&marker) || marker == 0x01 { i += 2; continue; }
+            let len = u16::from_be_bytes(data[i + 2..i + 4].try_into().ok()?) as usize;
+            if len < 2 { return None; }
+            if matches!(marker, 0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB | 0xCD | 0xCE | 0xCF) {
+                let h = u16::from_be_bytes(data[i + 5..i + 7].try_into().ok()?) as u32;
+                let w = u16::from_be_bytes(data[i + 7..i + 9].try_into().ok()?) as u32;
+                return Some((w, h));
+            }
+            i += 2 + len;
+        }
+    }
+    None
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CoverFileInfo {
+    pub ext: String,
+    pub bytes: u64,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// 驗證一個已存封面檔係咪真係用得：檔案存在、唔係空、magic
+/// bytes 同副檔名吻合、尺寸讀得到而且唔係 1×1 之類佔位細圖、
+/// JPEG/PNG 尾巴完整（截斷檔 WebView 解唔到會灰格）。
+/// v1.0.14 失敗教訓：DB cover_path 指住舊爛縮圖，refresh 又淨係
+/// 補「冇封面」嘅歌，爛封面永遠冇人驗證、永遠灰格。
+pub fn validate_cover_file(path: &Path) -> Result<CoverFileInfo, String> {
+    let data = std::fs::read(path).map_err(|e| format!("封面檔讀唔到（{e}）"))?;
+    if data.len() < 64 {
+        return Err(format!("封面檔太細（{} bytes），似係爛檔/佔位圖", data.len()));
+    }
+    let ext = image_ext_of(&data, "");
+    if ext.is_empty() {
+        return Err("封面檔格式認唔到（magic bytes 唔係 jpg/png/webp/gif/bmp）".to_string());
+    }
+    let file_ext = ext_of(path);
+    let norm = if file_ext == "jpeg" { "jpg".to_string() } else { file_ext };
+    if norm != ext {
+        return Err(format!("封面檔副檔名 .{norm} 同真格式 {ext} 唔吻合"));
+    }
+    if ext == "jpg" && !data.ends_with(&[0xFF, 0xD9]) {
+        return Err("JPEG 封面截斷（冇 FFD9 結尾）".to_string());
+    }
+    if ext == "png" && !data.ends_with(b"IEND\xaeB`\x82") {
+        return Err("PNG 封面截斷（冇 IEND 結尾）".to_string());
+    }
+    let (w, h) = image_dimensions(&data).ok_or_else(|| "封面尺寸讀唔到，似係爛圖".to_string())?;
+    if w < 16 || h < 16 {
+        return Err(format!("封面尺寸得 {w}×{h}，似係佔位細圖"));
+    }
+    Ok(CoverFileInfo { ext: ext.to_string(), bytes: data.len() as u64, width: w, height: h })
+}
+
 fn write_embedded_cover(song_path: &Path, data: &[u8], mime: &str) -> Option<String> {
     let ext = image_ext_of(data, mime);
     if ext.is_empty() || data.len() < 16 {
@@ -518,6 +620,45 @@ mod tests {
         let imgs = list_folder_images(&[dir.to_string_lossy().to_string()]);
         assert_eq!(imgs.len(), 1);
         assert!(imgs[0].is_generic_cover);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validate_cover_file_rejects_missing_truncated_and_placeholder() {
+        let dir = std::env::temp_dir().join("mp-test-cover-validate");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(validate_cover_file(&dir.join("nope.jpg")).is_err());
+        // 截斷 JPEG：有頭冇尾
+        let trunc = dir.join("trunc.jpg");
+        let mut d = vec![0xFF, 0xD8, 0xFF, 0xE0];
+        d.resize(200, 0x11);
+        std::fs::write(&trunc, &d).unwrap();
+        assert!(validate_cover_file(&trunc).unwrap_err().contains("截斷"));
+        // 1x1 PNG 佔位圖
+        let tiny = dir.join("tiny.png");
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&1u32.to_be_bytes());
+        png.extend_from_slice(&1u32.to_be_bytes());
+        png.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
+        png.resize(80, 0);
+        png.extend_from_slice(b"IEND\xaeB`\x82");
+        std::fs::write(&tiny, &png).unwrap();
+        assert!(validate_cover_file(&tiny).unwrap_err().contains("佔位"));
+        // 正常尺寸 JPEG（SOF0 300x300 + FFD9）
+        let ok = dir.join("ok.jpg");
+        let mut jpg = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0x2C, 0x01, 0x2C, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+        jpg.resize(300, 0x22);
+        jpg.extend_from_slice(&[0xFF, 0xD9]);
+        std::fs::write(&ok, &jpg).unwrap();
+        let info = validate_cover_file(&ok).unwrap();
+        assert_eq!((info.width, info.height), (300, 300));
+        // 副檔名唔吻合
+        let wrong = dir.join("wrong.png");
+        std::fs::write(&wrong, &jpg).unwrap();
+        assert!(validate_cover_file(&wrong).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

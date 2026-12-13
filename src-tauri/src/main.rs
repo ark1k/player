@@ -20,7 +20,7 @@ mod store;
 
 use background::{clear_background_image, save_background_image};
 use discord::{Activity, DiscordClient, DiscordStatus};
-use library::{list_folder_images, read_track_meta, scan_folder, FolderImage, ScanResult, TrackMeta};
+use library::{list_folder_images, read_track_meta, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -801,6 +801,13 @@ fn list_audio_devices_cmd() -> Result<Vec<audio_devices::AudioDevice>, String> {
     audio_devices::list_audio_devices()
 }
 
+/// 切換 Windows 預設輸出裝置（v1.0.15，免咪高峰授權）。
+/// 非同步指令：COM 呼叫唔阻塞主執行緒。
+#[tauri::command]
+async fn set_default_audio_device_cmd(device_id: String) -> Result<(), String> {
+    audio_devices::set_default_audio_device(&device_id)
+}
+
 /// 喺 Windows 檔案總管顯示並選中指定檔案（歌曲「…」選單
 /// 「開啟檔案位置」）。路徑用 Command 參數傳，唔經 shell 字串
 /// 拼接，路徑有空格 / 特殊字元都唔會出事。檔案唔存在回錯誤，
@@ -809,6 +816,94 @@ fn list_audio_devices_cmd() -> Result<Vec<audio_devices::AudioDevice>, String> {
 /// v1.0.11 refresh 補封面：前端傳入冇封面嘅歌所屬 folder 清單，
 /// 淨係列嗰啲 folder 入面一層嘅圖檔（連修改時間），唔遞迴、
 /// 唔讀標籤，負擔最低。有封面嘅歌前端唔會傳佢哋嘅 folder 入嚟。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CoverRepairItem {
+    song_path: String,
+    cover_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CoverRepairResult {
+    song_path: String,
+    /// 修復後應該用嘅內嵌封面路徑；None = 冇可用內嵌封面，
+    /// 前端改用同資料夾 cover 圖 / fallback，唔好再用舊爛圖。
+    cover_path: Option<String>,
+    /// ok / reextracted / cleared / extracted
+    status: String,
+    diag: String,
+}
+
+/// 封面修復（v1.0.15，Marcia 灰格第二次修）：refresh / 啟動嗰陣
+/// 逐首驗證 DB 存住嘅封面檔真係存在、格式/尺寸/完整性冇問題；
+/// 爛咗/唔見咗/佔位細圖就即刻由歌曲重新抽內嵌封面，抽唔到就
+/// 清走 DB 舊路徑等前端用 folder cover.jpg。冇封面路徑嘅歌亦
+/// 試抽一次（單首加入、唔屬於已知資料夾嘅歌，refresh 重掃唔到，
+/// 舊版永遠冇人幫佢抽）。唔郁 pinned_cover。
+#[tauri::command(async)]
+fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec<CoverRepairResult> {
+    let mut out = Vec::new();
+    for item in items.into_iter().take(20000) {
+        let song = PathBuf::from(&item.song_path);
+        if let Some(cp) = item.cover_path.as_deref().filter(|v| !v.is_empty()) {
+            match validate_cover_file(std::path::Path::new(cp)) {
+                Ok(info) => {
+                    out.push(CoverRepairResult {
+                        song_path: item.song_path,
+                        cover_path: Some(cp.to_string()),
+                        status: "ok".to_string(),
+                        diag: format!("內嵌封面正常（{} {}×{}，{} bytes）", info.ext, info.width, info.height, info.bytes),
+                    });
+                    continue;
+                }
+                Err(reason) => {
+                    let meta = read_track_meta(&song);
+                    if let Some(new_cp) = meta.cover_path.clone() {
+                        if validate_cover_file(std::path::Path::new(&new_cp)).is_ok() {
+                            let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
+                            out.push(CoverRepairResult {
+                                song_path: item.song_path,
+                                cover_path: Some(new_cp),
+                                status: "reextracted".to_string(),
+                                diag: format!("舊封面有問題（{reason}），已重新抽取內嵌封面"),
+                            });
+                            continue;
+                        }
+                    }
+                    let _ = state.store.set_cover_path(&item.song_path, None);
+                    out.push(CoverRepairResult {
+                        song_path: item.song_path,
+                        cover_path: None,
+                        status: "cleared".to_string(),
+                        diag: format!("舊封面有問題（{reason}），重新抽取亦冇可用內嵌封面（{}），已清走舊路徑，改用資料夾封面", meta.cover_diag.unwrap_or_default()),
+                    });
+                    continue;
+                }
+            }
+        }
+        // 冇封面路徑：試抽一次。
+        let meta = read_track_meta(&song);
+        if let Some(new_cp) = meta.cover_path.clone() {
+            if validate_cover_file(std::path::Path::new(&new_cp)).is_ok() {
+                let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
+                out.push(CoverRepairResult {
+                    song_path: item.song_path,
+                    cover_path: Some(new_cp),
+                    status: "extracted".to_string(),
+                    diag: "之前冇封面路徑，已抽取內嵌封面".to_string(),
+                });
+                continue;
+            }
+        }
+        out.push(CoverRepairResult {
+            song_path: item.song_path,
+            cover_path: None,
+            status: "cleared".to_string(),
+            diag: format!("冇可用內嵌封面（{}）", meta.cover_diag.unwrap_or_default()),
+        });
+    }
+    out
+}
+
 #[tauri::command(async)]
 fn check_folder_covers_cmd(folders: Vec<String>) -> Vec<FolderImage> {
     let capped: Vec<String> = folders.into_iter().take(2000).collect();
@@ -957,10 +1052,12 @@ fn main() {
             save_background_image_cmd,
             clear_background_image_cmd,
             list_audio_devices_cmd,
+            set_default_audio_device_cmd,
             probe_audio_codec_cmd,
             decode_audio_cmd,
             reveal_in_explorer_cmd,
-            check_folder_covers_cmd
+            check_folder_covers_cmd,
+            repair_covers_cmd
         ])
         .setup(|app| {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
