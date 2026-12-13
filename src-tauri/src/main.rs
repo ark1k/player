@@ -18,7 +18,7 @@ mod lyrics;
 mod perf;
 mod store;
 
-use background::{clear_background_image, save_background_image};
+use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, DiscordClient, DiscordStatus};
 use library::{list_folder_images, read_track_meta, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta};
 use perf::{PerfState, PowerMode, ResourceUsage};
@@ -51,6 +51,8 @@ struct AppState {
     media_key_reg: Mutex<Vec<(String, String)>>,
     /// Rust 側最後一次收到媒體鍵：(動作名, unix 秒）。
     media_key_last: Mutex<Option<(String, u64)>>,
+    window_save_last: Mutex<Option<Instant>>,
+    drop_last: Mutex<Option<(String, Instant, library::ScanResult)>>,
 }
 
 /// 拖放診斷記錄：Rust 側最後一次收到的拖放事件。
@@ -169,7 +171,7 @@ fn load_playlists_cmd(state: State<AppState>) -> Result<Vec<StoredPlaylist>, Str
     state.store.load_playlists()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_playlists_cmd(playlists: Vec<StoredPlaylist>, state: State<AppState>) -> Result<(), String> {
     state.store.save_playlists(&playlists)
 }
@@ -294,9 +296,23 @@ fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, S
 /// getAsFileSystemHandle() 讀拖放檔案時彈出的；原生路徑不會彈出）。
 /// 注意：路徑原樣傳入、原樣存入——不做任何 slice / strip / 正規化，
 /// 絕對路徑（例如 F:\music\…）的磁碟機字母一定保留。
+/// 拖放雙路去重：同一批路徑 3 秒內第二路返快取結果，唔掃第二次。
+fn add_dropped_paths_cached(state: &AppState, paths: &[String]) -> Result<library::ScanResult, String> {
+    let sig = paths.join("|").to_lowercase();
+    // 全程持鎖串行化：兩路同時到，第二路等第一路掃完再食快取，
+    // 唔會並行掃兩次（封面 tmp 檔亦唔會撞）。
+    let mut g = state.drop_last.lock().map_err(|e| e.to_string())?;
+    if let Some((s, at, result)) = &*g {
+        if *s == sig && at.elapsed() < Duration::from_secs(3) { return Ok(result.clone()); }
+    }
+    let result = add_dropped_paths(&state.store, paths)?;
+    *g = Some((sig, Instant::now(), result.clone()));
+    Ok(result)
+}
+
 #[tauri::command(async)]
 fn add_dropped_paths_cmd(paths: Vec<String>, state: State<AppState>) -> Result<ScanResult, String> {
-    let r = add_dropped_paths(&state.store, &paths);
+    let r = add_dropped_paths_cached(&state, &paths);
     let first = paths.first().cloned().unwrap_or_default();
     match &r {
         Ok(result) => record_drop_diag(
@@ -416,6 +432,19 @@ fn save_background_image_cmd(data_url: String) -> Result<String, String> {
 
 /// 刪走已存嘅自訂背景圖，同時清走設定 player.bg_image。
 #[tauri::command]
+fn save_playlist_cover_cmd(playlist_id: String, data_url: String) -> Result<String, String> {
+    save_playlist_cover(&playlist_id, &data_url)
+}
+#[tauri::command]
+fn clear_playlist_cover_cmd(playlist_id: String) -> Result<(), String> {
+    clear_playlist_cover(&playlist_id)
+}
+#[tauri::command]
+fn save_custom_icon_cmd(data_url: String) -> Result<String, String> {
+    save_custom_icon(&data_url)
+}
+
+#[tauri::command]
 fn clear_background_image_cmd(state: State<AppState>) -> Result<(), String> {
     clear_background_image()?;
     state.store.set_setting("player.bg_image", "")?;
@@ -517,6 +546,10 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
 #[derive(Debug, Clone, Serialize)]
 struct DropDonePayload {
     paths: Vec<String>,
+    /// 放手位置（物理像素）：前端按落點插入新歌，tauri://drag-drop
+    /// 嗰路漏咗嗰陣用呢個後備座標計插入行。
+    drop_x: Option<f64>,
+    drop_y: Option<f64>,
     #[serde(flatten)]
     result: ScanResult,
 }
@@ -554,7 +587,7 @@ fn get_central_lyric_cmd(song_path: String, artist: String) -> Result<Option<Cen
     match lyrics::find_central_lyric(&p, &artist) {
         Some(path) => {
             // 濾走擁有權標記行，前端同其他播放器唔應該見到佢。
-            let text = lyrics::strip_marker(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?);
+            let text = lyrics::strip_marker(&lyrics::read_text_file(&path)?);
             Ok(Some(CentralLyric {
                 path: path.to_string_lossy().to_string(),
                 text,
@@ -651,8 +684,7 @@ fn read_lyric_cmd(path: String) -> Result<String, String> {
     if meta.len() > 2 * 1024 * 1024 {
         return Err("歌詞檔太大".to_string());
     }
-    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
-    Ok(String::from_utf8_lossy(&bytes).to_string())
+    lyrics::read_text_file(p)
 }
 
 /// 將單獨拖放的圖片釘選為某首歌的封面，並寫入資料庫（重開保留）。
@@ -1035,6 +1067,57 @@ fn reveal_in_explorer_cmd(path: String) -> Result<(), String> {
     }
 }
 
+
+/// 視窗大小/位置持久化：存 settings player.window_state JSON。
+fn save_window_state(window: &tauri::Window, force: bool) {
+    if window.is_minimized().unwrap_or(false) { return; }
+    let state = window.state::<AppState>();
+    if !force {
+        if let Ok(mut g) = state.window_save_last.lock() {
+            if g.map(|t| t.elapsed() < Duration::from_millis(500)).unwrap_or(false) { return; }
+            *g = Some(Instant::now());
+        }
+    }
+    let maximized = window.is_maximized().unwrap_or(false);
+    // 最大化時唔覆寫正常 rect，只更新 flag。
+    let prev: serde_json::Value = state.store.get_setting("player.window_state").ok().flatten()
+        .and_then(|v| serde_json::from_str(&v).ok()).unwrap_or(serde_json::json!({}));
+    let (x, y, w, h) = if maximized {
+        (prev["x"].as_i64().unwrap_or(0), prev["y"].as_i64().unwrap_or(0),
+         prev["w"].as_u64().unwrap_or(1280), prev["h"].as_u64().unwrap_or(800))
+    } else {
+        match (window.outer_position(), window.inner_size()) {
+            (Ok(p), Ok(s)) => (p.x as i64, p.y as i64, s.width as u64, s.height as u64),
+            _ => return,
+        }
+    };
+    if w < 720 || h < 480 { return; }
+    let _ = state.store.set_setting("player.window_state",
+        &serde_json::json!({"x":x,"y":y,"w":w,"h":h,"maximized":maximized}).to_string());
+}
+fn restore_window_state(app: &tauri::App) {
+    let Some(win) = app.get_webview_window("main") else { return };
+    let state = app.state::<AppState>();
+    let Some(raw) = state.store.get_setting("player.window_state").ok().flatten() else { return };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
+    let (x, y) = (v["x"].as_i64().unwrap_or(0), v["y"].as_i64().unwrap_or(0));
+    let (w, h) = (v["w"].as_u64().unwrap_or(1280).max(720), v["h"].as_u64().unwrap_or(800).max(480));
+    // 驗證同任何螢幕有交集，防拔走外置螢幕後飛出畫面外。
+    let mut ok = false;
+    if let Ok(monitors) = win.available_monitors() {
+        for m in monitors {
+            let p = m.position(); let s = m.size();
+            let overlap_x = (x + w as i64).min(p.x as i64 + s.width as i64) - x.max(p.x as i64);
+            let overlap_y = (y + 60).min(p.y as i64 + s.height as i64) - y.max(p.y as i64);
+            if overlap_x > 200 && overlap_y > 30 { ok = true; break; }
+        }
+    }
+    if !ok { return; }
+    let _ = win.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+    let _ = win.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+    if v["maximized"].as_bool().unwrap_or(false) { let _ = win.maximize(); }
+}
+
 fn main() {
     let store = Store::open().expect("無法開啟音樂庫資料庫");
     // 還原上次儲存的 Discord Client ID 與效能設定。
@@ -1061,6 +1144,8 @@ fn main() {
         drop_diag: Mutex::new(None),
         media_key_reg: Mutex::new(Vec::new()),
         media_key_last: Mutex::new(None),
+        window_save_last: Mutex::new(None),
+        drop_last: Mutex::new(None),
     };
     let _ = app_state.thumb_cache_cap;
 
@@ -1130,6 +1215,9 @@ fn main() {
             get_app_diag_cmd,
             note_html5_drop_cmd,
             save_background_image_cmd,
+            save_playlist_cover_cmd,
+            clear_playlist_cover_cmd,
+            save_custom_icon_cmd,
             clear_background_image_cmd,
             list_audio_devices_cmd,
             set_default_audio_device_cmd,
@@ -1145,6 +1233,18 @@ fn main() {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
             // 寫唔入就退回 %APPDATA%/Music Player/lyrics/），等用戶一眼搵到。----
             let _ = lyrics::ensure_lyrics_dir();
+            restore_window_state(app);
+            // 主窗 visible:false 等前端還原主題先 show（免閃爍）；
+            // 保險絲 3 秒強制 show，前端出事都唔會冇窗。
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(3));
+                    if let Some(w) = handle.get_webview_window("main") {
+                        if !w.is_visible().unwrap_or(true) { let _ = w.show(); let _ = w.set_focus(); }
+                    }
+                });
+            }
             audio_devices::start_audio_session_identity_thread();
             // ---- 系統匣 ----
             let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
@@ -1390,6 +1490,7 @@ fn main() {
                         // 下次開又唔記得」嘅另一成因。而家先阻止關閉，
                         // 發 app-closing 等前端 flush 設定 / 播放清單，
                         // 400ms 後先真正結束。
+                        save_window_state(window, true);
                         api.prevent_close();
                         let _ = window.emit("app-closing", ());
                         let handle = window.app_handle().clone();
@@ -1418,14 +1519,14 @@ fn main() {
                         let state = window.state::<AppState>();
                         record_drop_diag(&state, "window-leave", 0, "", "拖放離開主視窗（未放下）");
                     }
-                    WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) => {
                         let strs: Vec<String> = paths
                             .iter()
                             .map(|p| p.to_string_lossy().to_string())
                             .collect();
                         let first = strs.first().cloned().unwrap_or_default();
                         let state = window.state::<AppState>();
-                        match add_dropped_paths(&state.store, &strs) {
+                        match add_dropped_paths_cached(&state, &strs) {
                             Ok(result) => {
                                 record_drop_diag(
                                     &state,
@@ -1442,7 +1543,7 @@ fn main() {
                                 );
                                 let _ = window.emit(
                                     "mp-drop-done",
-                                    DropDonePayload { paths: strs, result },
+                                    DropDonePayload { paths: strs, drop_x: Some(position.x), drop_y: Some(position.y), result },
                                 );
                             }
                             Err(e) => {
@@ -1458,7 +1559,9 @@ fn main() {
                     }
                     // Tauri 2 沒有 WindowEvent::Minimized：最小化會觸發
                     // Resized，此處以 is_minimized() 判斷，照樣進入背景模式。
+                    WindowEvent::Moved(_) => { save_window_state(window, false); }
                     WindowEvent::Resized(_) => {
+                        save_window_state(window, false);
                         if window.is_minimized().unwrap_or(false) {
                             let state = window.state::<AppState>();
                             state.perf.set_background(true);

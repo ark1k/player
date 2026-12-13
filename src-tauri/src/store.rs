@@ -181,10 +181,18 @@ impl Store {
                    cover_path=COALESCE(excluded.cover_path, tracks.cover_path)",
             )
             .map_err(|e| e.to_string())?;
+        // Windows 路徑不分大小寫：同一檔案唔同大小寫唔可以變兩首。
+        // 寫入前刪走大小寫唔同嘅舊行（保留新路徑寫法），excluded 同理。
+        let excluded_lower: std::collections::HashSet<String> =
+            excluded.iter().map(|p| p.to_lowercase()).collect();
         for t in tracks {
-            if excluded.contains(&t.path) {
+            if excluded_lower.contains(&t.path.to_lowercase()) {
                 continue;
             }
+            conn.execute(
+                "DELETE FROM tracks WHERE path COLLATE NOCASE = ?1 AND path <> ?1",
+                params![t.path],
+            ).map_err(|e| e.to_string())?;
             stmt.execute(params![
                 t.path, t.title, t.artist, t.album, t.duration_secs, t.folder,
                 t.sample_rate_hz, t.bit_depth, t.bitrate_kbps, t.cover_path, t.pinned_cover,
@@ -415,10 +423,10 @@ impl Store {
         let mut removed = 0usize;
         for path in paths {
             let p = std::path::Path::new(&path);
-            if p.starts_with(root) && !p.is_file() {
-                removed += conn.execute("DELETE FROM tracks WHERE path=?1", params![path])
+            if p.starts_with(root) && !p.is_file() && p.parent().map(|d| d.is_dir()).unwrap_or(false) {
+                removed += conn.execute("DELETE FROM tracks WHERE path COLLATE NOCASE = ?1", params![path])
                     .map_err(|e| e.to_string())?;
-                let _ = conn.execute("DELETE FROM playlist_tracks WHERE track_path=?1", params![path]);
+                // Keep playlist_tracks: if the file returns, membership returns with it.
             }
         }
         Ok(removed)
@@ -519,10 +527,7 @@ impl Store {
         let mut map = serde_json::Map::new();
         for row in rows {
             let (k, v) = row.map_err(|e| e.to_string())?;
-            map.insert(
-                k,
-                serde_json::from_str(&v).unwrap_or(serde_json::Value::String(v)),
-            );
+            map.insert(k, serde_json::Value::String(v));
         }
         Ok(map)
     }
@@ -567,7 +572,7 @@ impl Store {
         conn.execute("DELETE FROM tracks WHERE path=?1", params![path])
             .map_err(|e| e.to_string())?;
         conn.execute(
-            "DELETE FROM playlist_tracks WHERE track_path=?1",
+            "DELETE FROM playlist_tracks WHERE track_path COLLATE NOCASE = ?1",
             params![path],
         )
         .map_err(|e| e.to_string())?;

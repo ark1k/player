@@ -361,7 +361,16 @@ fn cache_key(path: &Path) -> String {
         meta.len().hash(&mut hasher);
         if let Ok(modified) = meta.modified() {
             if let Ok(dur) = modified.duration_since(std::time::UNIX_EPOCH) {
-                dur.as_secs().hash(&mut hasher);
+                dur.as_nanos().hash(&mut hasher);
+            }
+        }
+        // 內容指紋：同大小同 mtime 換咗內容都唔用舊快取。
+        if let Ok(mut f) = std::fs::File::open(path) {
+            use std::io::{Read, Seek, SeekFrom};
+            let mut buf = [0u8; 8192];
+            if let Ok(n) = f.read(&mut buf) { buf[..n].hash(&mut hasher); }
+            if meta.len() > 8192 && f.seek(SeekFrom::End(-8192)).is_ok() {
+                if let Ok(n) = f.read(&mut buf) { buf[..n].hash(&mut hasher); }
             }
         }
     }

@@ -75,6 +75,13 @@ fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
 /// 回傳絕對路徑。新圖寫好之後先刪舊圖，唔留殘檔之餘，寫入
 /// 失敗嗰陣舊圖仲喺度。
 pub fn save_background_image(data_url: &str) -> Result<String, String> {
+    save_app_image(data_url, "backgrounds", "custom-bg")
+}
+
+/// 共用圖片持久化（背景圖 / 播放清單封面 / 自訂圖標）：data URL
+/// 寫入 %APPDATA%/Music Player/<subdir>/<prefix>-<毫秒>.<ext>，
+/// 唯一檔名免 WebView2 cache 舊圖；保留上一張、清更舊殘檔。
+pub fn save_app_image(data_url: &str, subdir: &str, prefix: &str) -> Result<String, String> {
     let (meta, b64) = data_url
         .split_once(";base64,")
         .ok_or_else(|| "背景圖格式不正確".to_string())?;
@@ -94,19 +101,19 @@ pub fn save_background_image(data_url: &str) -> Result<String, String> {
     let ext = ext_for_magic(&bytes).ok_or_else(|| {
         "不支援的圖片格式（只支援 JPG / PNG / GIF / WebP / BMP / AVIF）".to_string()
     })?;
-    let dir = backgrounds_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("建立背景圖目錄失敗：{}", e))?;
+    let dir = crate::store::app_data_dir().join(subdir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("建立圖片目錄失敗：{}", e))?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let path = dir.join(format!("custom-bg-{}.{}", stamp, ext));
+    let path = dir.join(format!("{}-{}.{}", prefix, stamp, ext));
     std::fs::write(&path, &bytes).map_err(|e| format!("寫入背景圖失敗：{}", e))?;
     // 保留啱啱寫嗰張 + 之前嗰張：前端 probe 新圖失敗嗰陣 DB
     // 指住嘅舊圖要仲喺度，唔可以即刻刪晒。只清更舊嘅殘檔。
     if let Ok(entries) = std::fs::read_dir(&dir) {
         let mut olds: Vec<_> = entries.flatten()
-            .filter(|e| e.path() != path && e.file_name().to_str().map(|n| n.starts_with("custom-bg")).unwrap_or(false))
+            .filter(|e| e.path() != path && e.file_name().to_str().map(|n| n.starts_with(prefix)).unwrap_or(false))
             .collect();
         olds.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
         let keep_from = olds.len().saturating_sub(1);
@@ -130,6 +137,31 @@ pub fn clear_background_image() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn safe_id(id: &str) -> String {
+    id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(64).collect()
+}
+pub fn save_playlist_cover(playlist_id: &str, data_url: &str) -> Result<String, String> {
+    let id = safe_id(playlist_id);
+    if id.is_empty() { return Err("播放清單識別碼不正確".into()); }
+    save_app_image(data_url, "playlist-covers", &format!("pl-{id}"))
+}
+pub fn clear_playlist_cover(playlist_id: &str) -> Result<(), String> {
+    let id = safe_id(playlist_id);
+    if id.is_empty() { return Ok(()); }
+    let dir = crate::store::app_data_dir().join("playlist-covers");
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            if e.file_name().to_str().map(|n| n.starts_with(&format!("pl-{id}-"))).unwrap_or(false) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    Ok(())
+}
+pub fn save_custom_icon(data_url: &str) -> Result<String, String> {
+    save_app_image(data_url, "icons", "custom-icon")
 }
 
 #[cfg(test)]

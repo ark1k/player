@@ -155,6 +155,37 @@ fn lyric_file_owner(path: &Path) -> Option<String> {
 }
 
 /// 濾走擁有權標記行（讀取嗰陣用，前端同其他讀取路徑唔應該見到佢）。
+/// 舊編碼 .lrc 解碼：UTF-8 / UTF-16 BOM 直接處理，其餘試
+/// GBK / Big5 / Shift-JIS / EUC-JP，揀取代字元最少、漢字/假名
+/// 合理嘅一個，唔好成份變亂碼。
+pub fn decode_text_bytes(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        return String::from_utf8_lossy(rest).into_owned();
+    }
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        let (text, _, _) = encoding_rs::UTF_16LE.decode(bytes);
+        // UTF-16BE BOM 時 encoding_rs 會按 BOM 判斷；上面傳 LE 亦可。
+        return text.into_owned();
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) { return s.to_string(); }
+    let mut best: Option<(i64, String)> = None;
+    for enc in [encoding_rs::GBK, encoding_rs::BIG5, encoding_rs::SHIFT_JIS, encoding_rs::EUC_JP] {
+        let (text, _, had_errors) = enc.decode(bytes);
+        let replacements = text.matches('\u{FFFD}').count() as i64;
+        let cjk = text.chars().filter(|c| ('\u{4E00}'..='\u{9FFF}').contains(c) || ('\u{3040}'..='\u{30FF}').contains(c)).count() as i64;
+        let kana = text.chars().filter(|c| ('\u{3040}'..='\u{30FF}').contains(c)).count() as i64;
+        let score = cjk * 2 + kana * 3 - replacements * 20 - if had_errors { 5 } else { 0 };
+        if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+            best = Some((score, text.into_owned()));
+        }
+    }
+    best.map(|(_, t)| t).unwrap_or_else(|| String::from_utf8_lossy(bytes).into_owned())
+}
+pub fn read_text_file(path: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    Ok(decode_text_bytes(&bytes))
+}
+
 pub fn strip_marker(text: &str) -> String {
     text.lines()
         .filter(|l| !l.trim().starts_with(MARKER_PREFIX))
@@ -284,6 +315,14 @@ mod tests {
         assert!(lyric_file_owner(&q).is_none());
     }
 
+    #[test]
+    fn decode_old_encodings() {
+        // GBK「歌詞」+ Shift-JIS「歌詞」+ UTF-16LE BOM
+        assert!(decode_text_bytes(&[0xB8, 0xE8, 0xB4, 0xCA]).contains('歌'));
+        assert!(decode_text_bytes(&[0x89, 0xCC, 0x8E, 0x8C, 0x82, 0xCC, 0x83, 0x65, 0x83, 0x58, 0x83, 0x67]).contains('歌'));
+        assert_eq!(decode_text_bytes(&[0xFF, 0xFE, 0x61, 0x00]), "a");
+        assert_eq!(decode_text_bytes("hi".as_bytes()), "hi");
+    }
     #[test]
     fn find_returns_none_when_no_central_lyric() {
         let dir = tmp_dir("mp-test-lyrics-missing");

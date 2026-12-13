@@ -433,7 +433,7 @@ pub fn lyric_text_for(song_path: &Path) -> Option<String> {
     let dir = song_path.parent()?;
     for ext in ["lrc", "txt"] {
         let cand = dir.join(format!("{stem}.{ext}"));
-        if let Ok(txt) = std::fs::read_to_string(&cand) {
+        if let Ok(txt) = crate::lyrics::read_text_file(&cand) {
             if !txt.trim().is_empty() && txt.len() <= 200_000 {
                 return Some(crate::lyrics::strip_marker(&txt));
             }

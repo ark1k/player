@@ -504,6 +504,22 @@ mod win {
         data1: 0xBFB7_FF88, data2: 0x7239, data3: 0x4FC9,
         data4: [0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D],
     };
+    /// 本程式所有音訊工作階段共用嘅分組 GUID（自訂固定值）。
+    /// WebView2 程序樹會開多個工作階段（唔同子程序／串流），
+    /// 唔分組嘅話音量混音程式會逐個階段出一項，改埋同名同
+    /// 圖示之後就變成幾項一模一樣嘅 Music Player（用戶截圖
+    /// 見到重複）。SetGroupingParam 設同一 GUID，Windows
+    /// 就會合併做一項顯示、一個音量控制。
+    const SESSION_GROUPING_GUID: Guid = Guid {
+        data1: 0x4D50_4C41, data2: 0x5945, data3: 0x525F,
+        data4: [0x53, 0x45, 0x53, 0x53, 0x49, 0x4F, 0x4E, 0x01],
+    };
+    /// 已設定身份嘅工作階段（instance identifier）。每個階段
+    /// 只設一次：之前每 10 秒對全部階段重設名同圖示，混音
+    /// 程式會不停刷新，新開階段喺下一次重設之前又顯示
+    /// WebView2 通用圖示，睇落就係圖示變嚟變去。
+    static SESSION_IDENTITY_DONE: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+        std::sync::Mutex::new(None);
 
     #[repr(C)]
     struct ProcessEntry32W {
@@ -644,14 +660,51 @@ mod win {
                 if get_pid(control2.as_ptr(), &mut pid) != S_OK || !own.contains(&pid) {
                     continue;
                 }
-                // IAudioSessionControl::SetDisplayName（5）/ SetIconPath（7），
-                // 第二參數係事件 context GUID 指標，NULL 即可。
+                // IAudioSessionControl2::GetSessionInstanceIdentifier
+                // （vtable 13）：每個工作階段唯一，用嚟記住邊啲
+                // 已設定，唔好每輪重設。讀唔到就照設（唔記）。
+                let get_instance: unsafe extern "system" fn(*mut c_void, *mut *mut u16) -> HResult =
+                    std::mem::transmute(control2.vtbl_fn(13));
+                let mut inst_ptr: *mut u16 = null_mut();
+                let mut instance_id = String::new();
+                if get_instance(control2.as_ptr(), &mut inst_ptr) == S_OK && !inst_ptr.is_null() {
+                    let mut len = 0usize;
+                    while *inst_ptr.add(len) != 0 && len < 512 { len += 1; }
+                    instance_id = String::from_utf16_lossy(
+                        std::slice::from_raw_parts(inst_ptr, len));
+                    CoTaskMemFree(inst_ptr as *mut c_void);
+                }
+                if !instance_id.is_empty() {
+                    if let Ok(done) = SESSION_IDENTITY_DONE.lock() {
+                        if let Some(set) = done.as_ref() {
+                            if set.contains(&instance_id) { continue; }
+                        }
+                    }
+                }
+                // IAudioSessionControl::SetGroupingParam（9）先行：
+                // 全部自家階段同一分組，混音程式合併做一項。
+                // SetDisplayName（5）/ SetIconPath（7），第二參數
+                // 係事件 context GUID 指標，NULL 即可。圖示路徑
+                // 固定指向本程式 exe 第一個圖示資源，唔會變。
+                let set_group: unsafe extern "system" fn(*mut c_void, *const Guid, *const Guid) -> HResult =
+                    std::mem::transmute(control.vtbl_fn(9));
                 let set_name: unsafe extern "system" fn(*mut c_void, *const u16, *const Guid) -> HResult =
                     std::mem::transmute(control.vtbl_fn(5));
                 let set_icon: unsafe extern "system" fn(*mut c_void, *const u16, *const Guid) -> HResult =
                     std::mem::transmute(control.vtbl_fn(7));
-                set_name(control.as_ptr(), display_name.as_ptr(), std::ptr::null());
-                set_icon(control.as_ptr(), icon_path.as_ptr(), std::ptr::null());
+                let hr_group = set_group(control.as_ptr(), &SESSION_GROUPING_GUID, std::ptr::null());
+                let hr_name = set_name(control.as_ptr(), display_name.as_ptr(), std::ptr::null());
+                let hr_icon = set_icon(control.as_ptr(), icon_path.as_ptr(), std::ptr::null());
+                if !instance_id.is_empty()
+                    && hr_group == S_OK && hr_name == S_OK && hr_icon == S_OK {
+                    if let Ok(mut done) = SESSION_IDENTITY_DONE.lock() {
+                        let set = done.get_or_insert_with(std::collections::HashSet::new);
+                        // 階段會隨切歌／裝置增減，集合唔好無限大：
+                        // 滿咗就清，舊階段多數已消失，重設一次無害。
+                        if set.len() >= 512 { set.clear(); }
+                        set.insert(instance_id);
+                    }
+                }
             }
         }
         Ok(())
@@ -688,14 +741,17 @@ pub fn set_default_audio_device(device_id: &str) -> Result<String, String> {
 
 /// 背景定期將本程式（連 WebView2 子程序）嘅音訊工作階段改名
 /// 做 Music Player 並指向 exe 圖示，令 Windows 音量混音程式
-/// 顯示返啱名同 logo。工作階段要播歌先出現，所以定期重套；
-/// 間隔 10 秒、列舉成本好低。非 Windows 唔做嘢。
+/// 顯示返啱名同 logo。工作階段要播歌先出現，所以定期檢查
+/// 有冇新階段；每個階段只設定一次（分組＋名＋圖示），已設定
+/// 嘅唔再重設，避免混音程式不停刷新、圖示變嚟變去。間隔
+/// 3 秒，等新階段出現後好快就變返啱樣，列舉成本好低。
+/// 非 Windows 唔做嘢。
 pub fn start_audio_session_identity_thread() {
     #[cfg(windows)]
     {
         std::thread::spawn(|| loop {
             win::set_audio_session_identity();
-            std::thread::sleep(std::time::Duration::from_secs(10));
+            std::thread::sleep(std::time::Duration::from_secs(3));
         });
     }
 }

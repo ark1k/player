@@ -131,6 +131,9 @@
     discordClear: function () { return invoke('discord_clear_cmd'); },
     // 自訂背景圖：data URL → Rust 複製到 %APPDATA%/Music Player/backgrounds/ 永久儲存。
     saveBackgroundImage: function (dataUrl) { return invoke('save_background_image_cmd', { dataUrl: dataUrl }); },
+    savePlaylistCover: function (id, dataUrl) { return invoke('save_playlist_cover_cmd', { playlistId: id, dataUrl: dataUrl }); },
+    clearPlaylistCover: function (id) { return invoke('clear_playlist_cover_cmd', { playlistId: id }); },
+    saveCustomIcon: function (dataUrl) { return invoke('save_custom_icon_cmd', { dataUrl: dataUrl }); },
     clearBackgroundImage: function () { return invoke('clear_background_image_cmd'); },
     getAppDiag: function () { return invoke('get_app_diag_cmd'); },
     // 安裝完整性檢查（設定 → 診斷「檢查更新」一併跑）+ 開最新版下載頁。
@@ -170,6 +173,7 @@
       if (tb) tb.hidden = isMiniWin;
     } catch (e) {}
     restoreSettings();
+    document.dispatchEvent(new CustomEvent('mp-settings-ready'));
     restoreLibrary().then(function () {
       // 通知 index.html 的原生載入器：原生歌庫已就緒，可以放進 tracks[]。
       // index.html 的主 script 比本檔案早執行，所以不能只靠載入順序。
