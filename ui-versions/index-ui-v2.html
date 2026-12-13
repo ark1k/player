@@ -20,11 +20,11 @@
       body.mp-tauri #tbMenu{display:inline-flex}
       #titleBar .tb-nav{display:flex;align-items:stretch;flex:0 0 auto}
       .tb-btn.nav{width:47px}
-      .tb-btn.nav svg{width:23px;height:23px}
+      .tb-btn.nav svg{width:20px;height:20px}
       .tb-btn.nav:disabled{opacity:.32;cursor:default}
       .tb-btn.nav:disabled:hover{background:none;color:var(--text-dim)}
       .tb-btn.tb-refresh{width:47px;padding:0}
-      .tb-btn.tb-refresh svg{width:21px;height:21px}
+      .tb-btn.tb-refresh svg{width:19px;height:19px}
       /* Windows 版重新整理搬咗去頂欄，列表嗰個收起唔重複（網頁版冇
          標題列，保留列表嗰個）。 */
       body.mp-tauri #btnRefresh{display:none}
@@ -95,7 +95,7 @@
       .album-cover-fallback{display:flex;align-items:center;justify-content:center}
       .album-cover-fallback svg{width:69px;height:69px}
       .album-tracks{list-style:none;margin:0;padding:0;flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
-      body.ui-v2 .album-tracks .track-item{min-height:46px;padding:6px 10px}
+      body.ui-v2 .album-tracks .track-item{min-height:46px;padding:6px 10px 6px 32px}
       body.ui-v2 .album-tracks .t-thumb,body.ui-v2 .album-tracks .t-thumb-fallback,
       body.ui-v2 .album-tracks .t-album{display:none}
       .t-num{font-size:13px;color:var(--text-faint);font-variant-numeric:tabular-nums;flex:0 0 30px;text-align:right}
@@ -120,6 +120,7 @@
         --lyric-glow-r1:6px;
         --lyric-glow-r2:18px;
         --lyric-glow-r3:36px;
+        --lyric-glow-dur:.9s;
         --lyric-active:#ffffff;
         --text:#f5f2ff;
         --text-dim:rgba(240,236,255,.68);
@@ -135,7 +136,7 @@
         --dim:.25;
         --radius:22px;
         --player-h:86px;
-        --tb-h:42px; /* 無邊框自訂標題列高度（v1.0.12 用戶更正：字同掣放大到紅線左右位置，條欄只加高到啱啱容納放大內容，唔做高空欄） */
+        --tb-h:36px; /* 無邊框自訂標題列高度（v1.0.18 用戶預覽確認細少少：36px） */
         --ease-out:cubic-bezier(.32,.72,.24,1);
       }
       body.light{
@@ -330,6 +331,45 @@
       .t-thumb{width:42px;height:42px;border-radius:10px;object-fit:cover;flex:0 0 auto;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
       .t-thumb-fallback{width:42px;height:42px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,var(--accent),var(--accent-2))}
       .t-thumb-fallback svg{width:19px;height:19px}
+      /* v1.0.18：歌曲行單擊播放掣。ui_V1 疊喺封面圖上面（hover /
+         focus 先浮現，▶ 白色圖示加半透明深色底，唔遮死封面）；
+         ui_V2 冇逐首封面，▶ 放喺序號左邊（行左邊預留位，
+         序號照舊顯示，淨 ▶ 圖示、冇圓形掣底）。
+         掣係 li 入面嘅獨立按鈕（唔嵌套入 .track-item 按鈕入面），
+         撳一下即播嗰首；行其他位置照舊單擊選取、雙擊播放。
+         播緊嗰首常駐顯示暫停圖示（右邊 eq 動畫照舊），撳即暫停；
+         暫停緊嘅目前歌曲 hover 顯示 ▶，撳即繼續。 */
+      .row-play-btn{
+        position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:3;
+        width:42px;height:42px;min-height:42px;border-radius:10px;padding:0;
+        display:flex;align-items:center;justify-content:center;color:#fff;
+        background:rgba(5,3,14,.55);opacity:0;pointer-events:none;
+        transition:opacity .16s ease,background .15s ease;
+      }
+      .row-play-btn svg{width:20px;height:20px;pointer-events:none}
+      #trackList li[data-tidx]:hover>.row-play-btn,#trackList li[data-tidx]:focus-within>.row-play-btn,
+      .row-play-btn.is-current.is-playing{opacity:1;pointer-events:auto}
+      .row-play-btn:hover{background:rgba(5,3,14,.72)}
+      .row-play-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+      body.ui-v2 .album-tracks .row-play-btn{
+        left:6px;width:20px;height:34px;min-height:34px;border-radius:0;
+        background:none;color:var(--accent);
+      }
+      body.ui-v2 .album-tracks .row-play-btn:hover{background:none;filter:brightness(1.25)}
+      body.ui-v2 .album-tracks .row-play-btn svg{width:13px;height:13px}
+      @media (max-width:700px){
+        .row-play-btn{left:8px;width:36px;height:36px;min-height:36px}
+        body.ui-v2 .album-tracks .row-play-btn{left:6px;width:20px;height:34px;min-height:34px}
+      }
+      @media (max-width:640px){
+        body.ui-v2 .album-tracks .track-item{padding-left:28px}
+        body.ui-v2 .album-tracks .row-play-btn{left:4px;width:18px;height:30px;min-height:30px}
+        body.ui-v2 .album-tracks .row-play-btn svg{width:11px;height:11px}
+      }
+      @media (hover:none){
+        /* 觸控冇 hover：播放掣半透明常駐，唔使先撳一下先見到。 */
+        .row-play-btn{opacity:.85;pointer-events:auto}
+      }
       .t-meta{flex:1.2 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center}
       /* v1.0.6：主列表中間加專輯欄（用戶圈住嘅空位）。有專輯標籤先顯示
          文字，冇就留空（唔放 placeholder），欄位闊度照留，令各行對齊。
@@ -679,9 +719,9 @@
         0%{text-shadow:0 0 var(--lyric-glow-r1) var(--lyric-glow-c1),0 0 var(--lyric-glow-r2) var(--lyric-glow-c2),0 0 var(--lyric-glow-r3) var(--lyric-glow-c3)}
         100%{text-shadow:0 0 0 rgba(255,255,255,0),0 0 0 rgba(255,255,255,0),0 0 0 rgba(255,255,255,0)}
       }
-      /* 設定入面嘅光暈即時預覽行：跟住三條 slider 即時變。 */
+      /* 設定入面嘅光暈即時預覽行：跟住四條 slider 即時變。 */
       .lyric-glow-preview{font-size:20px;font-weight:800;color:var(--text);padding:6px 2px;white-space:nowrap}
-      .lyric-line.glow-pop{animation:lyricGlow .9s ease-out both}
+      .lyric-line.glow-pop{animation:lyricGlow var(--lyric-glow-dur,.9s) ease-out both}
       @media (max-width:760px){
         .lyric-line{font-size:calc(var(--lyric-size) * .88);padding:12px 12px;line-height:1.45}
         .lyric-box{padding-top:min(26vh,180px);padding-bottom:min(26vh,180px)}
@@ -787,6 +827,11 @@
       input[type="color"]::-webkit-color-swatch{border:none;border-radius:7px}
       .color-row label{font-size:13.5px;color:var(--text-dim)}
       .slider-row{display:flex;align-items:center;gap:12px;margin-top:10px}
+      /* v1.0.18：每條設定 slider 前面嘅重設掣（淨圖示，冇文字），
+         一撳返預設值，唔使拉嚟拉去都拉唔正 100%。 */
+      .slider-reset{flex:0 0 auto;width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;border:1px solid var(--border);background:var(--surface-2);color:var(--text-faint);font-size:15px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+      .slider-reset:hover{color:var(--accent);border-color:var(--accent)}
+      .eq-band .slider-reset{width:22px;height:22px;min-height:22px;font-size:12px}
       .slider-row label{font-size:13.5px;color:var(--text-dim);min-width:86px}
       .slider-row input[type="range"]{flex:1}
       .slider-row .val{font-size:13px;color:var(--text-dim);min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
@@ -1287,24 +1332,24 @@
       /* 拖動區內的文字加少少陰影，喺淺色封面上面都睇得清。 */
       .tb-drag .tb-logo,.tb-drag .tb-title{text-shadow:0 1px 6px rgba(0,0,0,.45)}
       body.light .tb-drag .tb-logo,body.light .tb-drag .tb-title{text-shadow:0 1px 6px rgba(255,255,255,.6)}
-      .tb-logo{width:36px;height:36px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
-        color:var(--accent);font-size:36px;font-weight:800;line-height:1}
-      .tb-title{font-size:17px;line-height:1.2;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .tb-logo{width:30px;height:30px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+        color:var(--accent);font-size:30px;font-weight:800;line-height:1}
+      .tb-title{font-size:15px;line-height:1.2;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       /* 漢堡掣：只在 ≤760px 的 Tauri 模式出現，用來開 / 收側欄抽屜；
          平時收起，唔好佔用頂欄位置。 */
-      #tbMenu{display:none;width:48px;min-height:0;align-items:center;justify-content:center;
+      #tbMenu{display:none;width:44px;min-height:0;align-items:center;justify-content:center;
         color:var(--text-dim);flex:0 0 auto}
       #tbMenu:hover{background:rgba(255,255,255,.08);color:var(--text)}
-      #tbMenu svg{width:25px;height:25px}
+      #tbMenu svg{width:21px;height:21px}
       .tb-btns{display:flex;align-items:stretch;flex:0 0 auto}
       /* 不可拖曳標記：右上角三粒掣喺拖動區外面（兄弟元素），再加呢個
          class 做雙重保障——拖動區的 mousedown 後備唔會對佢哋生效。 */
       .tb-nodrag{-webkit-app-region:no-drag;app-region:no-drag}
-      .tb-btn{width:50px;min-height:0;border-radius:0;display:inline-flex;align-items:center;justify-content:center;
+      .tb-btn{width:44px;min-height:0;border-radius:0;display:inline-flex;align-items:center;justify-content:center;
         color:var(--text-dim);font-size:12px}
       .tb-btn svg{width:16px;height:16px}
-      .tb-btn.gear{width:50px}
-      .tb-btn.gear svg{width:24px;height:24px}
+      .tb-btn.gear{width:44px}
+      .tb-btn.gear svg{width:21px;height:21px}
       .tb-btn:hover{background:rgba(255,255,255,.08);color:var(--text)}
       .tb-btn.close:hover{background:#e81123;color:#fff}
       body.mp-tauri .app{padding-top:calc(var(--tb-h) + 16px)}
@@ -1475,9 +1520,10 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞字體大小</div></div><div class="set-slider"><input type="range" id="lyricSize" min="20" max="48" value="32" aria-label="歌詞字體大小" /><span class="val" id="lyricSizeVal">32px</span></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞亮起光暈顏色</div><div class="set-row-desc">歌詞由一句轉到下一句時，新亮起的一句會輕輕閃爍一下。預設只閃白色；亦可改為跟隨封面主色，或自選顏色。</div></div><select class="set-select" id="lyricGlowMode" aria-label="歌詞亮起光暈顏色"><option value="white" selected>白色</option><option value="cover">跟隨封面主色</option><option value="custom">自訂顏色</option></select><input type="color" id="lyricGlowColor" value="#ffffff" aria-label="自訂光暈顏色" /></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈強度</div><div class="set-row-desc">新歌詞亮起時外光暈的整體強弱，最高 200%；調至 0% 即完全關閉閃爍。</div></div><div class="set-slider"><input type="range" id="lyricGlowRange" min="0" max="200" value="35" aria-label="光暈強度" /><span class="val" id="lyricGlowVal">35%</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈長度</div><div class="set-row-desc">光暈向外擴散的範圍；100% 為原本長度，調高擴散得更遠，0% 幾乎不擴散。</div></div><div class="set-slider"><input type="range" id="lyricGlowLength" min="0" max="300" value="100" aria-label="光暈長度" /><span class="val" id="lyricGlowLengthVal">100%</span></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈擴散範圍</div><div class="set-row-desc">光暈向外擴散的範圍（擴散半徑）；100% 為原本範圍，調高擴散得更遠，0% 幾乎不擴散。</div></div><div class="set-slider"><input type="range" id="lyricGlowLength" min="0" max="300" value="100" aria-label="光暈擴散範圍" /><span class="val" id="lyricGlowLengthVal">100%</span></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈亮度</div><div class="set-row-desc">光暈的明暗；100% 為原本亮度，最高 200%，0% 光暈不顯示。</div></div><div class="set-slider"><input type="range" id="lyricGlowBright" min="0" max="200" value="100" aria-label="光暈亮度" /><span class="val" id="lyricGlowBrightVal">100%</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈預覽</div><div class="set-row-desc">調整上面三項時即時預覽效果。</div></div><div class="lyric-glow-preview" id="lyricGlowPreview">歌詞亮起預覽</div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈持續時間</div><div class="set-row-desc">新歌詞亮起時光暈維持多久才淡出；0.9 秒為原本時間，調高維持更久，調低更快淡出。</div></div><div class="set-slider"><input type="range" id="lyricGlowDuration" min="2" max="30" value="9" aria-label="光暈持續時間" /><span class="val" id="lyricGlowDurationVal">0.9 秒</span></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈預覽</div><div class="set-row-desc">調整上面四項時即時預覽效果。</div></div><div class="lyric-glow-preview" id="lyricGlowPreview">歌詞亮起預覽</div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">開啟歌詞頁</div><div class="set-row-desc">在全屏播放頁查看歌詞，並可逐首微調同步時間。</div></div><button class="mini-btn" id="btnOpenLyricsFromSettings" type="button">開啟</button></div>
               </div>
               <!-- Theme -->
@@ -1662,9 +1708,10 @@
               <div class="set-pane" id="pane-changelog">
                 <div class="set-subhead">更新日誌</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
+                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.18</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞光暈「光暈長度」改名為「光暈擴散範圍」（即光暈向外擴散的半徑），並新增「光暈持續時間」調整（0.2–3.0 秒，預設 0.9 秒），可設定新歌詞亮起時光暈維持多久才淡出；設定頁預覽會即時重播效果。</li><li>設定頁每條調整拉桿前面新增重設按鈕（↺ 圖示），一按即回復該項預設值；均衡器每個頻段亦有重設按鈕。</li><li>歌曲列表新增單擊播放按鈕：第一版介面在歌曲封面圖上、第二版介面在歌曲序號左邊，滑鼠移到該行時浮現，點按一下即播放該首；播放中的歌曲顯示暫停圖示，點按即暫停。列表其他位置維持點按一下選取、點按兩下播放。</li><li>「設定 → 診斷」的「檢查更新」移至診斷簡介下方、播放診斷上方。</li><li>點按「在線搜尋歌詞」會先清除該首歌曲的在線歌詞快取再重新搜尋；本地歌詞檔案與逐首時間偏移保留，自動搜尋維持不變。</li><li>頂部標題列縮小；Windows 音量混音程式會顯示「Music Player」名稱與程式圖示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>切換播放裝置失敗（無法建立裝置切換介面）已修復；裝置清單只在目前使用中的裝置顯示一個剔號。</li></ul></div></div></div>
                 <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.17</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新安裝更穩陣：安裝程式複製檔案前會等舊程式完全關閉，並先將舊程式檔案移開，避免更新期間彈出「Error opening file for writing」；安裝期間亦請勿手動重新開啟程式，完成後會自動重新開啟。</li><li>「設定 → 診斷 → 檢查更新」會一併檢查安裝完整性（程式檔案大小、必要檔案、版本一致性）；發現異常會顯示警告並提供「下載最新安裝程式」按鈕，重新安裝不會影響音樂庫與設定。</li></ul></div></div></div>
                 <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.16</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞亮起光暈強度上限提高至 200%，並新增「光暈長度」（擴散範圍）與「光暈亮度」調整，設定頁附即時預覽。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>全屏歌詞顯示範圍延伸至視窗最右邊，滑鼠移到歌詞區浮現工具的範圍亦一併延伸；較長的歌詞行不再被右邊裁走。</li><li>切換播放裝置清單恢復三項顯示（Windows 預設加各裝置）；切換後會驗證系統預設並將播放串流遷移到新裝置，失敗原因會寫入「設定 → 診斷 → 播放裝置診斷」。</li><li>日文、中文或韓文歌曲搜尋到整首英文歌詞（與原曲不符）時不再顯示，會繼續嘗試其他來源；夾雜原文、英文段落或只有幾句人聲的歌詞照常接受。</li><li>標籤全為英文的日文歌曲（例如 Kien Romance）搜尋到整首羅馬拼音歌詞時，會先繼續搜尋原文歌詞，找到原文版便優先採用；真的找不到原文版，才用回羅馬拼音版作後備。舊快取的羅馬拼音版亦會重新搜尋。</li><li>歌詞編輯器按「設為目前播放時間」後儲存，未設定時間的歌詞行不再消失；[ti:]/[ar:]/[al:] 等標籤不再當作歌詞行重複寫入，已有時間戳的行會正確保留時間。</li><li>日文、中文、韓文或英文歌曲搜尋到整首其他文字（例如泰米爾文）的歌詞時不再顯示，會繼續嘗試其他來源；舊快取入錯的歌詞亦會重新搜尋。夾雜原文或只有幾句的歌詞照常接受。</li><li>同名歌曲會再核對歌手、專輯與時長是否對得上（例如 Triple Threat），同名但歌手明顯不符的歌詞不再誤入；翻唱歌曲尋找原版歌詞的後備搜尋照常運作。</li></ul></div></div></div>
-                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.15</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>設定加入「更新日誌」，列出每個版本的改動；最近三個版本直接展開，較舊版本點按展開。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>歌手名稱含有假名時，自動以羅馬拼音再搜尋歌詞。</li><li>在線歌詞快取改為預設開啟；之前自行關閉的會保持關閉。</li><li>羅馬拼音歌詞只在整首基本上都是拼音時才不採用，部分拼音、夾雜原文或英文段落照常接受。</li><li>歌詞時間偏移範圍由 ±10 秒放寬至 ±30 秒（每次調整 0.5 秒）。</li><li>M4A 原生解碼載入時不再顯示提示，播放失敗才提示，並在「設定 → 診斷」顯示原因。切換播放裝置不再需要授權，點選裝置即可切換（同時改 Windows 預設輸出）。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>封面圖損壞或顯示為灰色時，重新整理會自動重新讀取，或改用同一資料夾內的 cover.jpg。</li><li>清除列表中間的歌曲時，畫面不再跳動（兩個介面版本都適用）。</li><li>人聲稀疏的歌曲（例如 Galaxy Collapse）歌詞不再被誤擋。</li></ul></div></div></div>
+                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.15</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>設定加入「更新日誌」，列出每個版本的改動；最近三個版本直接展開，較舊版本點按展開。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>歌手名稱含有假名時，自動以羅馬拼音再搜尋歌詞。</li><li>在線歌詞快取改為預設開啟；之前自行關閉的會保持關閉。</li><li>羅馬拼音歌詞只在整首基本上都是拼音時才不採用，部分拼音、夾雜原文或英文段落照常接受。</li><li>歌詞時間偏移範圍由 ±10 秒放寬至 ±30 秒（每次調整 0.5 秒）。</li><li>M4A 原生解碼載入時不再顯示提示，播放失敗才提示，並在「設定 → 診斷」顯示原因。切換播放裝置不再需要授權，點選裝置即可切換（同時改 Windows 預設輸出）。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>封面圖損壞或顯示為灰色時，重新整理會自動重新讀取，或改用同一資料夾內的 cover.jpg。</li><li>清除列表中間的歌曲時，畫面不再跳動（兩個介面版本都適用）。</li><li>人聲稀疏的歌曲（例如 Galaxy Collapse）歌詞不再被誤擋。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.14</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞工具只在滑鼠移到歌詞區時浮現；每首歌的歌詞由最開頭顯示。</li><li>歌詞搜尋準確度提升：優先採用同步歌詞，減少入錯歌、入錯語言；歌名後接翻唱者名稱或 Ver 標記亦可正確搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>清除單首歌曲時版面跳動。</li><li>內嵌封面與資料夾封面（cover.jpg）讀不到，重新整理後會自動補上；「設定 → 診斷」新增資料夾封面診斷。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.13</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>介面版本說明加入預覽圖；頂欄圖示與標題大小調整，收起側欄後圖示置中。</li><li>整體效能與動畫流暢度優化，大型音樂庫操作更順暢。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>在歌曲上按右鍵開不到選單。</li><li>「開啟檔案位置」只開啟檔案總管、沒有選中歌曲檔案（路徑含空格時）。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.12</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>側欄收起／展開加入平滑動畫，圖示置中；頂欄文字與按鈕放大，重新整理改為只有圖示。</li><li>ui_V2 專輯封面加大；拖動專輯標題可將整張專輯搬位，次序會儲存。</li><li>歌名帶括號後綴（例如 feat.、EP）時，歌詞搜尋會剝走後綴再搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V2 排序按鈕按不到；點按列表空白位置可取消選取。</li></ul><div class="cl-group">移除</div><ul class="cl-list"><li>純文字歌詞自動捲動；歌詞頁圓形按鈕改為開關同步歌詞跟隨捲動。</li></ul></div></div></div>
@@ -2441,7 +2488,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.17";
+      var MP_UI_VERSION = "1.0.18";
       /* 安裝完整性評估（純函數，方便模擬測試）：只捉截斷 / 半套
          安裝嘅硬傷。exe 正常有幾十 MB，細過 1MB 一定唔完整；
          版本對唔上即前端同後端唔係同一套；缺 uninstall.exe 可能
@@ -2569,7 +2616,7 @@
          冇寫庫——bindSwitch 只覆蓋開關掣。開關掣本身已經喺 click
          時寫 ui.<id>，呢度唔會重複。檔案選擇（bgInput / iconInput /
          lyricInput 等）唔可以靠 value 還原，唔入名單。 */
-      var __settingValueIds = ["bgColor","dimRange","blurRange","accentColor","lyricSize","lyricGlowMode","lyricGlowColor","lyricGlowRange","lyricGlowLength","lyricGlowBright","fadeRange","speedRange","transpRange","reverbRange","roomSize","eqPreset","fontSelect","scaleSelect","materialSelect","discordAppName","discordStatusText","discordLine1","discordLine2","discordLine3","discordBadge","discordClientId"];
+      var __settingValueIds = ["bgColor","dimRange","blurRange","accentColor","lyricSize","lyricGlowMode","lyricGlowColor","lyricGlowRange","lyricGlowLength","lyricGlowBright","lyricGlowDuration","fadeRange","speedRange","transpRange","reverbRange","roomSize","eqPreset","fontSelect","scaleSelect","materialSelect","discordAppName","discordStatusText","discordLine1","discordLine2","discordLine3","discordBadge","discordClientId"];
       ["input","change"].forEach(function(evName){
         document.addEventListener(evName, function(e){
           var t = e.target;
@@ -3088,6 +3135,14 @@
       function ensureDiagLine(){
         var pane = $("pane-diag");
         if(!pane || $("mpDiagLine")) return;
+        var row6 = document.createElement("div");
+        row6.className = "set-row";
+        row6.innerHTML = '<div class="set-row-text"><div class="set-row-title">應用程式更新</div>' +
+          '<div class="set-row-desc" id="mpUpdateLine">更新伺服器已設定：https://github.com/ark1k/player/releases/latest/download/latest.json。未發佈過任何版本嗰陣，檢查會顯示「尚未發佈任何版本」；發佈第一個版本嘅步驟見 README「自動更新」一節。</div>' +
+          '<div class="set-row-desc" id="mpIntegrityLine">安裝完整性：按「檢查更新」時會一併檢查程式檔案是否完整（大小、必要檔案、版本一致性）。</div>' +
+          '<button class="mini-btn" id="btnCheckUpdate" type="button">檢查更新</button> ' +
+          '<button class="mini-btn" id="btnDownloadLatest" type="button" hidden>下載最新安裝程式</button></div>';
+        pane.appendChild(row6);
         var row = document.createElement("div");
         row.className = "set-row";
         row.innerHTML = '<div class="set-row-text"><div class="set-row-title">播放診斷（Windows 版）</div>' +
@@ -3113,14 +3168,6 @@
         row5.innerHTML = '<div class="set-row-text"><div class="set-row-title">設定儲存（Windows 版）</div>' +
           '<div class="set-row-desc" id="mpSettingsSaveLine">尚未儲存過設定。改一個設定（例如音量）之後，呢度應該即刻顯示最近一次儲存。</div></div>';
         pane.appendChild(row5);
-        var row6 = document.createElement("div");
-        row6.className = "set-row";
-        row6.innerHTML = '<div class="set-row-text"><div class="set-row-title">應用程式更新</div>' +
-          '<div class="set-row-desc" id="mpUpdateLine">更新伺服器已設定：https://github.com/ark1k/player/releases/latest/download/latest.json。未發佈過任何版本嗰陣，檢查會顯示「尚未發佈任何版本」；發佈第一個版本嘅步驟見 README「自動更新」一節。</div>' +
-          '<div class="set-row-desc" id="mpIntegrityLine">安裝完整性：按「檢查更新」時會一併檢查程式檔案是否完整（大小、必要檔案、版本一致性）。</div>' +
-          '<button class="mini-btn" id="btnCheckUpdate" type="button">檢查更新</button> ' +
-          '<button class="mini-btn" id="btnDownloadLatest" type="button" hidden>下載最新安裝程式</button></div>';
-        pane.appendChild(row6);
         var row7 = document.createElement("div");
         row7.className = "set-row";
         row7.innerHTML = '<div class="set-row-text"><div class="set-row-title">封面主色（Windows 版）</div>' +
@@ -3717,8 +3764,9 @@
       var lyricGlowMode = "white";   // white | cover | custom
       var lyricGlowColor = "#ffffff";
       var lyricGlowStrength = 0.35;  // 0–2（slider 0–200%）
-      var lyricGlowLength = 1;       // 0–3（slider 0–300%，1 = 原本擴散）
+      var lyricGlowLength = 1;       // 光暈擴散範圍 0–3（slider 0–300%，1 = 原本擴散半徑；id 保留舊名兼容已存設定）
       var lyricGlowBright = 1;       // 0–2（slider 0–200%，1 = 原本亮度）
+      var lyricGlowDuration = 0.9;   // 秒（slider 2–30 = 0.2–3.0 秒，0.9 = 原本持續時間）
 
       var AUDIO_EXT = ["mp3","flac","wav","ogg","oga","opus","m4a","aac","aiff","aif","webm","ape","wv","mka","mp4","wma"];
       var LYRIC_EXT = ["lrc","txt"];
@@ -3936,10 +3984,10 @@
         var base = { r:255, g:255, b:255 };
         if(lyricGlowMode === "custom") base = hexToRgb(lyricGlowColor);
         else if(lyricGlowMode === "cover" && dynRgb) base = dynRgb;
-        /* 預設（強度 35%、長度 100%、亮度 100%）同舊版完全一樣：
+        /* 預設（強度 35%、擴散範圍 100%、亮度 100%、持續 0.9 秒）同舊版完全一樣：
            a1=.385、a2=.158、半徑 6/18px。強度過 80% 後加第三層
            外光暈，等 200% 真係強過 100%，唔係俾 alpha 上限食晒；
-           亮度係 alpha 倍率，長度係半徑倍率。 */
+           亮度係 alpha 倍率，擴散範圍係半徑倍率，持續時間係動畫秒數。 */
         var b = lyricGlowBright;
         var a1 = Math.min(1, lyricGlowStrength * 1.1 * b);
         var a2 = Math.min(0.9, (lyricGlowStrength * 0.45 + Math.max(0, lyricGlowStrength - 1) * 0.2) * b);
@@ -3953,8 +4001,19 @@
         root.setProperty("--lyric-glow-r1", (6 * L).toFixed(1) + "px");
         root.setProperty("--lyric-glow-r2", (18 * L).toFixed(1) + "px");
         root.setProperty("--lyric-glow-r3", (36 * L).toFixed(1) + "px");
+        root.setProperty("--lyric-glow-dur", lyricGlowDuration + "s");
         var prev = $("lyricGlowPreview");
-        if(prev) prev.style.textShadow = "0 0 " + (6*L) + "px " + rgba(a1) + ",0 0 " + (18*L) + "px " + rgba(a2) + ",0 0 " + (36*L) + "px " + rgba(a3);
+        if(prev){
+          var shadow = "0 0 " + (6*L) + "px " + rgba(a1) + ",0 0 " + (18*L) + "px " + rgba(a2) + ",0 0 " + (36*L) + "px " + rgba(a3);
+          prev.style.textShadow = shadow;
+          /* 重播一次淡出動畫，持續時間 slider 即時睇到分別；
+             動畫完還原靜態光暈，預覽唔會變到冇光。 */
+          prev.style.animation = "none";
+          void prev.offsetWidth;
+          prev.style.animation = "lyricGlow " + lyricGlowDuration + "s ease-out both";
+          if(prev._glowPreviewTimer) clearTimeout(prev._glowPreviewTimer);
+          prev._glowPreviewTimer = setTimeout(function(){ prev.style.animation = ""; prev.style.textShadow = shadow; prev._glowPreviewTimer = null; }, lyricGlowDuration * 1000 + 60);
+        }
       }
       /* Scope the cover colour to the player surfaces only (bottom bar +
          now-playing overlay): their progress line, play button, active
@@ -4727,7 +4786,7 @@
             if(parseInt(el.getAttribute("data-tidx"), 10) !== selected) el.classList.remove("selected");
           });
           if(selected >= 0){
-            Array.prototype.forEach.call(list.querySelectorAll('button[data-tidx="' + selected + '"]'), function(el){
+            Array.prototype.forEach.call(list.querySelectorAll('button.track-item[data-tidx="' + selected + '"]'), function(el){
               el.classList.add("selected");
             });
           }
@@ -4767,7 +4826,7 @@
       function refreshMultiRow(i){
         var list = $("trackList");
         if(!list || !tracks[i]) return;
-        var btn = list.querySelector('button[data-tidx="' + i + '"]');
+        var btn = list.querySelector('button.track-item[data-tidx="' + i + '"]');
         if(btn) btn.classList.toggle("multi-selected", multiSelIds.has(tracks[i].id));
       }
       function refreshAllMultiRows(){
@@ -5160,7 +5219,7 @@
           if(dragCtx) return;
           if(e.button !== undefined && e.button > 0) return;
           var t = e.target;
-          if(t.closest && t.closest(".t-icon-btn")) return;
+          if(t.closest && t.closest(".t-icon-btn,.row-play-btn")) return;
           /* Grip handle is hidden now, so dragging starts from the whole
              row for mouse and touch alike. */
           dragCtx = {
@@ -5745,6 +5804,42 @@
           : '<span class="t-thumb-fallback"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>';
       }
       var HEART_SVG = '<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>';
+      /* v1.0.18 歌曲行單擊播放掣：ui_V1 疊封面圖、ui_V2 序號左邊淨 ▶
+         （CSS 分流，DOM 同一個掣）。撳一下即播嗰首，唔經單擊選取 /
+         雙擊播放嗰套計時；播緊嗰首顯示暫停圖示，撳即暫停，暫停緊
+         撳即繼續（唔重播）。狀態跟 current / audio.paused 同步，
+         updatePlayingRows 一併更新，唔重建清單。 */
+      var ROW_PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+      var ROW_PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+      function syncRowPlayBtn(btn, i){
+        if(!btn || !tracks[i]) return;
+        var isCur = i === current;
+        var isPlaying = isCur && !audio.paused;
+        btn.classList.toggle("is-current", isCur);
+        btn.classList.toggle("is-playing", isPlaying);
+        btn.innerHTML = isPlaying ? ROW_PAUSE_SVG : ROW_PLAY_SVG;
+        var label = (isPlaying ? "暫停 " : "播放 ") + tracks[i].title;
+        btn.title = label;
+        btn.setAttribute("aria-label", label);
+      }
+      function makeRowPlayBtn(i){
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "row-play-btn";
+        b.setAttribute("data-tidx", i);
+        syncRowPlayBtn(b, i);
+        b.addEventListener("click", function(ev){
+          ev.stopPropagation();
+          ev.preventDefault();
+          if(Date.now() - lastDragEnd < 300) return;
+          /* 清走雙擊計時，免得之後撳行其他位俾當成雙擊誤播。 */
+          lastTapIdx = -1; lastTapTime = 0;
+          if(i === current){ togglePlay(); return; }
+          clearMultiSel();
+          loadTrack(i, true);
+        });
+        return b;
+      }
       /* 切歌 / 播放 / 暫停時的針對性更新：只改舊歌與新歌兩行的 class，
          不重建清單、不重播入場動畫。歌單結構（加入 / 移除 / 排序 / 搜尋）
          改變時才用 renderPlaylist() 全量重建。 */
@@ -5760,9 +5855,20 @@
             }
           });
           if(newIdx >= 0){
-            Array.prototype.forEach.call(list.querySelectorAll('button[data-tidx="' + newIdx + '"]'), function(n){
+            Array.prototype.forEach.call(list.querySelectorAll('button.track-item[data-tidx="' + newIdx + '"]'), function(n){
               n.classList.add("active");
               n.classList.toggle("playing", !audio.paused);
+            });
+          }
+          /* 單擊播放掣圖示同步：舊目前歌還原 ▶、新目前歌跟播放
+             狀態顯示暫停 / ▶。只查帶 is-current 嘅掣同新歌嗰粒，
+             唔掃全清單。 */
+          Array.prototype.forEach.call(list.querySelectorAll(".row-play-btn.is-current"), function(b){
+            syncRowPlayBtn(b, parseInt(b.getAttribute("data-tidx"), 10));
+          });
+          if(newIdx >= 0){
+            Array.prototype.forEach.call(list.querySelectorAll('.row-play-btn[data-tidx="' + newIdx + '"]'), function(b){
+              syncRowPlayBtn(b, newIdx);
             });
           }
         });
@@ -5775,7 +5881,7 @@
       function updateRowDuration(i){
         [$("trackList"), $("queueList")].forEach(function(list){
           if(!list) return;
-          var b = list.querySelector('button[data-tidx="' + i + '"]');
+          var b = list.querySelector('button.track-item[data-tidx="' + i + '"]');
           var d = b && b.querySelector(".t-dur");
           if(d && tracks[i] && tracks[i].duration) d.textContent = fmtTime(tracks[i].duration);
         });
@@ -5912,6 +6018,7 @@
           rm.addEventListener("click", function(ev){ ev.stopPropagation(); removeTrack(i); });
           li.appendChild(handle);
           li.appendChild(btn);
+          li.appendChild(makeRowPlayBtn(i));
           li.appendChild(add);
           li.appendChild(rm);
           li.appendChild(menuBtn);
@@ -6046,6 +6153,7 @@
             var targetLi = list.querySelector('li[data-tidx="' + focusInfo.tidx + '"]') || rows[rows.length - 1];
             var sel = focusInfo.cls.indexOf("like-btn") >= 0 ? ".like-btn"
               : focusInfo.cls.indexOf("row-menu-btn") >= 0 ? ".row-menu-btn"
+              : focusInfo.cls.indexOf("row-play-btn") >= 0 ? ".row-play-btn"
               : focusInfo.cls.indexOf("track-item") >= 0 ? ".track-item"
               : ".t-icon-btn:not(.like-btn):not(.row-menu-btn)";
             var targetBtn = targetLi.querySelector(sel) || targetLi.querySelector(".track-item");
@@ -7326,7 +7434,7 @@
             void litEl.offsetWidth;
             litEl.classList.add("glow-pop");
             if(litEl._glowTimer) clearTimeout(litEl._glowTimer);
-            litEl._glowTimer = setTimeout(function(){ litEl.classList.remove("glow-pop"); litEl._glowTimer = null; }, 950);
+            litEl._glowTimer = setTimeout(function(){ litEl.classList.remove("glow-pop"); litEl._glowTimer = null; }, lyricGlowDuration * 1000 + 50);
           }
           /* 跟隨捲動關閉嗰陣只更新高亮，唔捲動——用戶可以自由
              捲去任何位置，唔會俾拉返去唱緊嗰句（v1.0.12）。 */
@@ -8102,18 +8210,41 @@
         if(/[\u4e00-\u9fff]/.test(meta)) return hasKana || hasHangul || isWrongScriptLyrics(tr, text);
         return isWrongScriptLyrics(tr, text);
       }
-      function fetchOnlineLyrics(manual){
+      function fetchOnlineLyrics(manual, cacheCleared){
         var tr = tracks[current];
         if(!tr){ if(manual) toast("請先選擇歌曲，才可搜尋歌詞"); return; }
-        var seq = ++lyricFetchSeq;
-        /* 手動重新搜尋：舊在線快取可能係入錯歌嘅詞（冇歌手 metadata
-           冇得自動驗），先清走畫面嗰份，搵唔到就顯示找不到，唔好
-           繼續顯示錯詞。編輯過 / 中央歌詞唔受影響。 */
-        if(manual && tr._lyricsSource === "online-cache"){
-          tr.lyrics = null; tr._lyricsSource = null;
-          tr._lyricsCache = null; tr._lyricsOnline = false;
-          showTrackLyrics();
+        /* 手動重新搜尋硬清快取（v1.0.18，用戶確認）：每撳一次
+           「在線搜尋歌詞」，先清走呢首歌喺 DB 嘅在線歌詞快取
+           （lyrics_text 且 lyrics_online=1）先開始搜尋，錯詞唔會
+           留低再播返。清除要等 DB 完成先搜尋，免得清除請求遲到
+           連新搵返寫入嘅快取都清走。編輯 / 新加 / 匯出嘅快取、
+           中央同本地 .lrc 檔、逐首偏移（delay）全部保留；自動
+           搜尋唔行呢步、照用快取。清除失敗都照搜尋（畫面嗰份
+           在線詞已經清走），唔好因為 DB 出錯就冇得搵詞。 */
+        if(manual && !cacheCleared){
+          ++lyricFetchSeq; /* 作廢進行中嘅舊搜尋，唔俾佢套用返錯詞 */
+          if(tr._lyricsOnline){ tr._lyricsCache = null; tr._lyricsOnline = false; }
+          if(tr._lyricsSource === "online-cache" || tr._lyricsSource === "online"){
+            tr.lyrics = null; tr._lyricsSource = null;
+            showTrackLyrics();
+          }
+          setLyricStatus("正在搜尋歌詞…");
+          var N = window.MusicPlayerNative;
+          if(isNativeMode() && tr.path && N && N.clearOnlineLyricsCacheForSong){
+            var songPath = tr.path;
+            N.clearOnlineLyricsCacheForSong(songPath).then(function(){
+              refreshLyricCacheStats();
+              /* 清除期間用戶切咗歌就唔好喺新歌身上開搜尋。 */
+              if(tracks[current] && tracks[current].path === songPath)
+                fetchOnlineLyrics(true, true);
+            }).catch(function(){
+              if(tracks[current] && tracks[current].path === songPath)
+                fetchOnlineLyrics(true, true);
+            });
+            return;
+          }
         }
+        var seq = ++lyricFetchSeq;
         setLyricStatus("正在搜尋歌詞…");
         var title = tr.title || "", artist = tr.artist || "";
         /* 純文字延後 + 錯版本延後（v1.0.14，用戶要最好有動態）：
@@ -9050,6 +9181,13 @@
         applyLyricGlow();
       });
       setFill($("lyricGlowBright"), 100 / 2);
+      $("lyricGlowDuration").addEventListener("input", function(){
+        lyricGlowDuration = +this.value / 10;
+        $("lyricGlowDurationVal").textContent = lyricGlowDuration.toFixed(1) + " 秒";
+        setFill(this, (this.value - 2) / 28 * 100);
+        applyLyricGlow();
+      });
+      setFill($("lyricGlowDuration"), (9 - 2) / 28 * 100);
       applyLyricGlow();
       /* Player surfaces follow the current cover's dominant colour. */
       bindSwitch("swCoverAccent", true, function(v){
@@ -9658,7 +9796,7 @@
           var band = document.createElement("div");
           band.className = "eq-band";
           var inp = document.createElement("input");
-          inp.type = "range"; inp.min = -12; inp.max = 12; inp.step = 1; inp.value = 0;
+          inp.type = "range"; inp.min = -12; inp.max = 12; inp.step = 1; inp.value = 0; inp.setAttribute("data-default", "0");
           inp.setAttribute("aria-label", "均衡器 " + EQ_LABELS[i] + " Hz");
           var vv = document.createElement("span"); vv.className = "eq-v"; vv.textContent = "0";
           var ff = document.createElement("span"); ff.className = "eq-f"; ff.textContent = EQ_LABELS[i];
@@ -9676,6 +9814,32 @@
           band.appendChild(vv); band.appendChild(inp); band.appendChild(ff);
           wrap.appendChild(band);
           eqBandInputs.push(inp); eqBandVals.push(vv);
+        });
+      })();
+      /* v1.0.18：全部設定 slider 前面加 ↺ 重設掣（淨圖示，title
+         書面語）。預設值取 HTML value 屬性（defaultValue，還原
+         設定改 value 唔會改 defaultValue）；EQ band 動態生成，
+         用 data-default。撳掣設返預設再派 input + change，等
+         原本 handler 即時套用 + 通用持久化寫庫，唔使逐個接線。
+         底部播放欄音量 / 進度唔係設定 slider，唔加。 */
+      (function addSliderResets(){
+        var sliders = document.querySelectorAll('.set-slider input[type="range"], .slider-row input[type="range"], .eq-band input[type="range"]');
+        sliders.forEach(function(inp){
+          var def = inp.getAttribute("data-default");
+          if(def == null || def === "") def = inp.defaultValue;
+          if(def == null || def === "") return;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "slider-reset";
+          btn.textContent = "\u21BA";
+          btn.title = "重設為預設值";
+          btn.setAttribute("aria-label", "重設為預設值");
+          btn.addEventListener("click", function(){
+            inp.value = def;
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+            inp.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+          inp.parentNode.insertBefore(btn, inp);
         });
       })();
       function syncEqUI(){
@@ -10177,11 +10341,12 @@
       }
       function renderNativeDeviceList(list, devices){
         /* 三項式清單（用戶要求跟返以前）：Windows 預設喺最頂
-           （副題寫目前預設係邊部，跟隨模式有剔號），跟住每部
-           裝置逐項列出，目前系統預設嗰部有剔號同「系統預設」。 */
+           （副題寫目前預設係邊部），跟住每部裝置逐項列出。
+           剔號全清單淨係一個（用戶 2026-12-13 要求）：只喺目前
+           系統預設嗰部裝置度顯示，Windows 預設行唔再同時有剔。 */
         var def = null;
         devices.forEach(function(d){ if(d.is_default) def = d; });
-        list.appendChild(deviceRow("Windows 預設", def ? def.name : "", true, function(){
+        list.appendChild(deviceRow("Windows 預設", def ? def.name : "", false, function(){
           closeDevicePop();
         }));
         devices.forEach(function(d){

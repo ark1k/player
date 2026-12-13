@@ -619,6 +619,16 @@ fn clear_online_lyrics_cache_cmd(state: State<AppState>) -> Result<u64, String> 
     state.store.clear_online_lyrics_cache()
 }
 
+/// 清除單一首歌嘅在線歌詞快取（手動重新搜尋前硬清，v1.0.18）：
+/// 只清在線快取，編輯快取、中央 .lrc 同偏移唔受影響。
+#[tauri::command]
+fn clear_online_lyrics_cache_for_song_cmd(
+    song_path: String,
+    state: State<AppState>,
+) -> Result<u64, String> {
+    state.store.clear_online_lyrics_cache_for_song(&song_path)
+}
+
 /// 逐首歌詞同步偏移（秒，±10）：歌詞頁 +/- 掣即時寫庫。
 #[tauri::command]
 fn set_lyrics_offset_cmd(
@@ -1086,6 +1096,7 @@ fn main() {
             set_online_lyrics_cache_cmd,
             online_lyrics_cache_stats_cmd,
             clear_online_lyrics_cache_cmd,
+            clear_online_lyrics_cache_for_song_cmd,
             set_lyrics_offset_cmd,
             set_pinned_cover_cmd,
             delete_track_cmd,
@@ -1134,6 +1145,7 @@ fn main() {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
             // 寫唔入就退回 %APPDATA%/Music Player/lyrics/），等用戶一眼搵到。----
             let _ = lyrics::ensure_lyrics_dir();
+            audio_devices::start_audio_session_identity_thread();
             // ---- 系統匣 ----
             let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
             let show = MenuItem::with_id(app, "show", "顯示播放器", true, None::<&str>)?;

@@ -114,6 +114,7 @@
     setOnlineLyricsCache: function (songPath, text) { return invoke('set_online_lyrics_cache_cmd', { songPath: songPath, text: text }); },
     onlineLyricsCacheStats: function () { return invoke('online_lyrics_cache_stats_cmd'); },
     clearOnlineLyricsCache: function () { return invoke('clear_online_lyrics_cache_cmd'); },
+    clearOnlineLyricsCacheForSong: function (songPath) { return invoke('clear_online_lyrics_cache_for_song_cmd', { songPath: songPath }); },
     // 逐首歌詞同步偏移（秒，±10）。
     setLyricsOffset: function (songPath, offset) { return invoke('set_lyrics_offset_cmd', { songPath: songPath, offset: offset }); },
     setPinnedCover: function (songPath, coverPath) { return invoke('set_pinned_cover_cmd', { songPath: songPath, coverPath: coverPath }); },

@@ -340,6 +340,22 @@ impl Store {
         Ok(n as u64)
     }
 
+    /// 清除單一首歌嘅在線歌詞快取（手動重新搜尋前硬清，v1.0.18）：
+    /// 只清 lyrics_online=1 嗰份，編輯 / 新加 / 匯出嘅快取
+    /// （lyrics_online=0）、中央 .lrc 檔同逐首偏移（lyrics_offset）
+    /// 全部唔掂。回傳清走咗幾多列（0 或 1）。
+    pub fn clear_online_lyrics_cache_for_song(&self, song_path: &str) -> Result<u64, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let n = conn
+            .execute(
+                "UPDATE tracks SET lyrics_text=NULL, lyrics_online=0
+                 WHERE path=?1 AND lyrics_online=1 AND lyrics_text IS NOT NULL",
+                params![song_path],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(n as u64)
+    }
+
     /// 逐首歌詞同步偏移（秒）：夾喺 ±10，0 就存 NULL（冇偏移）。
     /// 已移除出音樂庫嘅歌唔寫，免得建返一列令首歌復活。
     pub fn set_lyrics_offset(&self, song_path: &str, offset: f64) -> Result<(), String> {
@@ -876,6 +892,21 @@ mod tests {
         assert_eq!(store.clear_online_lyrics_cache().unwrap(), 1);
         let tracks = store.load_tracks().unwrap();
         assert!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_text.is_none());
+        assert_eq!(
+            tracks.iter().find(|t| t.path == b).unwrap().lyrics_text.as_deref(),
+            Some("[00:01.00]edited\n")
+        );
+        // 逐首硬清在線快取（v1.0.18 手動重新搜尋）：只清嗰首嘅
+        // 在線快取，編輯快取同偏移保留。
+        store.set_online_lyrics_cache(a, "[00:03.00]online2\n").unwrap();
+        store.set_lyrics_offset(a, 2.5).unwrap();
+        assert_eq!(store.clear_online_lyrics_cache_for_song(a).unwrap(), 1);
+        assert_eq!(store.clear_online_lyrics_cache_for_song(a).unwrap(), 0);
+        assert_eq!(store.clear_online_lyrics_cache_for_song(b).unwrap(), 0);
+        let tracks = store.load_tracks().unwrap();
+        let ta = tracks.iter().find(|t| t.path == a).unwrap();
+        assert!(ta.lyrics_text.is_none());
+        assert_eq!(ta.lyrics_offset, Some(2.5));
         assert_eq!(
             tracks.iter().find(|t| t.path == b).unwrap().lyrics_text.as_deref(),
             Some("[00:01.00]edited\n")
