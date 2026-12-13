@@ -804,7 +804,7 @@ fn list_audio_devices_cmd() -> Result<Vec<audio_devices::AudioDevice>, String> {
 /// 切換 Windows 預設輸出裝置（v1.0.15，免咪高峰授權）。
 /// 非同步指令：COM 呼叫唔阻塞主執行緒。
 #[tauri::command]
-async fn set_default_audio_device_cmd(device_id: String) -> Result<(), String> {
+async fn set_default_audio_device_cmd(device_id: String) -> Result<String, String> {
     audio_devices::set_default_audio_device(&device_id)
 }
 

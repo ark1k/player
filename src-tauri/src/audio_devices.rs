@@ -325,10 +325,16 @@ mod win {
         data4: [0x9C, 0x72, 0x43, 0x0F, 0x29, 0x02, 0x90, 0xC8],
     };
     const E_CONSOLE: u32 = 0;
+    const E_COMMUNICATIONS: u32 = 2;
 
     /// IPolicyConfig::SetDefaultEndpoint（vtable 13，Win7+ 變體；
-    /// Vista 變體係 12，唔支援咁舊）。設 eConsole + eMultimedia。
-    pub fn set_default_render_device(device_id: &str) -> Result<(), String> {
+    /// Vista 變體係 12，唔支援咁舊）。三個 role 全設
+    /// （eConsole / eMultimedia / eCommunications）：WebView2
+    /// 音訊串流用邊個 role 唔保證，淨設兩個有機會切咗系統
+    /// 預設但串流仲跟舊裝置。設完再讀返預設裝置驗證，
+    /// 唔好 SetDefaultEndpoint 回 S_OK 就當成功——用戶實測
+    /// 撳完冇反應，舊版又吞咗 HRESULT 冇得查。
+    pub fn set_default_render_device(device_id: &str) -> Result<String, String> {
         unsafe {
             let hr_init = CoInitializeEx(null_mut(), COINIT_MULTITHREADED);
             let need_uninit = hr_init == S_OK || hr_init == 1;
@@ -340,7 +346,35 @@ mod win {
         }
     }
 
-    unsafe fn set_default_inner(device_id: &str) -> Result<(), String> {
+    unsafe fn set_default_inner(device_id: &str) -> Result<String, String> {
+        // 先驗證 endpoint id 真係存在（IMMDeviceEnumerator::
+        // GetDevice，vtable 5）：id 格式 / 裝置已拔走嗰陣
+        // SetDefaultEndpoint 可能靜默唔生效，呢度先捉到。
+        let mut enum_ptr: *mut c_void = null_mut();
+        let hr = CoCreateInstance(
+            &CLSID_MMDEVICE_ENUMERATOR,
+            null_mut(),
+            CLSCTX_ALL,
+            &IID_IMMDEVICE_ENUMERATOR,
+            &mut enum_ptr,
+        );
+        if hr != S_OK || enum_ptr.is_null() {
+            return Err(format!("無法建立裝置列舉器（HRESULT {:#010x}）", hr as u32));
+        }
+        let enumerator = ComPtr(enum_ptr);
+        let wide: Vec<u16> = device_id.encode_utf16().chain(std::iter::once(0)).collect();
+        let get_device: unsafe extern "system" fn(*mut c_void, *const u16, *mut *mut c_void) -> HResult =
+            std::mem::transmute(enumerator.vtbl_fn(5));
+        let mut dev_ptr: *mut c_void = null_mut();
+        let hr = get_device(enumerator.as_ptr(), wide.as_ptr(), &mut dev_ptr);
+        if hr != S_OK || dev_ptr.is_null() {
+            return Err(format!(
+                "找不到目標輸出裝置（GetDevice HRESULT {:#010x}，id={}）",
+                hr as u32, device_id
+            ));
+        }
+        drop(ComPtr(dev_ptr));
+
         let mut ptr: *mut c_void = null_mut();
         let hr = CoCreateInstance(
             &CLSID_POLICY_CONFIG_CLIENT,
@@ -355,14 +389,62 @@ mod win {
         let policy = ComPtr(ptr);
         let set_default: unsafe extern "system" fn(*mut c_void, *const u16, u32) -> HResult =
             std::mem::transmute(policy.vtbl_fn(13));
-        let wide: Vec<u16> = device_id.encode_utf16().chain(std::iter::once(0)).collect();
-        for role in [E_CONSOLE, E_MULTIMEDIA] {
+        let mut role_results = Vec::new();
+        for (role, label) in [
+            (E_CONSOLE, "eConsole"),
+            (E_MULTIMEDIA, "eMultimedia"),
+            (E_COMMUNICATIONS, "eCommunications"),
+        ] {
             let hr = set_default(policy.as_ptr(), wide.as_ptr(), role);
+            role_results.push(format!("{}={:#010x}", label, hr as u32));
             if hr != S_OK {
-                return Err(format!("切換輸出裝置失敗（HRESULT {:#010x}）", hr as u32));
+                return Err(format!(
+                    "切換輸出裝置失敗（{}，id={}）",
+                    role_results.join("，"),
+                    device_id
+                ));
             }
         }
-        Ok(())
+        // 驗證：等系統套用完，讀返 eMultimedia 預設係咪真係
+        // 變咗目標裝置。唔係就如實回錯誤連實際預設 id，
+        // 前端寫入診斷行，用戶截圖就知邊一環。
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let get_default: unsafe extern "system" fn(
+            *mut c_void,
+            u32,
+            u32,
+            *mut *mut c_void,
+        ) -> HResult = std::mem::transmute(enumerator.vtbl_fn(4));
+        let mut default_ptr: *mut c_void = null_mut();
+        let hr = get_default(
+            enumerator.as_ptr(),
+            E_RENDER,
+            E_MULTIMEDIA,
+            &mut default_ptr,
+        );
+        if hr != S_OK || default_ptr.is_null() {
+            return Err(format!(
+                "已呼叫切換但讀不回預設裝置（{}；GetDefaultAudioEndpoint HRESULT {:#010x}）",
+                role_results.join("，"),
+                hr as u32
+            ));
+        }
+        let default_device = ComPtr(default_ptr);
+        let actual_id = read_device(&default_device, "")
+            .map(|d| d.id)
+            .unwrap_or_default();
+        if actual_id != device_id {
+            return Err(format!(
+                "切換未生效：系統預設仍是 {}（{}，目標 id={}）",
+                actual_id,
+                role_results.join("，"),
+                device_id
+            ));
+        }
+        Ok(format!(
+            "已驗證系統預設變為目標裝置（{}）",
+            role_results.join("，")
+        ))
     }
 }
 
@@ -381,7 +463,7 @@ pub fn list_audio_devices() -> Result<Vec<AudioDevice>, String> {
 
 /// 將指定裝置設做 Windows 預設輸出（免咪高峰授權）。
 /// 非 Windows 回錯誤，前端如實提示。
-pub fn set_default_audio_device(device_id: &str) -> Result<(), String> {
+pub fn set_default_audio_device(device_id: &str) -> Result<String, String> {
     #[cfg(windows)]
     {
         win::set_default_render_device(device_id)
