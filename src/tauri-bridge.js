@@ -132,6 +132,9 @@
     saveBackgroundImage: function (dataUrl) { return invoke('save_background_image_cmd', { dataUrl: dataUrl }); },
     clearBackgroundImage: function () { return invoke('clear_background_image_cmd'); },
     getAppDiag: function () { return invoke('get_app_diag_cmd'); },
+    // 安裝完整性檢查（設定 → 診斷「檢查更新」一併跑）+ 開最新版下載頁。
+    installIntegrity: function () { return invoke('install_integrity_cmd'); },
+    openLatestRelease: function () { return invoke('open_latest_release_cmd'); },
     noteHtml5Drop: function (count, firstName) { return invoke('note_html5_drop_cmd', { count: count, firstName: firstName }); },
     // Windows 播放裝置原生列舉（WASAPI）：真名 + 預設標記。
     listAudioDevices: function () { return invoke('list_audio_devices_cmd'); },

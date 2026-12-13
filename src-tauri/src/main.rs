@@ -337,6 +337,75 @@ fn get_app_diag_cmd(state: State<AppState>) -> AppDiag {
     }
 }
 
+/// 安裝完整性檢查結果（v1.0.17，設定 → 診斷「檢查更新」一併跑）。
+/// 只查得到「截斷 / 半套安裝」呢類硬傷：exe 大細異常細、必要檔案
+/// 唔見、前端同 Rust 版本對唔上、上次更新中斷留低嘅 .old。前端係
+/// 內嵌喺 exe 入面，舊 exe 就係舊介面，updater 會再 offer 更新，
+/// 所以唔使亦唔應該喺呢度扮查到「版本係咪最新」——嗰樣交返
+/// updater check()。唔加 sha2 依賴：冇官方 hash 可對照，計 hash
+/// 冇得驗證真偽，唔扮有。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct InstallIntegrity {
+    /// Rust 側編譯版本（Cargo.toml），前端同自己嘅 UI 版本字串對照。
+    version: String,
+    exe_path: String,
+    exe_size: u64,
+    /// exe 修改時間（unix 秒），查唔到回 None。
+    exe_modified_secs: Option<u64>,
+    /// 必要檔案齊唔齊（missing 為空即 true）。
+    files_ok: bool,
+    missing: Vec<String>,
+    /// exe 旁邊有冇上次更新中斷留低嘅 music-player.exe.old。
+    leftover_old: bool,
+}
+
+#[tauri::command]
+fn install_integrity_cmd() -> InstallIntegrity {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let meta = std::fs::metadata(&exe).ok();
+    let exe_size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    let exe_modified_secs = meta
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    let dir = exe.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+    // Tauri NSIS 安裝出嚟就係 exe + uninstall.exe 兩個檔（WebView2
+    // 用 downloadBootstrapper，冇 WebView2Loader.dll 要查，查咗會
+    // 誤報）。本機開發 / target 目錄直接行嗰陣冇 uninstall.exe，
+    // 前端會用軟性措辭講明可忽略。
+    let mut missing = Vec::new();
+    if !dir.join("uninstall.exe").is_file() {
+        missing.push("uninstall.exe".to_string());
+    }
+    InstallIntegrity {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        exe_path: exe.to_string_lossy().to_string(),
+        exe_size,
+        exe_modified_secs,
+        files_ok: missing.is_empty(),
+        missing,
+        leftover_old: dir.join("music-player.exe.old").is_file(),
+    }
+}
+
+/// 開最新版下載頁（完整性檢查有警告嗰陣前端先顯示個掣）。
+/// URL 寫死喺 Rust，唔收前端傳入嘅任意網址。
+#[tauri::command]
+fn open_latest_release_cmd() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg("https://github.com/ark1k/player/releases/latest")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("此平台不支援開啟下載頁".to_string())
+    }
+}
+
 /// 自訂背景圖：前端將 FileReader 讀出嘅 data URL 傳入，Rust 複製到
 /// %APPDATA%/Music Player/backgrounds/custom-bg.<ext> 永久儲存，
 /// 回傳絕對路徑；前端再將呢條路徑存入設定 player.bg_image。
@@ -1057,7 +1126,9 @@ fn main() {
             decode_audio_cmd,
             reveal_in_explorer_cmd,
             check_folder_covers_cmd,
-            repair_covers_cmd
+            repair_covers_cmd,
+            install_integrity_cmd,
+            open_latest_release_cmd
         ])
         .setup(|app| {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
