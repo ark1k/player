@@ -15,6 +15,7 @@
 //! 在原生掃描時提供每首歌、每張圖所屬的 `folder`，令規則有正確輸入。
 
 use lofty::file::AudioFile;
+use lofty::picture::PictureType;
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
 use lofty::tag::Accessor;
@@ -63,6 +64,10 @@ pub struct TrackMeta {
     /// （檔名由歌曲路徑雜湊得出，同一首歌永遠是同一檔案）。
     /// 無內嵌封面時為 None，前端改用資料夾封面規則。
     pub cover_path: Option<String>,
+    /// 封面診斷（v1.0.14）：內嵌封面讀到咩 / 點解讀唔到，俾前端
+    /// 「設定 → 診斷 → 資料夾封面診斷」顯示，唔再靜默失敗。
+    #[serde(default)]
+    pub cover_diag: Option<String>,
     /// 同資料夾、同檔名的 .lrc/.txt 歌詞檔內容（有則填入）。
     pub lyrics_text: Option<String>,
 }
@@ -164,24 +169,74 @@ pub fn read_track_meta(path: &Path) -> TrackMeta {
         bitrate_kbps: None,
         has_embedded_cover: false,
         cover_path: None,
+        cover_diag: None,
         lyrics_text: None,
     };
-    if let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) {
-        let props = tagged.properties();
-        meta.duration_secs = Some(props.duration().as_secs_f64());
-        meta.sample_rate_hz = props.sample_rate();
-        meta.bit_depth = props.bit_depth();
-        meta.bitrate_kbps = normalize_bitrate_kbps(props.audio_bitrate());
-        if let Some(tag) = tagged.primary_tag() {
-            meta.title = tag.title().map(|t| t.to_string());
-            meta.artist = tag.artist().map(|t| t.to_string());
-            meta.album = tag.album().map(|t| t.to_string());
-        }
-        if let Some(tag) = tagged.primary_tag() {
-            if let Some(pic) = tag.pictures().iter().find(|pic| !pic.data().is_empty()) {
-                meta.has_embedded_cover = true;
-                meta.cover_path = write_embedded_cover(path, pic.data(), &pic.mime_type().map(|m| m.to_string()).unwrap_or_default());
+    match Probe::open(path).and_then(|p| p.read()) {
+        Ok(tagged) => {
+            let props = tagged.properties();
+            meta.duration_secs = Some(props.duration().as_secs_f64());
+            meta.sample_rate_hz = props.sample_rate();
+            meta.bit_depth = props.bit_depth();
+            meta.bitrate_kbps = normalize_bitrate_kbps(props.audio_bitrate());
+            if let Some(tag) = tagged.primary_tag() {
+                meta.title = tag.title().map(|t| t.to_string());
+                meta.artist = tag.artist().map(|t| t.to_string());
+                meta.album = tag.album().map(|t| t.to_string());
             }
+            /* v1.0.14 修內嵌封面靜默失敗：舊版淨查 primary_tag 第一張
+               非空圖。MP3 有 ID3v2 APIC + APE/ID3v1、FLAC 黐住 ID3
+               嗰陣，封面可能喺第二個標籤；第一張圖亦可能係歌手圖/
+               背面/細圖示而唔係正面封面。而家查晒所有標籤，優先
+               CoverFront，逐張驗 magic bytes 認唔認到係真圖檔，
+               認唔到就試下一張；全部唔得先至冇封面，並寫明原因
+               入 cover_diag 俾診斷頁顯示。 */
+            let mut pics: Vec<&lofty::picture::Picture> = tagged
+                .tags()
+                .iter()
+                .flat_map(|t| t.pictures().iter())
+                .filter(|pic| !pic.data().is_empty())
+                .collect();
+            pics.sort_by_key(|pic| match pic.pic_type() {
+                PictureType::CoverFront => 0,
+                PictureType::Other => 1,
+                _ => 2,
+            });
+            if pics.is_empty() {
+                meta.cover_diag = Some("冇內嵌封面（所有標籤都冇圖片）".to_string());
+            } else {
+                let mut last_err = String::new();
+                for pic in &pics {
+                    let mime = pic.mime_type().map(|m| m.to_string()).unwrap_or_default();
+                    match write_embedded_cover(path, pic.data(), &mime) {
+                        Some(cp) => {
+                            meta.has_embedded_cover = true;
+                            meta.cover_diag = Some(format!(
+                                "內嵌封面 OK（{}，{} bytes，{} 張候選圖）",
+                                image_ext_of(pic.data(), &mime),
+                                pic.data().len(),
+                                pics.len()
+                            ));
+                            meta.cover_path = Some(cp);
+                            break;
+                        }
+                        None => {
+                            last_err = format!(
+                                "內嵌圖寫唔入縮圖快取或格式認唔到（mime={}，{} bytes，開頭 {:02x?}）",
+                                if mime.is_empty() { "冇標明" } else { &mime },
+                                pic.data().len(),
+                                &pic.data()[..pic.data().len().min(4)]
+                            );
+                        }
+                    }
+                }
+                if meta.cover_path.is_none() {
+                    meta.cover_diag = Some(last_err);
+                }
+            }
+        }
+        Err(e) => {
+            meta.cover_diag = Some(format!("標籤讀取失敗：{e}"));
         }
     }
     meta
@@ -205,29 +260,68 @@ pub fn thumb_cache_dir() -> PathBuf {
     }
 }
 
-fn write_embedded_cover(song_path: &Path, data: &[u8], mime: &str) -> Option<String> {
-    let ext = if mime.contains("png") {
+/// 由 magic bytes 認圖檔格式（唔信標籤入面嘅 mime 字串：好多
+/// MP3 APIC 嘅 mime 寫錯 / 空白，舊版一律當 jpg 寫入，PNG/BMP
+/// 數據入咗 .jpg 檔，WebView 有時解唔到就灰格）。認唔到回 None，
+/// 呼叫方試下一張候選圖，唔好寫爛檔出嚟扮有封面。
+pub fn image_ext_of(data: &[u8], mime: &str) -> &'static str {
+    if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "jpg"
+    } else if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "png"
+    } else if data.len() >= 12 && &data[0..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        "webp"
+    } else if data.starts_with(b"GIF8") {
+        "gif"
+    } else if data.starts_with(b"BM") {
+        "bmp"
+    } else if mime.contains("png") {
         "png"
     } else if mime.contains("webp") {
         "webp"
-    } else {
+    } else if mime.contains("gif") {
+        "gif"
+    } else if mime.contains("bmp") {
+        "bmp"
+    } else if mime.contains("jpeg") || mime.contains("jpg") {
         "jpg"
-    };
+    } else {
+        ""
+    }
+}
+
+fn write_embedded_cover(song_path: &Path, data: &[u8], mime: &str) -> Option<String> {
+    let ext = image_ext_of(data, mime);
+    if ext.is_empty() || data.len() < 16 {
+        return None;
+    }
+    /* 檔名 = 歌曲路徑雜湊 + 封面內容雜湊：封面換咗（或者舊縮圖
+       爛咗）會寫去新檔名，前端 URL 跟住變，唔會俾瀏覽器快取 /
+       舊檔「大小相同就唔重寫」嘅負快取擋住（舊版同大小唔重寫，
+       爛檔同大小就永遠灰格，撳刷新都唔好返）。 */
     let mut h = DefaultHasher::new();
     song_path.to_string_lossy().hash(&mut h);
-    let name = format!("{:016x}.{}", h.finish(), ext);
+    let song_hash = h.finish();
+    let mut h2 = DefaultHasher::new();
+    data.hash(&mut h2);
+    let name = format!("{:016x}-{:016x}.{}", song_hash, h2.finish(), ext);
     let dir = thumb_cache_dir();
     if std::fs::create_dir_all(&dir).is_err() {
         return None;
     }
     let out = dir.join(name);
-    // 已存在且大小相同就不用重寫。
     if let Ok(m) = std::fs::metadata(&out) {
         if m.len() as usize == data.len() {
             return Some(out.to_string_lossy().to_string());
         }
     }
-    std::fs::write(&out, data).ok()?;
+    /* 先寫暫存再改名，寫一半斷電唔會留低半截爛檔扮完整封面。 */
+    let tmp = dir.join(format!(".tmp-{}-{}.{}", song_hash, std::process::id(), ext));
+    std::fs::write(&tmp, data).ok()?;
+    if std::fs::rename(&tmp, &out).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        std::fs::write(&out, data).ok()?;
+    }
     Some(out.to_string_lossy().to_string())
 }
 
@@ -361,12 +455,80 @@ mod tests {
     }
 
     #[test]
+    fn image_ext_uses_magic_bytes_not_mime() {
+        assert_eq!(image_ext_of(b"\xff\xd8\xff\xe0xxxxxxxxxxxx", "image/png"), "jpg");
+        assert_eq!(image_ext_of(b"\x89PNG\r\n\x1a\nxxxxxxxx", ""), "png");
+        assert_eq!(image_ext_of(b"RIFFxxxxWEBPxxxx", ""), "webp");
+        assert_eq!(image_ext_of(b"GIF89axxxxxxxxxx", ""), "gif");
+        assert_eq!(image_ext_of(b"BMxxxxxxxxxxxxxx", ""), "bmp");
+        assert_eq!(image_ext_of(b"not an image at all", ""), "");
+        assert_eq!(image_ext_of(b"not an image at all", "image/jpeg"), "jpg");
+    }
+
+    #[test]
+    fn mp3_id3_apic_embedded_cover_is_extracted() {
+        // 砌一個真 ID3v2.3 MP3（TIT2 + APIC 正面封面 JPEG）+ MPEG frame，
+        // 驗證 read_track_meta 抽到內嵌封面（用戶 Marcia MP3 嗰種情況）。
+        fn frame(id: &str, body: &[u8]) -> Vec<u8> {
+            let mut v = id.as_bytes().to_vec();
+            v.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            v.extend_from_slice(&[0, 0]);
+            v.extend_from_slice(body);
+            v
+        }
+        let mut tit2 = vec![3u8];
+        tit2.extend_from_slice("紅に染まる恋の花".as_bytes());
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0];
+        jpeg.extend_from_slice(&[0x11u8; 200]);
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        let mut apic = vec![0u8];
+        apic.extend_from_slice(b"image/jpeg\0");
+        apic.push(3); // CoverFront
+        apic.push(0); // 空描述
+        apic.extend_from_slice(&jpeg);
+        let mut tag = frame("TIT2", &tit2);
+        tag.extend(frame("APIC", &apic));
+        let size = tag.len();
+        let mut mp3 = b"ID3".to_vec();
+        mp3.extend_from_slice(&[3, 0, 0]);
+        mp3.extend_from_slice(&[
+            ((size >> 21) & 0x7F) as u8,
+            ((size >> 14) & 0x7F) as u8,
+            ((size >> 7) & 0x7F) as u8,
+            (size & 0x7F) as u8,
+        ]);
+        mp3.extend_from_slice(&tag);
+        for _ in 0..20 {
+            let mut f = vec![0xFF, 0xFB, 0x90, 0x00];
+            f.resize(417, 0);
+            mp3.extend_from_slice(&f);
+        }
+        let dir = std::env::temp_dir().join("mp-test-apic");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let song = dir.join("01. Marcia - song.mp3");
+        std::fs::write(&song, &mp3).unwrap();
+        std::fs::write(dir.join("cover.jpg"), &jpeg).unwrap();
+        let meta = read_track_meta(&song);
+        assert_eq!(meta.title.as_deref(), Some("紅に染まる恋の花"));
+        assert!(meta.has_embedded_cover, "diag: {:?}", meta.cover_diag);
+        let cp = meta.cover_path.expect("cover_path");
+        assert!(cp.ends_with(".jpg"), "{cp}");
+        assert_eq!(std::fs::read(&cp).unwrap(), jpeg);
+        let imgs = list_folder_images(&[dir.to_string_lossy().to_string()]);
+        assert_eq!(imgs.len(), 1);
+        assert!(imgs[0].is_generic_cover);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn embedded_cover_path_is_deterministic_for_a_song() {
         // 注意：store 的測試會在同一進程改 APPDATA，所以這裡只比較檔名
         // （雜湊部分），不比較完整目錄，避免測試互相干擾。
         let p = Path::new("D:\\Music\\AlbumA\\song.flac");
-        let a = write_embedded_cover(p, b"fake-bytes", "image/jpeg");
-        let b = write_embedded_cover(p, b"fake-bytes", "image/jpeg");
+        let fake: &[u8] = b"\xff\xd8\xff\xe0fake-jpeg-data-0123456789";
+        let a = write_embedded_cover(p, fake, "image/jpeg");
+        let b = write_embedded_cover(p, fake, "image/jpeg");
         let name = |s: &Option<String>| {
             s.as_ref().map(|v| Path::new(v).file_name().unwrap().to_string_lossy().to_string())
         };

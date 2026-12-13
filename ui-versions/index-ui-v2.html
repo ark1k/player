@@ -666,7 +666,13 @@
         position:absolute;top:6px;right:2px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:8px;
         opacity:0;transform:translateX(14px);pointer-events:none;transition:opacity .25s ease,transform .3s var(--ease-out);
       }
-      #paneLyrics:hover .lyric-tools,#paneLyrics:focus-within .lyric-tools{opacity:1;transform:none;pointer-events:auto}
+      /* v1.0.14 用戶要求：hover 區域淨係留返歌詞區（.lyric-stage，
+         即右邊歌詞文字嗰版）。之前 #paneLyrics:hover 成頁都觸發，
+         滑鼠喺左邊封面 / 歌名都彈工具出嚟。而家淨係移入歌詞區先
+         浮現；工具本身喺 .lyric-stage 入面，移上工具仍然保持顯示。
+         focus-within 同理收窄到歌詞區。觸控裝置（hover:none）
+         維持常駐顯示，唔受影響。 */
+      #paneLyrics .lyric-stage:hover .lyric-tools,#paneLyrics .lyric-stage:focus-within .lyric-tools{opacity:1;transform:none;pointer-events:auto}
       .lyric-tools .mini-btn{box-shadow:0 8px 24px rgba(0,0,0,.35)}
       /* 同步歌詞跟隨捲動圓形掣（v1.0.11 純文字自動捲動掣，
          v1.0.12 改畀同步歌詞用，純文字自動捲動功能已刪除）：
@@ -681,7 +687,7 @@
         transition:opacity .25s ease,transform .3s var(--ease-out),background .15s ease,color .15s ease;
       }
       .lyric-follow-btn.show{display:inline-flex}
-      #paneLyrics:hover .lyric-follow-btn.show,#paneLyrics:focus-within .lyric-follow-btn.show{opacity:1;transform:none;pointer-events:auto}
+      #paneLyrics .lyric-stage:hover .lyric-follow-btn.show,#paneLyrics .lyric-stage:focus-within .lyric-follow-btn.show{opacity:1;transform:none;pointer-events:auto}
       .lyric-follow-btn:hover{background:var(--surface-3);color:var(--text)}
       .lyric-follow-btn.on{background:linear-gradient(120deg,var(--accent),var(--accent-2));color:var(--accent-ink);border-color:transparent}
       .lyric-follow-btn svg{width:20px;height:20px}
@@ -1579,7 +1585,7 @@
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">支援的音樂格式</div><div class="set-row-desc">支援 FLAC、MP3、WAV、OGG、M4A（AAC 編碼）、AAC、Opus、AIFF 等瀏覽器可播放的格式；ALAC 編碼的 M4A 因瀏覽器核心無法解碼而不能播放。</div></div></div>
                 <div class="set-subhead">快速開始（使用教學）</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入歌曲</div><div class="set-row-desc">點擊主畫面右上方的「加入歌曲」選取音樂檔案，或點擊「加入整個資料夾」選取整個資料夾（包括子資料夾）。亦可以直接將檔案或整個資料夾拖放到頁面上加入，效果與使用按鈕相同；Windows 版拖放由系統直接處理，不會彈出上傳確認。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">資料夾封面</div><div class="set-row-desc">所有封面配對都以資料夾為範圍：每張圖片只會套用到與它同一個資料夾內的歌曲，絕不會跨資料夾共用。圖片所屬的資料夾以它的相對路徑（webkitRelativePath）的目錄部分判斷；圖片沒有相對路徑時，就以該次單獨加入所釘住那首歌的資料夾為準。成個資料夾一次過加入時亦一樣，只會在同一個資料夾內配對。如果歌曲本身沒有內嵌封面，封面會按每首歌檔案內的專輯標籤套用，不會一次過套用到全部歌曲：圖片檔名與專輯名稱相同，會套用到同一資料夾內該專輯的歌曲；cover.jpg、folder.jpg、album.jpg、front.jpg 等通用封面，只會套用到該資料夾內唯一的專輯。沒有專輯標籤的單曲只會使用同一資料夾內與自己檔名相同的圖片，否則保持無封面，不會共用其他歌曲或其他資料夾的圖片。如果圖片是在歌曲加入之後才單獨加入（該次沒有同時加入歌曲），會當作一次獨立的設定動作，只套用到該圖片自己資料夾內的一首歌：當時有點選而又同資料夾的歌曲就套到該首，否則套到同資料夾內正在播放的一首；若該首已經有單獨加入的圖片，就會改為套到同資料夾內最新加入而未有專屬圖片的歌曲。所以兩張不同的圖片即使同名（例如都叫 cover.jpg），只要分別位於不同資料夾，分開加入時就會各自套用到自己資料夾的那首歌，各自保留自己那張圖：不會被當作重複而忽略，先前歌曲的封面亦不會被撤銷、覆蓋或改走。已套用的圖片之後再加入其他歌曲，既不會消失，亦不會共用。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">資料夾封面</div><div class="set-row-desc">所有封面配對都以資料夾為範圍：每張圖片只會套用到與它同一個資料夾內的歌曲，絕不會跨資料夾共用。圖片所屬的資料夾以它的相對路徑（webkitRelativePath）的目錄部分判斷；圖片沒有相對路徑時，就以該次單獨加入所釘住那首歌的資料夾為準。成個資料夾一次過加入時亦一樣，只會在同一個資料夾內配對。如果歌曲本身沒有內嵌封面，封面會按每首歌檔案內的專輯標籤套用，不會一次過套用到全部歌曲：圖片檔名與專輯名稱相同，會套用到同一資料夾內該專輯的歌曲；cover.jpg、folder.jpg、album.jpg、front.jpg 等通用封面，會套用到同一資料夾內沒有內嵌封面的歌曲（包括沒有專輯標籤的歌曲）；歌曲本身有內嵌封面時，內嵌封面優先，不會被通用封面蓋過。通用封面只在同一個資料夾內生效，不會套用到子資料夾或其他資料夾的歌曲。如果圖片是在歌曲加入之後才單獨加入（該次沒有同時加入歌曲），會當作一次獨立的設定動作，只套用到該圖片自己資料夾內的一首歌：當時有點選而又同資料夾的歌曲就套到該首，否則套到同資料夾內正在播放的一首；若該首已經有單獨加入的圖片，就會改為套到同資料夾內最新加入而未有專屬圖片的歌曲。所以兩張不同的圖片即使同名（例如都叫 cover.jpg），只要分別位於不同資料夾，分開加入時就會各自套用到自己資料夾的那首歌，各自保留自己那張圖：不會被當作重複而忽略，先前歌曲的封面亦不會被撤銷、覆蓋或改走。已套用的圖片之後再加入其他歌曲，既不會消失，亦不會共用。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">檔案只在本機播放</div><div class="set-row-desc">所有檔案只會在你的裝置上播放，不會上傳到任何伺服器。播放器不會複製或儲存歌曲檔案本身；Windows 版會將歌曲路徑與標籤記入本機音樂庫（%APPDATA%\Music Player\library.db），關閉程式後重開仍在，讚好的歌曲、播放清單與設定亦會保留。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌曲資訊</div><div class="set-row-desc">歌曲列表會顯示格式；取樣率（kHz）、位深（bit）與位元率（kbps）會顯示在全屏播放頁的封面下方標籤。播放器會先讀取檔案內嵌的歌名、歌手、專輯與封面資料；檔案沒有這些資料時，會以檔案名拆分歌名與歌手。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord Rich Presence</div><div class="set-row-desc">在「設定 → Discord」開啟後，個人資料卡預覽會即時跟隨目前歌曲、歌手、專輯、封面與進度，並可自訂狀態文本、應用程式名稱、卡片每一行、徽章與是否顯示時間。Windows 版要先去 discord.com/developers 建立 Application，將 Client ID 填入「設定 → Discord」，再喺 Discord 開住「以狀態訊息顯示目前活動」，先會喺個人檔案顯示；連接狀態見「設定 → 診斷 → Discord 連接」。</div></div></div>
@@ -1595,13 +1601,13 @@
                 <div class="set-subhead">歌曲列表操作</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">選擇與播放</div><div class="set-row-desc">在歌曲列表點按一下只會選擇該歌曲並高亮顯示，點按兩下才會開始播放，避免誤觸。點按列表空白位置可取消所有選取（包括多選）。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">排序與調整次序</div><div class="set-row-desc">歌曲列表右上方可以選擇排序方式：自訂順序（預設，即原本的次序）、最近新增（最新加入的排最前）、歌名、歌手或專輯。播放的下一首、上一首與「接下來播放」會跟隨目前顯示的次序；開啟隨機播放時亦會以目前列表洗牌。拖動調整次序只在「自訂順序」時可用：在自訂順序按住整首歌曲上下拖動即可改變位置，其他歌曲會平滑讓開；ui_V2 亦可拖動專輯標題將整張專輯一齊搬位（點擊標題則是選取整張專輯）。在播放清單檢視中拖動，只會調整該清單內的次序；全部歌曲的次序亦會儲存，重新開啟後保留。排序選擇會儲存，重新開啟程式後保留。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">重新整理與右鍵選單</div><div class="set-row-desc">視窗頂欄「重新整理」按鈕（次序為返回、前往、重新整理、設定）會重新讀取音樂庫並重掃已知資料夾，磁碟上新增的歌曲會出現，已移除的歌曲不會因此復活。重新整理後亦會檢查沒有封面的歌曲所屬資料夾，如有 cover、folder、front 等圖檔（jpg、jpeg、png、webp）會按資料夾範圍規則補上封面；已有封面的歌曲不受影響，亦不會清除封面快取。右鍵選單只保留兩個位置：在歌曲上按右鍵會開啟與「…」按鈕相同的歌曲選單；在側欄播放清單範圍按右鍵可新增播放清單，在自訂播放清單上按右鍵亦可刪除該播放清單。其他位置按右鍵不會顯示選單；搜尋、改名等文字輸入框則保留系統的編輯選單，方便貼上文字。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">重新整理與右鍵選單</div><div class="set-row-desc">視窗頂欄「重新整理」按鈕（次序為返回、前往、重新整理、設定）會重新讀取音樂庫並重掃已知資料夾，磁碟上新增的歌曲會出現，已移除的歌曲不會因此復活。重新整理後亦會檢查沒有封面的歌曲所屬資料夾，如有 cover、folder、front 等圖檔（jpg、jpeg、png、webp、gif，檔名大細楷不拘）會按資料夾範圍規則補上封面，圖檔須與歌曲在同一個資料夾（子資料夾不計）；已有封面（包括內嵌封面）的歌曲不受影響，亦不會清除封面快取。檢查結果可在「設定 → 診斷 → 資料夾封面診斷」查看。右鍵選單只保留兩個位置：在歌曲上按右鍵會開啟與「…」按鈕相同的歌曲選單；在側欄播放清單範圍按右鍵可新增播放清單，在自訂播放清單上按右鍵亦可刪除該播放清單。其他位置按右鍵不會顯示選單；搜尋、改名等文字輸入框則保留系統的編輯選單，方便貼上文字。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">介面版本、側欄與導航</div><div class="set-row-desc">在「設定 → 介面版本」可切換 ui_V1（逐行列表）與 ui_V2（專輯分組：專輯標題下左邊大封面、右邊逐首歌曲，點擊專輯標題可選取整張專輯的歌曲，再以「…」選單成批加入播放清單；在自訂順序時拖動專輯標題可將整張專輯搬到新位置，次序會儲存）。視窗左上角漢堡按鈕可將左側音樂庫收起為圖示欄或展開，狀態會保留。頂欄次序為返回、前往、重新整理、設定；返回與前往會在全部歌曲、播放清單、設定與全屏播放頁之間導航，滑鼠側鍵（後退／前進鍵）亦可使用。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">讚好歌曲</div><div class="set-row-desc">點擊歌曲旁的心形按鈕即可加入預設的「讚好的歌曲」清單，心形變成實心代表已加入，再點擊即可移除。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入播放清單</div><div class="set-row-desc">在全屏播放頁的「接下來播放」清單中，點擊歌曲旁的 + 按鈕會開啟清單選擇面板，可搜尋清單、即時建立新清單，點按清單即可加入或移除，綠色剔號代表歌曲已在該清單內。播放清單的封面會自動以清單內歌曲的封面拼圖，亦可在清單頁面點擊封面自訂圖片，並可改名。</div></div></div>
                 <div class="set-subhead">歌詞</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lrc.cx、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調（每首歌各自記住偏移，±10 秒）與清除歌詞的按鈕。在線歌詞預設不儲存；開啟「設定 → 歌詞 → 快取在線歌詞」後會存入本機資料庫（每首數 KB），下次即時顯示、斷網亦可查看，本地歌詞檔案仍然優先，並可在同一頁查看快取大小與清除。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分三步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；仍找不到而歌名含有假名時，第三步會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）。其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋一次，因資料庫多以乾淨歌名登記。淨歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。三步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步及歌曲長度是否接近；LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備，並會核對歌名、歌手與歌曲長度是否相符），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞全是拉丁字母轉寫（羅馬拼音／拼音）、沒有假名漢字，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；英文歌曲的拉丁字母歌詞不受影響，日文歌詞夾雜英文句子亦照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分多步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋，因資料庫多以乾淨歌名登記；歌名後面以空格接翻唱者名稱或 Ver 標記（例如「月に叢雲花に風 森羅万象Ver」）、或翻唱者名稱直接黐住歌名（例如「Help me, ERINNNNNN!!森羅万象Ver」），亦會剝走後綴再搜尋（只在完整歌名找不到時才行此後備步驟，原本已找到正確歌詞的歌曲不受影響）；仍找不到而歌名含有假名時，會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）。淨歌名、清潔歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。各步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步、歌曲長度是否接近及同步歌詞覆蓋是否完整；只找到純文字歌詞、或同步歌詞版本明顯不符（長度差太遠或覆蓋太短）時不會即時採用，會先留作後備並繼續搜尋同步版本，全部找不到更好版本才用回後備。LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備；查詢會先清潔歌名與歌手，並核對歌名、歌手、語言與歌曲長度是否相符，語言不符的歌詞不會採用），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞全是拉丁字母轉寫（羅馬拼音／拼音）、沒有假名漢字，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；英文歌曲的拉丁字母歌詞不受影響，日文歌詞夾雜英文句子亦照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。</div></div></div>
               </div>
               <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
@@ -2392,7 +2398,7 @@
         }
         p.then(function(update){
           if(!update){
-            say("已是最新版本（v1.0.13）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
+            say("已是最新版本（v1.0.14）。更新伺服器：GitHub Releases（詳見 README「自動更新」）。");
             if(manual) toast("已是最新版本");
             return;
           }
@@ -2731,6 +2737,7 @@
           var im = result.images[0];
           if(target && im){
             target.cover = nativeAsset(im.path); target.coverIsFolder = false;
+            target._pinnedCoverPath = im.path; target._coverSource = "pinned"; target._coverBrokenUrl = null;
             if(N && N.setPinnedCover && target.path) N.setPinnedCover(target.path, im.path).catch(function(){});
             applyFolderCovers(); renderPlaylist(); updateNowPlaying();
             toast("已將圖片設為《" + target.title + "》的封面");
@@ -2893,7 +2900,7 @@
         parts.push("檔案路徑：" + (tr && tr.path ? tr.path : "無"));
         parts.push("來源種類：" + (tr && tr._srcKind ? tr._srcKind : "未知"));
         if(tr && tr._codecInfo) parts.push("檔案 codec：" + tr._codecInfo.codec + "（" + tr._codecInfo.detail + "）");
-        parts.push("版本：Music Player 1.0.13（Tauri 2.13，asset 協定）");
+        parts.push("版本：Music Player 1.0.14（Tauri 2.13，asset 協定）");
         if(e) parts.push("audio.error code=" + e.code + " message=" + (e.message || ""));
         if(err && err.name) parts.push("play() " + err.name + "：" + (err.message || ""));
         try{
@@ -3012,6 +3019,12 @@
         row10.innerHTML = '<div class="set-row-text"><div class="set-row-title">音效引擎（Web Audio graph）</div>' +
           '<div class="set-row-desc" id="mpGraphDiagLine">尚未建立（開均衡器 / 音量正常化 / 混響 / 淡入淡出 / 略過靜音 / 頻譜先至建立）。若開咗音效功能之後冇聲，截圖呢行：狀態應該係 running。</div></div>';
         pane.appendChild(row10);
+        var row11 = document.createElement("div");
+        row11.className = "set-row";
+        row11.innerHTML = '<div class="set-row-text"><div class="set-row-title">資料夾封面診斷（Windows 版）</div>' +
+          '<div class="set-row-desc" id="mpCoverDiagLine">尚未檢查。撳頂欄「重新整理」之後，呢度會顯示查咗幾多個冇封面歌曲嘅資料夾、搵到幾多張圖（通用封面 cover.jpg / folder.jpg 等幾多張）、補咗幾多首、仲有幾多首冇封面。條件：圖要同首歌喺同一個資料夾（唔入子資料夾、唔跨資料夾）；歌曲本身有內嵌封面嗰陣內嵌優先，唔會俾 cover.jpg 蓋過。</div></div>';
+        pane.appendChild(row11);
+        if(window.__mpCoverDiagText){ var cd = $("mpCoverDiagLine"); if(cd) cd.textContent = window.__mpCoverDiagText; }
         if(window.__mpUpdateGraphDiag) window.__mpUpdateGraphDiag();
         var cu = $("btnCheckUpdate");
         if(cu) cu.addEventListener("click", function(){ checkForUpdates(true); });
@@ -3082,7 +3095,12 @@
           lyrics: null
         };
         var coverPath = m.cover_path || m.coverPath;
-        if(coverPath){ tr.cover = nativeAsset(coverPath); tr.coverIsFolder = false; }
+        var pinnedPath = m.pinned_cover || m.pinnedCover;
+        tr._coverDiag = m.cover_diag || m.coverDiag || null;
+        tr._pinnedCoverPath = pinnedPath || null;
+        if(pinnedPath){ tr.cover = nativeAsset(pinnedPath); tr.coverIsFolder = false; tr._coverSource = "pinned"; }
+        else if(coverPath){ tr.cover = nativeAsset(coverPath); tr.coverIsFolder = false; tr._coverSource = "embedded"; }
+        else tr._coverSource = null;
         var lyrText = m.lyrics_text || m.lyricsText;
         /* DB 快取（淨係編輯 / 新加 / 匯出過嘅歌先有；上網搵返嚟嘅唔會入庫）。
            優先次序：同名檔（local）> DB 快取（db）；中央 .lrc 最高，
@@ -3125,11 +3143,53 @@
          放 cover.png 入去嗰種）。規則跟返現有 folder-scoped 配對
          （folderCoverFor：嚴格同 folder、專輯名 / 通用名 / 同檔名，
          唔亂套其他專輯嘅圖）。有封面嘅歌完全唔郁，唔清封面
-         cache；記住每個 folder 查過嘅圖檔清單簽名（路徑+修改
-         時間），冇變就唔重查配對，負擔保持最低——查嘅只係冇
-         封面 folder 入面一層嘅圖檔名，唔遞迴、唔讀標籤。 */
-      var __coverCheckMemo = {};
+         cache；查嘅只係冇封面 folder 入面一層嘅圖檔名，唔遞迴、
+         唔讀標籤，負擔保持最低。 */
       var __coverRecheckBusy = false;
+      function updateCoverDiagLine(text){
+        window.__mpCoverDiagText = text;
+        var el = $("mpCoverDiagLine");
+        if(el) el.textContent = text;
+      }
+      /* 封面圖載入失敗（內嵌縮圖爛咗/俾清快取刪咗/cover.jpg 讀唔到）：
+         舊版冇 onerror，爛 URL 一直佔住 tr.cover，畫面灰格，而且
+         「已有封面」令 folder 補封面跳過佢，撳刷新都唔好返（負
+         快取）。而家失敗即刻清走爛封面、試 folder cover 補上，
+         補唔到就顯示 fallback 並觸發重新檢查；原因寫入診斷。 */
+      var __coverErrBusy = false;
+      document.addEventListener("error", function(ev){
+        var img = ev && ev.target;
+        if(!img || img.tagName !== "IMG") return;
+        var isCoverImg = img.classList && (img.classList.contains("t-thumb") ||
+          img.classList.contains("album-cover") || img.id === "coverImg" ||
+          img.id === "lyrCoverImg" || img.id === "qCoverImg" || img.id === "barThumb");
+        if(!isCoverImg || !img.src) return;
+        var tid = img.getAttribute && img.getAttribute("data-cover-track");
+        var tr = null;
+        if(tid){ for(var i = 0; i < tracks.length; i++){ if(tracks[i].id === tid){ tr = tracks[i]; break; } } }
+        if(!tr && current >= 0) tr = tracks[current];
+        if(!tr || tr.cover !== img.src || tr._coverBrokenUrl === img.src) return;
+        tr._coverBrokenUrl = img.src;
+        var wasSource = tr._coverSource || (tr.coverIsFolder ? "folder" : "embedded");
+        tr.cover = null; tr.coverIsFolder = false; tr._coverSource = null;
+        if(wasSource === "pinned") tr._pinnedCoverPath = null;
+        var url = folderCoverFor(tr);
+        if(url && url !== tr._coverBrokenUrl){
+          tr.cover = url; tr.coverIsFolder = true; tr._coverSource = "folder";
+          updateCoverDiagLine("封面載入失敗已自動補救：《" + tr.title + "》原本" +
+            (wasSource === "embedded" ? "內嵌封面" : wasSource === "pinned" ? "釘選封面" : "資料夾封面") +
+            "載入唔到，已改用同資料夾 cover 圖。原因可能係縮圖快取俾清咗/爛咗，或者圖檔格式 WebView 解唔到；撳重新整理會重新抽取內嵌封面。");
+        } else {
+          updateCoverDiagLine("封面載入失敗：《" + tr.title + "》" +
+            (wasSource === "embedded" ? "內嵌封面" : wasSource === "pinned" ? "釘選封面" : "資料夾封面") +
+            "載入唔到，同資料夾又冇可用 cover 圖補上。" +
+            (tr._coverDiag ? "後端診斷：" + tr._coverDiag + "。" : "") +
+            "撳重新整理會重新掃描抽取；確認 cover.jpg 同首歌喺同一個資料夾。");
+          if(!__coverErrBusy){ __coverErrBusy = true; setTimeout(function(){ __coverErrBusy = false; recheckMissingCovers(); }, 300); }
+        }
+        renderPlaylist();
+        if(tracks[current] === tr) updateNowPlaying();
+      }, true);
       function recheckMissingCovers(){
         if(isMiniWindow || !isNativeMode() || __coverRecheckBusy) return;
         var N = window.MusicPlayerNative;
@@ -3140,38 +3200,45 @@
             folderSet[tr.folder] = 1; folders.push(tr.folder);
           }
         });
-        if(!folders.length) return;
+        if(!folders.length){
+          updateCoverDiagLine("最近一次檢查：冇「冇封面」嘅歌要補（全部歌已經有封面，內嵌封面優先，cover.jpg 唔會蓋過內嵌封面）。");
+          return;
+        }
         __coverRecheckBusy = true;
+        /* v1.0.14 修：舊版記住每個 folder 圖檔清單簽名，簽名冇變
+           就成個 folder 跳過唔再配對——如果第一次查嗰陣配對條件
+           未齊（例如專輯標籤未讀好、歌之後先加），之後撳幾多次
+           重新整理都永遠唔會再試，cover.jpg 明明喺度都唔出。
+           而家每次重新整理都照查照配（淨係列冇封面 folder 一層
+           圖檔名，負擔仍然最低），唔再俾簽名快取擋住。 */
         N.checkFolderCovers(folders).then(function(images){
-          var byFolder = {};
+          var generic = 0;
           (images || []).forEach(function(im){
-            (byFolder[im.folder] = byFolder[im.folder] || []).push(im);
+            registerNativeImage(im);
+            if(im.is_generic_cover || im.isGenericCover || isGenericCoverName(im.file_name || im.fileName || "")) generic++;
           });
-          var changedFolders = {};
-          folders.forEach(function(f){
-            var list = (byFolder[f] || []).slice().sort(function(a, b){
-              return String(a.path) < String(b.path) ? -1 : 1;
-            });
-            var sig = list.map(function(im){
-              return im.path + "@" + (im.modified_ms != null ? im.modified_ms : (im.modifiedMs != null ? im.modifiedMs : ""));
-            }).join("|");
-            if(__coverCheckMemo[f] === sig) return; /* 查過、冇變，唔重查 */
-            __coverCheckMemo[f] = sig;
-            changedFolders[f] = 1;
-            list.forEach(registerNativeImage);
-          });
-          var filled = 0;
+          var checkedSet = {};
+          folders.forEach(function(f){ checkedSet[normFolderKey(f)] = 1; });
+          var filled = 0, still = 0;
           tracks.forEach(function(tr){
-            if(!tr || tr.cover || !changedFolders[tr.folder]) return;
+            if(!tr || tr.cover || !checkedSet[normFolderKey(tr.folder)]) return;
             var url = folderCoverFor(tr);
-            if(url){ tr.cover = url; tr.coverIsFolder = true; filled++; }
+            if(url){ tr.cover = url; tr.coverIsFolder = true; tr._coverSource = "folder"; filled++; }
+            else still++;
           });
+          updateCoverDiagLine("最近一次檢查：查咗 " + folders.length + " 個冇封面歌曲嘅資料夾，搵到 " +
+            (images || []).length + " 張圖（通用封面 cover.jpg / folder.jpg 等 " + generic + " 張），補咗 " +
+            filled + " 首，仲有 " + still + " 首冇封面。" +
+            (still && !generic ? "冇搵到通用封面：確認圖檔名係 cover.jpg / folder.jpg / front.jpg（jpg/jpeg/png/webp/gif，大細楷唔拘）而且同首歌喺同一個資料夾，唔係子資料夾。" : "") +
+            (still && generic ? "仲有歌冇封面：可能嗰啲歌同 cover.jpg 唔喺同一個資料夾（子資料夾唔計），或者圖檔本身讀唔到。" : ""));
           if(filled){
             renderPlaylist();
             var cur = tracks[current];
             if(cur && cur.coverIsFolder) updateNowPlaying();
           }
-        }).catch(function(){}).then(function(){ __coverRecheckBusy = false; });
+        }).catch(function(e){
+          updateCoverDiagLine("最近一次檢查失敗：" + (e && e.message ? e.message : e) + "。再撳一次重新整理試下。");
+        }).then(function(){ __coverRecheckBusy = false; });
       }
       /* 把一次原生掃描結果合併進 tracks[]：已有的歌只更新標籤/封面，
          新歌才加入；資料夾圖片登記後按 v14–v18 的嚴格資料夾範圍規則
@@ -3191,7 +3258,19 @@
             existing.duration = nt.duration; existing.sampleRate = nt.sampleRate;
             existing.bitDepth = nt.bitDepth; existing.bitrateKbps = nt.bitrateKbps;
             existing.folder = nt.folder; existing._tagsRead = true; existing._native = true;
-            if(nt.cover){ existing.cover = nt.cover; existing.coverIsFolder = false; }
+            if(nt._coverDiag) existing._coverDiag = nt._coverDiag;
+            if(existing._pinnedCoverPath){
+              /* 釘選封面優先，重掃唔可以俾內嵌封面蓋走。 */
+              existing.cover = nativeAsset(existing._pinnedCoverPath);
+              existing.coverIsFolder = false; existing._coverSource = "pinned";
+            } else if(nt.cover){
+              if(existing.cover !== nt.cover) existing._coverBrokenUrl = null;
+              existing.cover = nt.cover; existing.coverIsFolder = false; existing._coverSource = "embedded";
+            } else if(existing.cover && !existing.coverIsFolder && existing._coverBrokenUrl === existing.cover){
+              /* 內嵌封面之前載入失敗、重掃又讀唔到：清走爛 URL，
+                 等 folder cover.jpg 補上，唔好負快取灰格。 */
+              existing.cover = null; existing._coverSource = null;
+            }
             /* 重掃讀到嘅同名檔歌詞，只可以覆蓋未編輯過嘅歌；用戶喺中央
                資料夾編輯過（central）或經 DB 快取（db）嘅版本永遠優先，
                唔可以俾背景重掃洗走。 */
@@ -3235,7 +3314,7 @@
               tracks.push(nativeTrackFromMeta({
                 path: m.path, folder: m.folder, title: m.title, artist: m.artist, album: m.album,
                 duration_secs: m.durationSecs, sample_rate_hz: m.sampleRateHz, bit_depth: m.bitDepth,
-                bitrate_kbps: m.bitrateKbps, cover_path: m.coverPath, lyrics_text: null,
+                bitrate_kbps: m.bitrateKbps, cover_path: m.coverPath, pinned_cover: m.pinnedCover || null, lyrics_text: null,
                 added_at: (typeof m.addedAt === "number" ? m.addedAt : null),
                 lyrics_cache: m.lyricsCache || null,
                 lyrics_online: !!m.lyricsOnline,
@@ -3802,10 +3881,21 @@
         });
         return pinTarget;
       }
+      /* Windows 路徑比對正規化：DB 存嘅 folder 同掃描回傳嘅 folder
+         可能大細楷唔同（F:\\Music vs f:\\music）、斜線方向唔同
+         （/ vs \\）或者尾多咗斜線，舊版用 === 嚴格比對會配唔到，
+         cover.jpg 明明同 folder 都唔出。絕對路徑（磁碟機 / UNC /
+         含反斜線）先至唔分大細楷；網頁版相對路徑保持原樣。 */
+      function normFolderKey(f){
+        var t = String(f == null ? "" : f).replace(/\\/g, "/").replace(/\/+$/, "");
+        if(/^[a-zA-Z]:\//.test(t) || t.indexOf("//") === 0 || String(f).indexOf("\\") >= 0) t = t.toLowerCase();
+        return t;
+      }
+      function sameFolder(a, b){ return normFolderKey(a) === normFolderKey(b); }
       function folderAlbumKeys(folder){
         var seen = {}, out = [];
         tracks.forEach(function(tr){
-          if(tr.folder !== folder || !tr._tagsRead) return;
+          if(!sameFolder(tr.folder, folder) || !tr._tagsRead) return;
           var k = albumKeyOf(tr);
           if(k && !seen[k]){ seen[k] = 1; out.push(k); }
         });
@@ -3823,7 +3913,7 @@
       }
       function folderCoverFor(track){
         if(!track || !folderImages.length) return null;
-        var imgs = folderImages.filter(function(x){ return x.folder === track.folder; });
+        var imgs = folderImages.filter(function(x){ return sameFolder(x.folder, track.folder); });
         if(!imgs.length) return null;
         var albumKey = albumKeyOf(track);
         var fileBaseNorm = track.file ? normCoverKey(baseOf(track.file.name)) : normCoverKey(baseOf(track.fileName || ""));
@@ -3855,7 +3945,7 @@
           matches = [];
           for(i = 0; i < folderImages.length; i++){
             img = folderImages[i];
-            if(img.folder !== track.folder) continue;
+            if(!sameFolder(img.folder, track.folder)) continue;
             if(img.generic || !img.baseNorm) continue;
             if(img.scope && img.scope.pinned) continue; // pinned to one song: rule 0 only
             if(img.baseNorm === albumKey || (albumKey.length >= 4 && img.baseNorm.indexOf(albumKey) >= 0)) matches.push(img);
@@ -3878,22 +3968,25 @@
            the one track, if only one track was present, or the one album
            those tracks belonged to. That verdict never changes, so later
            songs from other albums neither lose it nor share it.
-           Unscoped image (arrived together with songs): only for an
-           unambiguous album folder — the track has an album, its tags
-           are read, and it is the only album among the read tracks in
-           that folder. Singles and mixed-album folders never receive
-           an unscoped one. */
+           Unscoped image (arrived together with songs, or found in
+           the folder on refresh): v1.0.14 起跟返 foobar2000 式
+           folder.jpg 語意——用戶將 cover.jpg 放喺歌曲同一個
+           資料夾，意思就係呢個資料夾嘅封面，套用到同 folder
+           冇內嵌封面嘅歌，唔再要求成個 folder 得一張專輯標籤
+           （舊版呢個條件令 cover.jpg 好多時明明喺度都唔出：
+           同人合集專輯標籤唔一致、冇專輯標籤嘅單曲，全部俾
+           擋住）。嚴格同 folder 唔變：唔入子資料夾、唔跨
+           資料夾；內嵌封面同釘選封面仍然優先，專輯名 / 同檔名
+           圖片亦排喺通用封面之前。 */
         matches = [];
-        var dynKeys = null;
         for(i = 0; i < imgs.length; i++){
           img = imgs[i];
           if(!img.generic) continue;
           if(img.scope){
             if(img.scope.tracks.length === 1 && img.scope.tracks[0] === track.id){ matches.push(img); continue; }
             if(img.scope.albums.length === 1 && albumKey && img.scope.albums[0] === albumKey) matches.push(img);
-          } else if(albumKey && track._tagsRead){
-            if(!dynKeys) dynKeys = folderAlbumKeys(track.folder);
-            if(dynKeys.length === 1 && dynKeys[0] === albumKey) matches.push(img);
+          } else {
+            matches.push(img);
           }
         }
         if(matches.length) return pickCoverImg(matches, track);
@@ -3905,7 +3998,7 @@
           if(tr.cover && !tr.coverIsFolder) return; // embedded art wins
           var url = folderCoverFor(tr);
           if(url){
-            if(tr.cover !== url){ tr.cover = url; tr.coverIsFolder = true; applied++; changed++; }
+            if(tr.cover !== url){ tr.cover = url; tr.coverIsFolder = true; tr._coverSource = "folder"; applied++; changed++; }
           } else if(tr.cover && tr.coverIsFolder){
             /* A previously shared image no longer belongs to this track
                under the per-album rules — take it back off. */
@@ -4217,6 +4310,11 @@
         toast("已刪除播放清單「" + pl.name + "」");
       }
       function renderSidebar(){
+        /* 重砌播放清單項目會令側欄高度一瞬間塌落，捲動位置俾
+           瀏覽器夾返去頂（清除單歌 / 讚好等操作後版面跳位）；
+           重砌前記低、砌完還原，側欄停喺原位。 */
+        var sidebarEl = document.querySelector(".sidebar");
+        var keepSideScroll = sidebarEl ? sidebarEl.scrollTop : null;
         $("sideAllCount").textContent = tracks.length;
         $("sideAll").classList.toggle("active", view.type === "all");
         var wrap = $("sidePlaylists");
@@ -4254,6 +4352,7 @@
           item.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); item.click(); } });
           wrap.appendChild(item);
         });
+        if(sidebarEl && keepSideScroll != null) sidebarEl.scrollTop = keepSideScroll;
       }
       $("sideAll").addEventListener("click", function(){
         view = { type:"all", id:null };
@@ -4837,6 +4936,10 @@
       function renderPlSheet(){
         var q = $("plSheetSearch").value.trim().toLowerCase();
         var list = $("plSheetList");
+        /* 撳一下將單歌加入 / 移出播放清單會重砌呢個面板，舊版
+           捲動跳返頂；記低位置砌完還原（搜尋改字就由頂開始）。 */
+        var keepSheetScroll = renderPlSheet._q === q ? list.scrollTop : null;
+        renderPlSheet._q = q;
         list.innerHTML = "";
         var shown = 0;
         var targets = sheetTrackIds;
@@ -4914,6 +5017,7 @@
           em2.textContent = "沒有符合搜尋的播放清單。";
           list.appendChild(em2);
         }
+        if(keepSheetScroll != null) list.scrollTop = keepSheetScroll;
       }
       function openPlSheet(trackIndex){
         openPlSheetFor(targetsForRow(trackIndex));
@@ -5029,7 +5133,7 @@
         var canReveal = !!(isNativeMode() && rowTrack && rowTrack.path && window.MusicPlayerNative && window.MusicPlayerNative.revealInExplorer);
         var items = [
           { icon: ICONS.plus, label: "新增至播放清單", fn: function(){ openPlSheetFor(targets); } },
-          { icon: ICONS.minus, label: "從此播放清單移除", disabled: !pl, fn: function(){
+          { icon: ICONS.minus, label: "從此播放清單移除", disabled: !pl, refocus: true, fn: function(){
               var rmSet = new Set(targets);
               pl.trackIds = pl.trackIds.filter(function(id){ return !rmSet.has(id); });
               targets.forEach(function(id){ multiSelIds.delete(id); });
@@ -5038,7 +5142,7 @@
               renderSidebar(); renderPlaylist();
               toast(targets.length > 1 ? "已從播放清單移除 " + targets.length + " 首歌曲" : "已從播放清單移除");
             } },
-          { icon: ICONS.check, label: anyLiked ? "從「讚好過的歌曲」移除" : "加入「讚好過的歌曲」", fn: function(){
+          { icon: ICONS.check, label: anyLiked ? "從「讚好過的歌曲」移除" : "加入「讚好過的歌曲」", refocus: true, fn: function(){
               if(anyLiked){
                 var rmSet2 = new Set(targets);
                 lp.trackIds = lp.trackIds.filter(function(id){ return !rmSet2.has(id); });
@@ -5082,6 +5186,17 @@
           b.addEventListener("click", function(){
             closeRowMenu();
             it.fn();
+            /* 移除 / 讚好之後焦點原本落喺已收起嘅選單掣，瀏覽器會
+               將焦點丟返 body，鍵盤操作要由頭嚟過；落返同一位置
+               嗰行（清除嗰首冇咗就下一首頂上），preventScroll 唔跳位。 */
+            if(it.refocus){
+              var rows2 = $("trackList") ? $("trackList").querySelectorAll("li[data-tidx]") : [];
+              if(rows2.length){
+                var li2 = $("trackList").querySelector('li[data-tidx="' + i + '"]') || rows2[rows2.length - 1];
+                var btn2 = li2.querySelector(".row-menu-btn") || li2.querySelector(".track-item");
+                if(btn2){ try { btn2.focus({ preventScroll: true }); } catch(e){ btn2.focus(); } }
+              }
+            }
           });
           menu.appendChild(b);
         });
@@ -5303,7 +5418,7 @@
       /* ---------------- Playlist + queue UI ---------------- */
       function thumbHTML(tr){
         return tr.cover
-          ? '<img class="t-thumb" loading="lazy" decoding="async" src="' + tr.cover + '" alt="" />'
+          ? '<img class="t-thumb" loading="lazy" decoding="async" data-cover-track="' + tr.id + '" src="' + tr.cover + '" alt="" />'
           : '<span class="t-thumb-fallback"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>';
       }
       var HEART_SVG = '<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>';
@@ -5342,12 +5457,32 @@
           if(d && tracks[i] && tracks[i].duration) d.textContent = fmtTime(tracks[i].duration);
         });
       }
+      var __lastRenderKey = null;
       function renderPlaylist(){
         var pl = viewPlaylist();
+        var q = $("playlistSearch").value.trim().toLowerCase();
+        /* 清除單歌（行尾 X / 選單移除 / 讚好清單撳心）後版面跳去
+           其他位嘅根因：renderPlaylist 將成個列表 innerHTML 清空
+           重建，.main-col 內容高度一瞬間塌落，瀏覽器即刻將
+           scrollTop 夾返去頂，捲到幾百首嗰度撳一下 X 就跳返最頂。
+           修法：同一個檢視（同一播放清單 / 全部歌曲 + 同一搜尋字）
+           嘅重建，記低捲動位置同焦點所在行，砌完原位還原（焦點
+           落返同一位置嗰行嘅同款掣，清除嗰首冇咗就係下一首頂上，
+           preventScroll 唔俾瀏覽器自己捲去焦點）；切換檢視 / 改
+           搜尋字先至照舊由頂開始。 */
+        var renderKey = view.type + ":" + (view.id || "") + "|" + q;
+        var scroller = document.querySelector(".main-col");
+        var keepScroll = (scroller && __lastRenderKey === renderKey) ? scroller.scrollTop : null;
+        var list = $("trackList");
+        var focusInfo = null;
+        var ae = document.activeElement;
+        if(ae && list && list.contains(ae) && ae.closest){
+          var fli = ae.closest("li[data-tidx]");
+          if(fli) focusInfo = { tidx: fli.getAttribute("data-tidx"), cls: String(ae.className || "") };
+        }
+        __lastRenderKey = renderKey;
         $("viewTitle").textContent = pl ? pl.name : "全部歌曲";
         renderPlHead();
-        var q = $("playlistSearch").value.trim().toLowerCase();
-        var list = $("trackList");
         /* 入場動畫只在清單第一次填入時播放；其後重建（搜尋 / 排序等）
            不再逐行淡入，避免切歌或播放狀態改變時全清單閃一下。 */
         var isFresh = list.children.length === 0;
@@ -5496,7 +5631,7 @@
               var img = document.createElement("img");
               img.className = "album-cover";
               img.loading = "lazy"; img.decoding = "async";
-              img.src = coverTr.cover; img.alt = "";
+              img.src = coverTr.cover; img.alt = ""; img.setAttribute("data-cover-track", coverTr.id);
               body.appendChild(img);
             } else {
               var fb = document.createElement("span");
@@ -5540,6 +5675,22 @@
         renderSidebar();
         renderQueue();
         updateMiniPlayer();
+        if(scroller && keepScroll != null) scroller.scrollTop = keepScroll;
+        if(focusInfo){
+          var rows = list.querySelectorAll("li[data-tidx]");
+          if(rows.length){
+            var targetLi = list.querySelector('li[data-tidx="' + focusInfo.tidx + '"]') || rows[rows.length - 1];
+            var sel = focusInfo.cls.indexOf("like-btn") >= 0 ? ".like-btn"
+              : focusInfo.cls.indexOf("row-menu-btn") >= 0 ? ".row-menu-btn"
+              : focusInfo.cls.indexOf("track-item") >= 0 ? ".track-item"
+              : ".t-icon-btn:not(.like-btn):not(.row-menu-btn)";
+            var targetBtn = targetLi.querySelector(sel) || targetLi.querySelector(".track-item");
+            if(targetBtn){
+              try { targetBtn.focus({ preventScroll: true }); } catch(e){ targetBtn.focus(); }
+              if(scroller && keepScroll != null) scroller.scrollTop = keepScroll;
+            }
+          }
+        }
       }
       function renderQueue(){
         var list = $("queueList");
@@ -5647,6 +5798,12 @@
         if(pl){
           var ix = pl.trackIds.indexOf(tr.id);
           if(ix >= 0) pl.trackIds.splice(ix, 1);
+          /* 選取緊嗰首俾人清除：選取移去清單入面下一首（冇就上一
+             首），唔好成個選取消失、版面好似跳咗去其他位。 */
+          if(selected === i){
+            var nextId = pl.trackIds[Math.min(ix, pl.trackIds.length - 1)];
+            selected = nextId != null ? trackIndexById(nextId) : -1;
+          }
           multiSelIds.delete(tr.id);
           syncShuffleQueue();
           renderSidebar(); renderPlaylist();
@@ -5668,7 +5825,10 @@
           audio.pause(); audio.removeAttribute("src"); audio.load();
           current = -1; updateNowPlaying(); clearLyricsView("");
         } else if(i < current){ current--; }
-        if(i === selected) selected = -1; else if(i < selected) selected--;
+        /* 選取緊嗰首俾人清除：選取留喺同一位置（下一首頂上，
+           清到尾就上一首），唔好消失。 */
+        if(i === selected) selected = tracks.length ? Math.min(i, tracks.length - 1) : -1;
+        else if(i < selected) selected--;
         syncShuffleQueue();
         renderPlaylist();
       }
@@ -6376,7 +6536,7 @@
       function next(auto){
         if(isMiniWindow){ sendMpCommand("next"); return; }
         if(!tracks.length) return;
-        if(auto && repeatMode === 2){ audio.currentTime = 0; playAudio(); return; }
+        if(auto && repeatMode === 2){ audio.currentTime = 0; resetLyricsScrollToTop(); playAudio(); return; } /* 單曲循環：歌詞去返最一開頭 */
         /* 「新增至佇列」手動排入嘅歌優先：下一首（自動切歌定
            手動撳都一樣）先播佢哋，播晒先跟返原本次序。開隨機
            嗰陣新增至佇列係直接插入隨機佇列，唔經呢度。 */
@@ -6403,7 +6563,7 @@
             /* 閂隨機播到尾：循環關閉就停（自動切歌先停，手動按
                下一首繞返去第一首）；全部循環就沿同一份次序繞返
                去頭再播。 */
-            if(auto && repeatMode === 0 && !autoPlaySimilar){ audio.pause(); audio.currentTime = 0; return; }
+            if(auto && repeatMode === 0 && !autoPlaySimilar){ audio.pause(); audio.currentTime = 0; resetLyricsScrollToTop(); return; }
             np = 0;
           }
         }
@@ -6421,12 +6581,13 @@
            唔保留上一輪佇列歷史，唔跳返去上一輪，亦唔繞去今輪佇列尾
            嗰啲未播嘅歌。其餘情況（全部 / 單曲循環、閂隨機）去到頭
            就繞去尾，同舊版一致。 */
-        if(audio.currentTime > 3){ audio.currentTime = 0; return; }
+        if(audio.currentTime > 3){ audio.currentTime = 0; resetLyricsScrollToTop(); return; } /* 重播目前呢首：歌詞去返最一開頭 */
         var orderIds = activeOrderIds();
         if(!orderIds.length) return;
         var pos = shuffle ? queuePos : orderIds.indexOf(currentTrackId());
         if(shuffle && repeatMode === 0 && pos <= 0){
           audio.currentTime = 0;
+          resetLyricsScrollToTop();
           playAudio();
           return;
         }
@@ -6601,7 +6762,24 @@
       syncRepeatBtn();
 
       /* ---------------- Lyrics view ---------------- */
+      /* 每首歌（有冇動態歌詞都好）一律由最一開頭開始（v1.0.14
+         用戶要求）：切歌 / 歌詞遲載入 / 單曲循環 / 重播目前呢首，
+         都先取消上一首未行完嘅平滑捲動動畫（唔取消嘅話 rAF 會喺
+         重置之後繼續將 scrollTop 推返去舊位置），捲動位置即刻
+         返去最頂、唔留上一首嘅位置。同步歌詞之後跟隨捲動接手：
+         歌啱啱開始（未到第一句）就停喺最頂逐句跟住落；歌詞遲
+         載入 / 中途先入歌詞頁嗰陣，先閃一下最頂，之後 snap 去
+         唱緊嗰句（跟隨開住先會；關住就停喺最頂俾用戶自己捲）。
+         純文字歌詞冇自動捲動，就停喺最頂。 */
+      function resetLyricsScrollToTop(){
+        if(lyricScrollRaf){ cancelAnimationFrame(lyricScrollRaf); lyricScrollRaf = null; }
+        var box = $("lyricBox");
+        if(box) box.scrollTop = 0;
+        activeLine = -1;
+        lyricSyncPending = false;
+      }
       function clearLyricsView(statusMsg){
+        resetLyricsScrollToTop();
         $("lyricBox").innerHTML = "";
         var d = document.createElement("div");
         d.className = "empty";
@@ -6620,8 +6798,10 @@
       }
       function renderLyrics(lyr){
         var box = $("lyricBox");
+        /* 新歌 / 歌詞遲載入：先去返最一開頭（取消舊捲動動畫 +
+           scrollTop 歸零），同步歌詞之後先由跟隨捲動接手。 */
+        resetLyricsScrollToTop();
         box.innerHTML = "";
-        activeLine = -1;
         $("lyricStatus").textContent = "";
         $("offsetRow").style.display = lyr.type === "synced" ? "flex" : "none";
         /* 匯出歌詞只適用於有時間戳嘅同步歌詞；純文字歌詞冇時間軸，匯出唔到。 */
@@ -6648,6 +6828,8 @@
           box.appendChild(pre);
         }
         paintLyricDistances(-1);
+        /* 內容換晒之後再歸零一次，確保新內容高度唔會令瀏覽器
+           保留舊捲動位置；跟隨捲動之後先接手。 */
         box.scrollTop = 0;
       }
       function paintLyricDistances(activeIdx, prevIdx){
@@ -6775,6 +6957,11 @@
             var target = children[idx].offsetTop - box.clientHeight/2 + children[idx].clientHeight/2;
             animateLyricScroll(box, target, jumped);
           }
+        } else if(idx < 0 && lyricFollowOn){
+          /* 未到第一句（歌啱啱開始 / 單曲循環重播 / seek 返開頭）：
+             跟隨開住就停喺最一開頭，唔好留喺上一首尾段位置。
+             跟隨關住就唔郁用戶自己捲嘅位置。 */
+          animateLyricScroll(box, 0, jumped);
         }
       }
       /* 視窗由背景返嚟前景、歌詞頁開緊嗰陣，一次過 snap 定位，
@@ -6827,6 +7014,13 @@
         var tr = tracks[current];
         if(tr) tr.lyrics = null;
         showTrackLyrics();
+        /* 清除歌詞後偏移列（連呢粒掣本身）同匯出掣會收起，焦點
+           原本喺已隱藏嘅掣上面會俾瀏覽器丟返 body，工具列
+           focus-within 失效成排收起、版面好似跳咗去其他位；
+           焦點移去工具列第一粒掣（在線搜尋歌詞），preventScroll
+           唔捲動，工具列保持原位顯示。播放同歌詞頁位置不變。 */
+        var fb = $("btnFetchLyric");
+        if(fb){ try { fb.focus({ preventScroll: true }); } catch(e){ fb.focus(); } }
       });
 
       /* ---------------- Online lyrics (LRCLIB + lrc.cx + lyrics.ovh fallback) ---------------- */
@@ -6880,11 +7074,34 @@
               else score -= 40;
             } else if(ll === "en") score += 8;
           }
-          if(tr.duration && x.duration){
-            var dd = Math.abs(x.duration - tr.duration);
-            score += dd <= 2 ? 12 : dd <= 5 ? 5 : -Math.min(15, dd);
+          /* 版本把關（v1.0.14 準確度）：時長差扣分加重——舊版最多
+             扣 15 分，俾同步 +30、語言 +60 蓋過，啱歌錯版本（時長
+             差幾十秒）照樣贏，播到後段甩。差 >18 秒嘅同步候選喺
+             applyBest 會先留做後備、行晒成條鏈搵更好版本。 */
+          var dd = (tr.duration && x.duration) ? Math.abs(x.duration - tr.duration) : null;
+          if(dd !== null){
+            score += dd <= 2 ? 12 : dd <= 5 ? 5 : dd <= 10 ? -10 : dd <= 20 ? -30 : -50;
           }
-          if(score > bestScore){ bestScore = score; best = x; }
+          /* 完整度評分：同步詞最後一句時間戳覆蓋率（lastTs / 時長），
+             覆蓋太短（<70%）扣分，優先揀覆蓋完整嘅候選；最後一句
+             遠超本曲時長同樣扣分（多數係另一版本）。 */
+          var coverage = null;
+          if(x.syncedLyrics && tr.duration){
+            var slines = parseLRC(x.syncedLyrics);
+            if(slines.length){
+              var lastTs = slines[slines.length - 1].time;
+              coverage = lastTs / tr.duration;
+              if(lastTs > tr.duration + 20) score -= 20;
+              else if(coverage >= 0.85) score += 10;
+              else if(coverage >= 0.7) score += 0;
+              else if(coverage >= 0.5) score -= 20;
+              else score -= 35;
+            }
+          }
+          if(score > bestScore){
+            bestScore = score; best = x;
+            best._dd = dd; best._coverage = coverage; best._score = score;
+          }
         });
         return best;
       }
@@ -7053,12 +7270,152 @@
           .trim();
         return out;
       }
+      /* 搜尋用歌名清潔化（v1.0.14 準確度）：括號剝走之外，再剝
+         feat. 後綴同「空格 + 翻唱者名 / Ver」後綴。用戶例子：
+         「月に叢雲花に風 森羅万象Ver」——歌名後面打個空白就係
+         cover 歌手名，括號都冇，帶住去搵對唔上資料庫嘅乾淨歌名。
+         空格後綴只喺以下情況先剝，唔亂郁正常多字歌名：
+         (1) 最後一段以 Ver / Ver. / Version / バージョン / cover /
+             カバー 結尾（包括「森羅万象Ver」咁黐住寫）；
+         (2) 最後一段等於歌手標籤（或歌手標籤其中一部分），或者
+             包含歌手名（「森羅万象Ver」包含「森羅万象」）。
+         英文歌名「Blue Sky」最後一段唔係歌手名又唔係 Ver 標記，
+         原封不動。呢個清潔版只做後備搜尋步（完整歌名搵唔到先
+         行）兼過時長把關，估錯都唔會入錯詞；顯示歌名不變。 */
+      function stripSpaceSuffixTitle(title, artist){
+        var out = String(title || "").replace(/　/g, " ").replace(/\s+/g, " ").trim();
+        function norm(x){ return String(x || "").toLowerCase().replace(/[\s\-_·・*＊]/g, ""); }
+        var artistParts = String(artist || "").split(/[,、/／&＆]/).map(norm).filter(Boolean);
+        var artistNorm = norm(artist);
+        for(var guard = 0; guard < 4; guard++){
+          var parts = out.split(" ");
+          if(parts.length < 2) break;
+          var last = parts[parts.length - 1];
+          var lastNorm = norm(last);
+          if(!lastNorm) break;
+          var isVerMark = /(ver\.?|version|バージョン|cover|カバー)$/i.test(last);
+          var isArtist = artistParts.indexOf(lastNorm) >= 0 ||
+            (artistNorm && lastNorm.length >= 2 && lastNorm.indexOf(artistNorm) >= 0) ||
+            artistParts.some(function(p){ return p.length >= 2 && lastNorm.indexOf(p) >= 0; });
+          if(!isVerMark && !isArtist) break;
+          parts.pop();
+          var joined = parts.join(" ").replace(/[\s\-–—~・]+$/, "").trim();
+          if(!joined) break;
+          out = joined;
+        }
+        return out;
+      }
+      /* 黐住後綴歌名（v1.0.14 用戶例子）：「Help me, ERINNNNNN!!
+         森羅万象Ver」——cover 名黐住歌名、冇空格冇括號。呢首而家
+         完整歌名已經搵到啱詞，唔可以郁佢：剝走版同空格後綴一樣
+         只做後備搜尋步（完整歌名、括號步都搵唔到先行）兼過時長
+         把關，完整歌名搵到就即刻停，唔會俾原版搶走、唔多發請求。
+         分得開先剝，認唔準唔剝：
+         (1) 標點邊界：歌名以 !! / ！？ / ~ 等標點收尾，其後黐住
+             一段名字再接 Ver / Version / バージョン / cover /
+             カバー——標點之後嗰段唔係歌名本體，成段連標記剝走，
+             保留標點（「…ERINNNNNN!!森羅万象Ver」→「…ERINNNNNN!!」）；
+         (2) 歌手名黐住：歌名尾段等於歌手標籤其中一部分再接 Ver
+             標記（冇標點都認到）；
+         (3) 淨 Ver 標記黐住 CJK / 標點收尾（「歌名Ver」→「歌名」），
+             拉丁字母字尾唔剝（Whatever / Silver 唔係標記）。
+         冇標點、尾段又唔係歌手名嗰陣分唔到邊度係歌名邊度係
+         cover 名，寧願唔剝。歌名中間有 Ver 唔受影響（只睇字尾）。 */
+      function stripAttachedSuffixTitle(title, artist, bareOk){
+        var out = String(title || "").replace(/　/g, " ").replace(/\s+/g, " ").trim();
+        var MARK = "(?:Ver\\.?|Version|バージョン|cover|カバー)";
+        function norm(x){ return String(x || "").toLowerCase().replace(/[\s\-_·・*＊]/g, ""); }
+        /* (2) 歌手名黐住 + Ver 標記 */
+        var parts = String(artist || "").split(/[,、/／&＆]|\bfeat\.?\b|\bft\.?\b/i)
+          .map(function(p){ return p.replace(/[*＊\s]+$/, "").trim(); }).filter(Boolean);
+        for(var i = 0; i < parts.length; i++){
+          var p = parts[i];
+          if(norm(p).length < 2) continue;
+          var esc = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          var re = new RegExp("^(.+?)\\s*" + esc + "\\s*" + MARK + "$", "i");
+          var m = out.match(re);
+          if(m && m[1].trim()){ out = m[1].replace(/[\s\-–—~・]+$/, "").trim(); break; }
+        }
+        /* (1) 標點邊界 + 名字段 + Ver 標記（標記前可有空格） */
+        var m1 = out.match(new RegExp(
+          "^(.+?)([!！?？~～・･:：;；]+)" +
+          "([\\u3040-\\u30ff\\u4e00-\\u9fff\\uac00-\\ud7a3A-Za-z0-9*＊]{2,16})" +
+          "\\s*" + MARK + "$", "i"));
+        if(m1 && m1[1].trim()) out = (m1[1] + m1[2]).trim();
+        else if(bareOk) {
+          /* (3) 淨 Ver 標記黐住 CJK / 標點收尾；Ver 要大楷 V，
+             避免 Whatever 嗰類拉丁字尾誤剝 */
+          var m2 = out.match(/^(.+?[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7a3!！?？~～])\s*(?:Ver\.?|Version|バージョン|カバー)$/);
+          if(m2 && m2[1].trim()) out = m2[1].trim();
+        }
+        return out;
+      }
+      function cleanSearchTitle(title, artist){
+        var out = stripBracketTitle(title);
+        out = out.replace(/\s*(?:feat\.?|ft\.?|featuring)\b.*$/i, "").trim();
+        /* 黐住後綴同空格後綴交替剝到穩定（例如「歌名!!森羅万象 Ver」
+           先空格步剝 Ver、再黐住步處理名字段嗰類組合） */
+        for(var guard = 0; guard < 4; guard++){
+          /* 次序要緊：「月に叢雲花に風 森羅万象Ver」要俾空格步成段
+             剝走「森羅万象Ver」，唔可以俾淨 Ver 規則先剝走個 Ver
+             剩低「森羅万象」；「Help me, …!!森羅万象Ver」就相反，
+             要黐住步（標點邊界）先行，唔俾空格步成段「ERINNNNNN!!
+             森羅万象Ver」剝走。所以先行認得準嘅黐住規則（標點 /
+             歌手名）+ 空格步，兩樣都冇郁先至行淨 Ver 規則。 */
+          var next = stripSpaceSuffixTitle(stripAttachedSuffixTitle(out, artist, false), artist);
+          if(next === out) next = stripAttachedSuffixTitle(out, artist, true);
+          if(next === out) break;
+          out = next;
+        }
+        return out || String(title || "").trim();
+      }
+      /* 查詢用歌手清潔化：只取第一個歌手（逗號前）。「森羅万象,
+         あやぽんず*」成串送去 lrc.cx 會令模糊配對亂嚟（實測三首
+         入錯同一份詞），取第一個即刻正常好多。 */
+      function cleanSearchArtist(artist){
+        return String(artist || "").split(/[,、/／&＆]/)[0].replace(/[*＊]+$/, "").trim();
+      }
+      /* 語言唔符把關（lrc.cx 冇候選可揀，要硬拒絕）：歌曲標籤係
+         日文（有假名）而歌詞成份冇假名、得漢字——多數係中文版
+         歌詞；中文歌返日文詞、韓文歌返中日詞同理拒絕，去下一
+         來源。英文 / 拉丁標籤訊號弱，唔把關。 */
+      function lyricLanguageMismatch(tr, text){
+        var meta = (tr.title || "") + " " + (tr.artist || "") + " " + (tr.album || "");
+        var body = String(text || "").replace(/\[[^\]]*\]/g, " ");
+        var hasKana = /[\u3040-\u30ff]/.test(body);
+        var hasHangul = /[\uac00-\ud7a3]/.test(body);
+        var hasHan = /[\u4e00-\u9fff]/.test(body);
+        if(/[\u3040-\u30ff]/.test(meta)) return !hasKana && (hasHan || hasHangul);
+        if(/[\uac00-\ud7a3]/.test(meta)) return !hasHangul && (hasHan || hasKana);
+        if(/[\u4e00-\u9fff]/.test(meta)) return hasKana || hasHangul;
+        return false;
+      }
       function fetchOnlineLyrics(manual){
         var tr = tracks[current];
         if(!tr){ if(manual) toast("請先選擇歌曲，才可搜尋歌詞"); return; }
         var seq = ++lyricFetchSeq;
         setLyricStatus("正在搜尋歌詞…");
         var title = tr.title || "", artist = tr.artist || "";
+        /* 純文字延後 + 錯版本延後（v1.0.14，用戶要最好有動態）：
+           任何一步搵到純文字、或者同步詞但版本可疑（時長差 >18
+           秒 / 覆蓋率 <70%），先留做後備唔好停，行晒成條鏈搵
+           同步版；全部冇更好先用返後備（同步後備優先過純文字）。 */
+        var ctx = {
+          plain: null, synced: null,
+          deferPlain: function(text, source){
+            if(text && !this.plain) this.plain = { text: text, source: source };
+          },
+          deferSynced: function(text, source, dd){
+            if(text && (!this.synced || (dd != null && (this.synced.dd == null || dd < this.synced.dd))))
+              this.synced = { text: text, source: source, dd: dd };
+          },
+          finish: function(){
+            if(seq !== lyricFetchSeq) return;
+            if(this.synced && applyOnlineLyrics(tr, this.synced.text, this.synced.source)) return;
+            if(this.plain && applyOnlineLyrics(tr, this.plain.text, this.plain.source)) return;
+            notFoundLyric();
+          }
+        };
         function lrclibSearch(withArtist, trackName){
           var url = "https://lrclib.net/api/search?track_name=" + encodeURIComponent(trackName || title) +
             (withArtist && artist ? "&artist_name=" + encodeURIComponent(artist) : "");
@@ -7068,20 +7425,31 @@
         function applyBest(results, durationGate){
           var best = pickBestLyricResult(results, tr, title, artist, durationGate);
           if(!best) return false;
-          return applyOnlineLyrics(tr, best.syncedLyrics || best.plainLyrics, "LRCLIB 在線歌詞");
+          if(best.syncedLyrics){
+            var badVersion = (best._dd != null && best._dd > 18) ||
+              (best._coverage != null && best._coverage < 0.7);
+            if(badVersion){
+              ctx.deferSynced(best.syncedLyrics, "LRCLIB 在線歌詞", best._dd);
+              if(best.plainLyrics) ctx.deferPlain(best.plainLyrics, "LRCLIB 在線歌詞");
+              return false;
+            }
+            return applyOnlineLyrics(tr, best.syncedLyrics, "LRCLIB 在線歌詞");
+          }
+          ctx.deferPlain(best.plainLyrics, "LRCLIB 在線歌詞");
+          return false;
         }
         function step3(){
           if(seq !== lyricFetchSeq) return;
           /* 第三步：羅馬拼音歌名（假名轉拼音，漢字剔走），一樣
              過時長把關；歌名冇假名就跳過，直接去 lrc.cx 後備。 */
-          var romaji = kanaToRomaji(title);
-          if(!romaji || romaji.toLowerCase() === title.toLowerCase()){ tryLrcCx(tr, seq); return; }
+          var romaji = kanaToRomaji(cleanSearchTitle(title, artist));
+          if(!romaji || romaji.toLowerCase() === title.toLowerCase()){ tryLrcCx(tr, seq, ctx); return; }
           lrclibSearch(false, romaji)
             .then(function(results){
               if(seq !== lyricFetchSeq) return;
-              if(!applyBest(results, true)) tryLrcCx(tr, seq);
+              if(!applyBest(results, true)) tryLrcCx(tr, seq, ctx);
             })
-            .catch(function(){ if(seq === lyricFetchSeq) tryLrcCx(tr, seq); });
+            .catch(function(){ if(seq === lyricFetchSeq) tryLrcCx(tr, seq, ctx); });
         }
         function stepBracket(){
           if(seq !== lyricFetchSeq) return;
@@ -7089,11 +7457,30 @@
              唔俾剝走版搶先（(Live)/(Remix) 等版本分別靠完整
              歌名優先 + 冇歌手時嘅時長把關擋住入錯版）。 */
           var stripped = stripBracketTitle(title);
-          if(!stripped || stripped.toLowerCase() === title.toLowerCase()){ step3(); return; }
+          if(!stripped || stripped.toLowerCase() === title.toLowerCase()){ stepSpaceSuffix(); return; }
           lrclibSearch(!!artist, stripped)
             .then(function(results){
               if(seq !== lyricFetchSeq) return;
-              if(!applyBest(results, !artist)) step3();
+              if(!applyBest(results, !artist)) stepSpaceSuffix();
+            })
+            .catch(function(){ if(seq === lyricFetchSeq) stepSpaceSuffix(); });
+        }
+        function stepSpaceSuffix(){
+          if(seq !== lyricFetchSeq) return;
+          /* 空格 / 黐住後綴 / feat. 清潔步（v1.0.14）：「月に叢雲
+             花に風 森羅万象Ver」歌名 + 空格 + cover 名、「Help me,
+             ERINNNNNN!!森羅万象Ver」cover 名黐住歌名，同「歌名
+             feat. …」，完整歌名同括號步都搵唔到先用清潔版歌名再
+             搵，一律過時長把關（±5 秒），唔會入錯版、唔會俾原版
+             搶走原本啱嘅詞。清潔版同原歌名 / 括號版一樣就跳過。 */
+          var cleaned = cleanSearchTitle(title, artist);
+          var bracketed = stripBracketTitle(title);
+          if(!cleaned || cleaned.toLowerCase() === title.toLowerCase() ||
+             cleaned.toLowerCase() === bracketed.toLowerCase()){ step3(); return; }
+          lrclibSearch(!!artist, cleaned)
+            .then(function(results){
+              if(seq !== lyricFetchSeq) return;
+              if(!applyBest(results, true)) step3();
             })
             .catch(function(){ if(seq === lyricFetchSeq) step3(); });
         }
@@ -7133,20 +7520,22 @@
          本曲 20 秒以上，或者短過本曲六成）唔接受。冇時間戳嘅
          純文字如果夠長就當純文字歌詞顯示。請求 8 秒 timeout，
          公開接口慢都唔會令歌詞頁吊住。 */
-      function lrcCxAcceptable(text, tr){
+      function lrcCxAcceptable(text, tr, queryTitle, queryArtist){
         var s = String(text || "").trim();
         if(s.length < 50) return false;
         if(s.charAt(0) === "<" || s.charAt(0) === "{") return false;
         function norm(x){ return String(x || "").toLowerCase().replace(/[\s\-_·・:：,，.。!！?？'"“”‘’()（）\[\]【】]/g, ""); }
+        function tagMatches(tag, full, cleaned){
+          var a = norm(tag);
+          return [full, cleaned].some(function(v){
+            var b = norm(v);
+            return a && b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0);
+          });
+        }
         var ti = s.match(/\[ti:([^\]]*)\]/i), ar = s.match(/\[ar:([^\]]*)\]/i);
-        if(ti && ti[1].trim()){
-          var a = norm(ti[1]), b = norm(tr.title);
-          if(a && b && a.indexOf(b) < 0 && b.indexOf(a) < 0) return false;
-        }
-        if(ar && ar[1].trim()){
-          var c = norm(ar[1]), d = norm(tr.artist);
-          if(c && d && c.indexOf(d) < 0 && d.indexOf(c) < 0) return false;
-        }
+        if(ti && ti[1].trim() && !tagMatches(ti[1], tr.title, queryTitle)) return false;
+        if(ar && ar[1].trim() && !tagMatches(ar[1], tr.artist, queryArtist)) return false;
+        if(lyricLanguageMismatch(tr, s)) return false;
         var lines = parseLRC(s);
         if(lines.length >= 2){
           if(lines.length < 4) return false;
@@ -7160,41 +7549,61 @@
         var plainLines = s.split(/\r?\n/).filter(function(l){ return l.trim(); });
         return plainLines.length >= 4;
       }
-      function tryLrcCx(tr, seq){
-        if(!tr.title || !tr.artist){ tryOvh(tr, seq); return; }
+      function tryLrcCx(tr, seq, ctx){
+        if(!tr.title || !tr.artist){ tryOvh(tr, seq, ctx); return; }
         setLyricStatus("正在搜尋歌詞…");
-        var url = "https://api.lrc.cx/lyrics?title=" + encodeURIComponent(tr.title) +
-          "&artist=" + encodeURIComponent(tr.artist) +
-          (tr.album ? "&album=" + encodeURIComponent(tr.album) : "");
+        /* 查詢清潔化（v1.0.14 實測）：歌名剝括號 / feat. / 空格
+           後綴、歌手只取第一個、唔傳 album（專輯名會令模糊配對
+           更亂）。舊版帶「feat.…」歌名 + 成串歌手 + 專輯查，
+           森羅万象三首入錯同一份詞；清潔查詢即刻正常。 */
+        var qTitle = cleanSearchTitle(tr.title, tr.artist);
+        var qArtist = cleanSearchArtist(tr.artist);
+        var url = "https://api.lrc.cx/lyrics?title=" + encodeURIComponent(qTitle) +
+          "&artist=" + encodeURIComponent(qArtist);
         var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
         var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 8000) : null;
         fetch(url, ctrl ? { signal: ctrl.signal } : {})
           .then(function(r){ if(timer) clearTimeout(timer); if(!r.ok) throw new Error("http"); return r.text(); })
           .then(function(text){
             if(seq !== lyricFetchSeq) return;
-            if(lrcCxAcceptable(text, tr)){
-              if(applyOnlineLyrics(tr, text, "lrc.cx 在線歌詞")) return;
+            if(lrcCxAcceptable(text, tr, qTitle, qArtist)){
+              if(parseLRC(text).length >= 2){
+                if(applyOnlineLyrics(tr, text, "lrc.cx 在線歌詞")) return;
+              } else if(ctx){
+                /* 純文字延後：留做後備，繼續去 lyrics.ovh 行完條鏈，
+                   最後冇同步版先用返（ctx.finish）。 */
+                ctx.deferPlain(text, "lrc.cx 在線歌詞");
+              } else if(applyOnlineLyrics(tr, text, "lrc.cx 在線歌詞")) return;
             }
-            tryOvh(tr, seq);
+            tryOvh(tr, seq, ctx);
           })
           .catch(function(){
             if(timer) clearTimeout(timer);
-            if(seq === lyricFetchSeq) tryOvh(tr, seq);
+            if(seq === lyricFetchSeq) tryOvh(tr, seq, ctx);
           });
       }
-      function tryOvh(tr, seq){
-        if(!tr.artist || !tr.title){ notFoundLyric(); return; }
+      function tryOvh(tr, seq, ctx){
+        function finish(){
+          if(seq !== lyricFetchSeq) return;
+          if(ctx) ctx.finish(); else notFoundLyric();
+        }
+        if(!tr.artist || !tr.title){ finish(); return; }
         setLyricStatus("正在搜尋歌詞…");
-        fetch("https://api.lyrics.ovh/v1/" + encodeURIComponent(tr.artist) + "/" + encodeURIComponent(tr.title))
+        fetch("https://api.lyrics.ovh/v1/" + encodeURIComponent(cleanSearchArtist(tr.artist)) + "/" + encodeURIComponent(cleanSearchTitle(tr.title, tr.artist)))
           .then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); })
           .then(function(data){
             if(seq !== lyricFetchSeq) return;
-            if(data && data.lyrics){
+            if(data && data.lyrics && !lyricLanguageMismatch(tr, data.lyrics)){
+              if(ctx){
+                ctx.deferPlain(data.lyrics, "lyrics.ovh 在線歌詞（純文字）");
+                ctx.finish();
+                return;
+              }
               if(applyOnlineLyrics(tr, data.lyrics, "lyrics.ovh 在線歌詞（純文字）")) return;
             }
-            notFoundLyric();
+            finish();
           })
-          .catch(function(){ if(seq === lyricFetchSeq) notFoundLyric(); });
+          .catch(function(){ finish(); });
       }
       function notFoundLyric(){
         setLyricStatus("找不到歌詞");
@@ -7269,8 +7678,11 @@
         if(lyricEdTimer) clearInterval(lyricEdTimer);
         lyricEdTimer = setInterval(function(){ $("lyricEdNow").textContent = fmtClockShort(audio.currentTime || 0); }, 250);
       }
-      function renderLyricEdRows(){
+      function renderLyricEdRows(keepScrollTop){
         var box = $("lyricEdRows");
+        /* 刪一行 / 加一行重砌成個編輯器行列，舊版 innerHTML 清空
+           令行列高度塌落、捲動跳返最頂；記低捲動位置砌完還原。 */
+        var keep = keepScrollTop != null ? keepScrollTop : box.scrollTop;
         box.innerHTML = "";
         lyricEdRows.forEach(function(row, idx){
           var div = document.createElement("div");
@@ -7296,11 +7708,22 @@
           var delBtn = document.createElement("button");
           delBtn.className = "mini-btn"; delBtn.type = "button"; delBtn.textContent = "✕";
           delBtn.title = "刪除此行";
-          delBtn.addEventListener("click", function(){ lyricEdRows.splice(idx, 1); renderLyricEdRows(); });
+          delBtn.addEventListener("click", function(){
+            var st = $("lyricEdRows").scrollTop;
+            lyricEdRows.splice(idx, 1);
+            renderLyricEdRows(st);
+            /* 焦點落返同一位置嗰行嘅刪行掣（冇咗就上一行），
+               preventScroll 唔跳位；一行都冇就唔郁。 */
+            var delBtns = $("lyricEdRows").querySelectorAll(".lyric-ed-row .mini-btn:last-child");
+            var nb = delBtns[Math.min(idx, delBtns.length - 1)];
+            if(nb){ try { nb.focus({ preventScroll: true }); } catch(e){ nb.focus(); } }
+            $("lyricEdRows").scrollTop = st;
+          });
           div.appendChild(timeInput); div.appendChild(textInput);
           div.appendChild(nowBtn); div.appendChild(delBtn);
           box.appendChild(div);
         });
+        box.scrollTop = keep;
       }
       function closeLyricEditor(){
         $("lyricEditor").hidden = true;
@@ -9442,7 +9865,7 @@
         else if(action === "pause"){ audio.pause(); }
         else if(action === "next") next(false);
         else if(action === "previous") prev();
-        else if(action === "stop"){ audio.pause(); audio.currentTime = 0; }
+        else if(action === "stop"){ audio.pause(); audio.currentTime = 0; resetLyricsScrollToTop(); }
       }
       window.__mpMediaKey = function(action){ handleMediaKey(action); };
       window.addEventListener("beforeunload", function(){ persistPlaylistsNow(); });
