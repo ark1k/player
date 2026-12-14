@@ -6,7 +6,7 @@
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredTrack {
@@ -53,8 +53,9 @@ pub struct LyricsCacheStats {
     pub bytes: u64,
 }
 
+#[derive(Clone)]
 pub struct Store {
-    conn: Mutex<Connection>,
+    conn: Arc<Mutex<Connection>>,
 }
 
 impl Store {
@@ -122,7 +123,7 @@ impl Store {
             [],
         );
         Ok(Self {
-            conn: Mutex::new(conn),
+            conn: Arc::new(Mutex::new(conn)),
         })
     }
 
@@ -144,7 +145,9 @@ impl Store {
     /// 清除咗嘅歌加返入嚟（「清除咗 refresh / 重開又出現」根因）。
     /// 排除清單一次過載入 HashSet，1010 首重掃都唔會逐首查 DB。
     pub fn upsert_tracks(&self, tracks: &[StoredTrack], explicit: bool) -> Result<(), String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        // 成批一個 transaction：中途失敗唔留半批，寫入亦快好多。
+        let mut conn_guard = self.conn.lock().map_err(|e| e.to_string())?;
+        let conn = conn_guard.transaction().map_err(|e| e.to_string())?;
         if explicit {
             let mut del = conn
                 .prepare("DELETE FROM excluded_paths WHERE path=?1")
@@ -189,10 +192,22 @@ impl Store {
             if excluded_lower.contains(&t.path.to_lowercase()) {
                 continue;
             }
-            conn.execute(
-                "DELETE FROM tracks WHERE path COLLATE NOCASE = ?1 AND path <> ?1",
+            // 路徑只改大小寫：改名保留歌詞快取 / 偏移 / 排序 /
+            // 釘選封面 / added_at，唔好 delete+insert 冇晒。
+            let _ = conn.execute(
+                "UPDATE playlist_tracks SET track_path=?1 WHERE track_path COLLATE NOCASE=?1 AND track_path<>?1",
                 params![t.path],
-            ).map_err(|e| e.to_string())?;
+            );
+            if conn.execute(
+                "UPDATE tracks SET path=?1 WHERE path COLLATE NOCASE=?1 AND path<>?1",
+                params![t.path],
+            ).is_err() {
+                // 新舊大小寫兩行同時存在：刪走舊嗰行先入到新行。
+                conn.execute(
+                    "DELETE FROM tracks WHERE path COLLATE NOCASE=?1 AND path<>?1",
+                    params![t.path],
+                ).map_err(|e| e.to_string())?;
+            }
             stmt.execute(params![
                 t.path, t.title, t.artist, t.album, t.duration_secs, t.folder,
                 t.sample_rate_hz, t.bit_depth, t.bitrate_kbps, t.cover_path, t.pinned_cover,
@@ -200,7 +215,8 @@ impl Store {
             ])
             .map_err(|e| e.to_string())?;
         }
-        Ok(())
+        drop(stmt);
+        conn.commit().map_err(|e| e.to_string())
     }
 
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
@@ -414,21 +430,32 @@ impl Store {
     /// 只刪真係唔存在嘅檔案，離線磁碟成個 root 唔存在嗰陣
     /// scan_folder_cmd 已經報錯唔會行到呢度。
     pub fn prune_ghosts_under(&self, root: &std::path::Path) -> Result<usize, String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let mut stmt = conn.prepare("SELECT path FROM tracks").map_err(|e| e.to_string())?;
-        let paths: Vec<String> = stmt.query_map([], |r| r.get::<_, String>(0))
-            .map_err(|e| e.to_string())?
-            .collect::<Result<_, _>>().map_err(|e| e.to_string())?;
-        drop(stmt);
+        let paths: Vec<String> = {
+            let conn = self.conn.lock().map_err(|e| e.to_string())?;
+            let mut stmt = conn.prepare("SELECT path FROM tracks").map_err(|e| e.to_string())?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))
+                .map_err(|e| e.to_string())?
+                .collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+            rows
+        };
+        // 放鎖先做檔案系統檢查：慢碟唔好塞住所有 DB 操作。
+        let root_l = root.to_string_lossy().to_lowercase();
+        let root_prefix = format!("{}\\", root_l.trim_end_matches('\\'));
+        let ghosts: Vec<String> = paths.into_iter().filter(|path| {
+            let p = std::path::Path::new(path);
+            path.to_lowercase().starts_with(&root_prefix)
+                && !p.is_file()
+                && p.parent().map(|d| d.is_dir()).unwrap_or(false)
+        }).collect();
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
         let mut removed = 0usize;
-        for path in paths {
-            let p = std::path::Path::new(&path);
-            if p.starts_with(root) && !p.is_file() && p.parent().map(|d| d.is_dir()).unwrap_or(false) {
-                removed += conn.execute("DELETE FROM tracks WHERE path COLLATE NOCASE = ?1", params![path])
-                    .map_err(|e| e.to_string())?;
-                // Keep playlist_tracks: if the file returns, membership returns with it.
-            }
+        for path in &ghosts {
+            removed += tx.execute("DELETE FROM tracks WHERE path COLLATE NOCASE = ?1", params![path])
+                .map_err(|e| e.to_string())?;
+            // Keep playlist_tracks: if the file returns, membership returns with it.
         }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(removed)
     }
 
@@ -563,20 +590,21 @@ impl Store {
     /// 重掃 upsert 就會將用戶清除咗嘅歌原封不動加返（單曲同
     /// 資料夾入面嘅歌都一樣）。用戶主動再加入嗰陣先清走記錄。
     pub fn delete_track(&self, path: &str) -> Result<(), String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let conn = conn.transaction().map_err(|e| e.to_string())?;
         conn.execute(
             "INSERT OR IGNORE INTO excluded_paths (path) VALUES (?1)",
             params![path],
         )
         .map_err(|e| e.to_string())?;
-        conn.execute("DELETE FROM tracks WHERE path=?1", params![path])
+        conn.execute("DELETE FROM tracks WHERE path COLLATE NOCASE=?1", params![path])
             .map_err(|e| e.to_string())?;
         conn.execute(
             "DELETE FROM playlist_tracks WHERE track_path COLLATE NOCASE = ?1",
             params![path],
         )
         .map_err(|e| e.to_string())?;
-        Ok(())
+        conn.commit().map_err(|e| e.to_string())
     }
 
     /// 清空音樂庫索引與播放清單內的歌（不刪檔案、不刪播放清單定義）。
@@ -584,7 +612,8 @@ impl Store {
     /// 重掃已知資料夾會將啱啱清空嘅歌全部加返，重開後歌庫原封不動
     /// 咁返嚟，呢個就係「清空完重開又出現」嘅根因。
     pub fn clear_library(&self) -> Result<(), String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let conn = conn.transaction().map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM tracks", [])
             .map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM playlist_tracks", [])
@@ -595,7 +624,7 @@ impl Store {
         // 任何歌（包括之前逐首移除過嘅）都唔應該俾舊記錄擋住。
         conn.execute("DELETE FROM excluded_paths", [])
             .map_err(|e| e.to_string())?;
-        Ok(())
+        conn.commit().map_err(|e| e.to_string())
     }
 
     pub fn add_folder(&self, path: &str) -> Result<(), String> {

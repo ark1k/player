@@ -118,6 +118,7 @@ impl PerfState {
         // v1.0.22 效能 1：淨刷新本進程，唔再 refresh_cpu_all +
         // 全系統記憶體——讀數淨係顯示本程式 CPU / 記憶體，
         // 全系統刷新係白做。系統總記憶體啟動時已讀，唔會變。
+        sys.refresh_memory();
         sys.refresh_processes_specifics(
             ProcessesToUpdate::Some(&[pid]),
             true,

@@ -1,6 +1,6 @@
 [package]
 name = "music-player"
-version = "1.0.23"
+version = "1.0.24"
 description = "Music Player — Windows 桌面版 (Tauri v2 + WebView2)。介面沿用網頁版 v18，後端為原生 Rust：參考式音樂庫、Discord Rich Presence、系統匣、省電背景模式。"
 authors = ["Music Player"]
 edition = "2021"
@@ -16,7 +16,6 @@ tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
@@ -46,4 +45,5 @@ windows = { version = "0.62", features = [
   "Storage_Streams",
   "Win32_Foundation",
   "Win32_System_WinRT",
+  "Win32_UI_Input_KeyboardAndMouse",
 ] }

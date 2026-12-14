@@ -68,8 +68,11 @@ fn find_box(data: &[u8], want: &[u8; 4]) -> Option<(usize, usize)> {
         } else {
             (8usize, size32)
         };
-        if size < header || off + size > data.len() + 8 {
-            break;
+        // checked：特製 largesize 接近 usize::MAX 嗰陣 off+size
+        // 會 wrap，之後 off 跳返細 offset 形成無限迴圈。
+        match off.checked_add(size) {
+            Some(end) if size >= header && end <= data.len() + 8 => {}
+            _ => break,
         }
         let body_len = size.saturating_sub(header).min(data.len() - off - header);
         if typ == want {
@@ -315,7 +318,10 @@ pub fn probe_audio_codec(path: &Path) -> Result<CodecInfo, String> {
     // 唔對齊 box 邊界，舊版掃 tail 基本搵唔到）。只讀 header 跳躍，
     // 搵到 moov 先讀入（上限 16MB）。
     let mut off: u64 = 0;
+    let mut boxes_seen: u32 = 0;
     while off + 8 <= len {
+        boxes_seen += 1;
+        if boxes_seen > 10_000 { break; } // 防超大檔塞滿細 box 逐個 seek
         file.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
         let mut hdr = [0u8; 16];
         let n = file.read(&mut hdr).map_err(|e| e.to_string())?;
@@ -488,7 +494,10 @@ fn decode_to_wav_fresh(
             )
         })?;
 
-    let tmp_path = out_path.with_extension(format!("wav.{}.part", std::process::id()));
+    // 暫存名加全域序號：同一首歌並行解碼唔共用同一 .part 互相截斷。
+    static DECODE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = DECODE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_path = out_path.with_extension(format!("wav.{}-{}.part", std::process::id(), seq));
     let mut out = std::io::BufWriter::new(
         std::fs::File::create(&tmp_path).map_err(|e| e.to_string())?,
     );
@@ -535,6 +544,11 @@ fn decode_to_wav_fresh(
                         0
                     };
                     total_frames += frames;
+                    // bytes 上限即時檢查：唔好等全部解完先知超 4GB，
+                    // 高取樣率多聲道可以先寫爆磁碟。
+                    if data_bytes + (samples.len() as u64) * 3 > u32::MAX as u64 - 36 {
+                        return Err("解碼後 WAV 會超過 4GB 上限，已取消".to_string());
+                    }
                     if sample_rate > 0
                         && total_frames > MAX_DECODE_SECS * sample_rate as u64
                     {
@@ -682,7 +696,11 @@ fn clear_decode_cache_in(dir: &Path, keep: Option<&Path>) -> DecodeCacheClearRes
         for entry in entries.filter_map(|e| e.ok()) {
             let path = entry.path();
             let is_wav = path.extension().map(|e| e == "wav").unwrap_or(false);
-            let is_part = path.to_string_lossy().ends_with(".part");
+            // 解碼中嘅 .part 唔刪（近期修改）；只清超過一小時嘅殘檔。
+            let is_part = path.to_string_lossy().ends_with(".part")
+                && entry.metadata().and_then(|m| m.modified())
+                    .map(|t| t.elapsed().map(|d| d.as_secs() > 3600).unwrap_or(false))
+                    .unwrap_or(false);
             if !is_wav && !is_part {
                 continue;
             }

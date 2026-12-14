@@ -46,11 +46,14 @@ struct AppState {
     /// 定係「收到但處理失敗」。前端每 3 秒經 get_app_diag_cmd 讀
     /// 一次，顯示喺 Settings → 說明，兼彈 toast；invoke 唔依賴
     /// 任何前端事件監聽，就算監聽器註冊失敗都仲睇到。
-    drop_diag: Mutex<Option<DropDiag>>,
+    drop_diag: std::sync::Arc<Mutex<Option<DropDiag>>>,
     /// SMTC 狀態（v1.0.21 起媒體鍵經 Windows 系統分派，唔再全域搶鍵）。
     smtc: smtc::SmtcState,
     window_save_last: Mutex<Option<Instant>>,
-    drop_last: Mutex<Option<(String, Instant, library::ScanResult)>>,
+    /// 上次見到嘅最大化狀態：偵測最大化 <-> 還原轉換，
+    /// 還原後輕推視窗大小令 WebView2 重新對齊 hit-test（v1.0.24）。
+    window_maximized_last: Mutex<Option<bool>>,
+    drop_last: std::sync::Arc<Mutex<Option<(String, Instant, library::ScanResult)>>>,
 }
 
 /// 拖放診斷記錄：Rust 側最後一次收到的拖放事件。
@@ -91,7 +94,10 @@ fn now_secs() -> u64 {
 }
 
 fn record_drop_diag(state: &AppState, stage: &str, count: usize, first_path: &str, result: &str) {
-    if let Ok(mut g) = state.drop_diag.lock() {
+    record_drop_diag_arc(&state.drop_diag, stage, count, first_path, result);
+}
+fn record_drop_diag_arc(diag: &Mutex<Option<DropDiag>>, stage: &str, count: usize, first_path: &str, result: &str) {
+    if let Ok(mut g) = diag.lock() {
         *g = Some(DropDiag {
             at_secs: now_secs(),
             stage: stage.to_string(),
@@ -337,14 +343,17 @@ fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, S
 /// 絕對路徑（例如 F:\music\…）的磁碟機字母一定保留。
 /// 拖放雙路去重：同一批路徑 3 秒內第二路返快取結果，唔掃第二次。
 fn add_dropped_paths_cached(state: &AppState, paths: &[String]) -> Result<library::ScanResult, String> {
+    add_dropped_paths_cached_parts(&state.store, &state.drop_last, paths)
+}
+fn add_dropped_paths_cached_parts(store: &store::Store, drop_last: &Mutex<Option<(String, Instant, library::ScanResult)>>, paths: &[String]) -> Result<library::ScanResult, String> {
     let sig = paths.join("|").to_lowercase();
     // 全程持鎖串行化：兩路同時到，第二路等第一路掃完再食快取，
     // 唔會並行掃兩次（封面 tmp 檔亦唔會撞）。
-    let mut g = state.drop_last.lock().map_err(|e| e.to_string())?;
+    let mut g = drop_last.lock().map_err(|e| e.to_string())?;
     if let Some((s, at, result)) = &*g {
         if *s == sig && at.elapsed() < Duration::from_secs(3) { return Ok(result.clone()); }
     }
-    let result = add_dropped_paths(&state.store, paths)?;
+    let result = add_dropped_paths(store, paths)?;
     *g = Some((sig, Instant::now(), result.clone()));
     Ok(result)
 }
@@ -1166,6 +1175,16 @@ fn reveal_in_explorer_cmd(path: String) -> Result<(), String> {
 }
 
 
+/// 左鍵係咪撳住（v1.0.24）：最大化拖標題列還原嗰陣，用戶仲
+/// 拖緊視窗，輕推大小要等放開滑鼠先做，唔好中途干擾拖動。
+#[cfg(windows)]
+fn left_mouse_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000 != 0 }
+}
+#[cfg(not(windows))]
+fn left_mouse_down() -> bool { false }
+
 /// 視窗大小/位置持久化：存 settings player.window_state JSON。
 fn save_window_state(window: &tauri::Window, force: bool) {
     if window.is_minimized().unwrap_or(false) { return; }
@@ -1184,7 +1203,10 @@ fn save_window_state(window: &tauri::Window, force: bool) {
         (prev["x"].as_i64().unwrap_or(0), prev["y"].as_i64().unwrap_or(0),
          prev["w"].as_u64().unwrap_or(1280), prev["h"].as_u64().unwrap_or(800))
     } else {
-        match (window.outer_position(), window.inner_size()) {
+        // v1.0.24：存 client area 位置（inner）唔存 outer——無邊框
+        // 視窗 outer 包含不可見 resize 邊（約 8px），同 inner_size
+        // 混用還原嗰陣成個視窗會逐次偏移，最大化還原後更明顯。
+        match (window.inner_position(), window.inner_size()) {
             (Ok(p), Ok(s)) => (p.x as i64, p.y as i64, s.width as u64, s.height as u64),
             _ => return,
         }
@@ -1212,7 +1234,14 @@ fn restore_window_state(app: &tauri::App) {
     }
     if !ok { return; }
     let _ = win.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
-    let _ = win.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+    // set_position 設定嘅係 outer 位置；儲存嘅係 inner 位置，
+    // 要扣返不可見邊嘅差（inner - outer），client area 先至
+    // 返到儲存嗰個位，唔會每次重開都偏一截（v1.0.24）。
+    let (dx, dy) = match (win.inner_position(), win.outer_position()) {
+        (Ok(i), Ok(o)) => (i.x - o.x, i.y - o.y),
+        _ => (0, 0),
+    };
+    let _ = win.set_position(tauri::PhysicalPosition::new(x as i32 - dx, y as i32 - dy));
     if v["maximized"].as_bool().unwrap_or(false) { let _ = win.maximize(); }
 }
 
@@ -1243,10 +1272,11 @@ fn main() {
         perf,
         last_fs_change: std::sync::Arc::new(Mutex::new(None)),
         thumb_cache_cap: 200 * 1024 * 1024,
-        drop_diag: Mutex::new(None),
+        drop_diag: std::sync::Arc::new(Mutex::new(None)),
         smtc: smtc::SmtcState::new(),
         window_save_last: Mutex::new(None),
-        drop_last: Mutex::new(None),
+        window_maximized_last: Mutex::new(None),
+        drop_last: std::sync::Arc::new(Mutex::new(None)),
     };
     let _ = app_state.thumb_cache_cap;
 
@@ -1263,10 +1293,6 @@ fn main() {
         // 端點仲係 <OWNER> 佔位符嗰陣更新檢查會失敗，前端會如實顯示
         // 「尚未設定更新伺服器」，唔會 crash。
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // 更新安裝完成後要重新啟動：relaunch 屬於 process 插件，
-        // updater 插件本身冇呢個 API（舊寫法 U.relaunch() 係唔存在
-        // 嘅，叫咗都唔會有反應）。
-        .plugin(tauri_plugin_process::init())
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
             pick_folder_cmd,
@@ -1575,32 +1601,41 @@ fn main() {
                             .map(|p| p.to_string_lossy().to_string())
                             .collect();
                         let first = strs.first().cloned().unwrap_or_default();
+                        // v1.0.24 大檢查：掃描搬去背景執行緒，唔好喺
+                        // 視窗事件入面同步掃大資料夾凍結成個 UI。
                         let state = window.state::<AppState>();
-                        match add_dropped_paths_cached(&state, &strs) {
-                            Ok(result) => {
-                                record_drop_diag(
-                                    &state,
-                                    "window-drop",
-                                    strs.len(),
-                                    &first,
-                                    &format!(
-                                        "原生事件路：已掃描 {} 首（{} 個資料夾），圖片 {} 張，歌詞 {} 個",
-                                        result.tracks.len(),
-                                        result.folders_scanned,
-                                        result.images.len(),
-                                        result.lyrics.len()
-                                    ),
-                                );
-                                let _ = window.emit(
-                                    "mp-drop-done",
-                                    DropDonePayload { paths: strs, drop_x: Some(position.x), drop_y: Some(position.y), result },
-                                );
+                        let store = state.store.clone();
+                        let drop_last = state.drop_last.clone();
+                        let drop_diag = state.drop_diag.clone();
+                        let win = window.clone();
+                        let (drop_x, drop_y) = (position.x, position.y);
+                        std::thread::spawn(move || {
+                            match add_dropped_paths_cached_parts(&store, &drop_last, &strs) {
+                                Ok(result) => {
+                                    record_drop_diag_arc(
+                                        &drop_diag,
+                                        "window-drop",
+                                        strs.len(),
+                                        &first,
+                                        &format!(
+                                            "原生事件路：已掃描 {} 首（{} 個資料夾），圖片 {} 張，歌詞 {} 個",
+                                            result.tracks.len(),
+                                            result.folders_scanned,
+                                            result.images.len(),
+                                            result.lyrics.len()
+                                        ),
+                                    );
+                                    let _ = win.emit(
+                                        "mp-drop-done",
+                                        DropDonePayload { paths: strs, drop_x: Some(drop_x), drop_y: Some(drop_y), result },
+                                    );
+                                }
+                                Err(e) => {
+                                    record_drop_diag_arc(&drop_diag, "window-drop", strs.len(), &first, &format!("原生事件路處理失敗：{e}"));
+                                    let _ = win.emit("mp-drop-failed", e);
+                                }
                             }
-                            Err(e) => {
-                                record_drop_diag(&state, "window-drop", strs.len(), &first, &format!("原生事件路處理失敗：{e}"));
-                                let _ = window.emit("mp-drop-failed", e);
-                            }
-                        }
+                        });
                     }
                     WindowEvent::Focused(false) => {
                         let state = window.state::<AppState>();
@@ -1612,6 +1647,49 @@ fn main() {
                     WindowEvent::Moved(_) => { save_window_state(window, false); }
                     WindowEvent::Resized(_) => {
                         save_window_state(window, false);
+                        // v1.0.24：最大化還原縮細後 cursor / hit-test
+                        // 同畫面唔對位——WebView2 bounds 停留喺最大化
+                        // 嗰陣嘅大小，撳邊度都偏一截，用戶自己拉一
+                        // 下視窗就正常（同啟動嗰陣同源，見啟動排版
+                        // 輕推）。偵測到最大化 -> 還原轉換，等動畫
+                        // 完咗自動輕推闊度 +1 再還原，觸發 WM_SIZE
+                        // 令 WebView2 重新對齊，唔使用戶自己拉。
+                        {
+                            let state = window.state::<AppState>();
+                            let maximized_now = window.is_maximized().unwrap_or(false);
+                            let prev = state.window_maximized_last.lock().ok()
+                                .and_then(|mut g| g.replace(maximized_now));
+                            if prev == Some(true) && !maximized_now
+                                && !window.is_minimized().unwrap_or(false)
+                            {
+                                let handle = window.app_handle().clone();
+                                std::thread::spawn(move || {
+                                    std::thread::sleep(Duration::from_millis(180));
+                                    // 拖標題列還原嗰陣等放開滑鼠先推，
+                                    // 最多等約 5 秒，唔好中途干擾拖動。
+                                    let mut waited = 0;
+                                    while left_mouse_down() && waited < 5000 {
+                                        std::thread::sleep(Duration::from_millis(100));
+                                        waited += 100;
+                                    }
+                                    if let Some(win) = handle.get_webview_window("main") {
+                                        if win.is_maximized().unwrap_or(false)
+                                            || win.is_minimized().unwrap_or(false)
+                                        {
+                                            return;
+                                        }
+                                        if let Ok(size) = win.inner_size() {
+                                            let _ = win.set_size(tauri::PhysicalSize::new(
+                                                size.width + 1,
+                                                size.height,
+                                            ));
+                                            std::thread::sleep(Duration::from_millis(60));
+                                            let _ = win.set_size(size);
+                                        }
+                                    }
+                                });
+                            }
+                        }
                         if window.is_minimized().unwrap_or(false) {
                             let state = window.state::<AppState>();
                             state.perf.set_background(true);

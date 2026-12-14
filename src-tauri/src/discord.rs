@@ -452,14 +452,18 @@ impl DiscordClient {
     /// 所以 Discord 後開都唔使重開播放器。
     pub fn set_activity(&self, activity: &Activity, force: bool) -> DiscordStatus {
         let key = format!(
-            "{}|{}|{}|{}",
+            "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}|{}",
             activity.title,
             activity.artist,
             activity.paused,
             activity
                 .position_secs
+                .filter(|p| p.is_finite())
                 .map(|p| (p / 15.0) as u64)
-                .unwrap_or(0)
+                .unwrap_or(0),
+            activity.album, activity.line1, activity.line2, activity.line3,
+            activity.status_text.as_deref().unwrap_or(""),
+            activity.show_time
         );
         {
             let last = self.last_sent_at.lock().map(|t| *t).unwrap_or(0);
@@ -538,10 +542,12 @@ impl DiscordClient {
             if let (Some(dur), Some(pos)) = (activity.duration_secs, activity.position_secs) {
                 if !activity.paused {
                     let now = now_secs();
+                    let pos = if pos.is_finite() { pos.clamp(0.0, 86400.0) } else { 0.0 };
+                    let dur = if dur.is_finite() { dur.clamp(0.0, 86400.0) } else { 0.0 };
                     let start = now.saturating_sub(pos as u64);
                     act["timestamps"] = json!({
                     "start": start,
-                    "end": start + dur as u64,
+                    "end": start.saturating_add(dur as u64),
                     });
                 }
             }

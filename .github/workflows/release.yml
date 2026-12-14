@@ -30,6 +30,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 檢查 tag 同版本一致
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}" -replace '^v',''
+          $conf = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne $conf -or $tag -ne $pkg) {
+            Write-Error "Tag $tag does not match tauri.conf.json $conf / package.json $pkg"
+            exit 1
+          }
+
       - name: 安裝 Node.js
         uses: actions/setup-node@v4
         with:

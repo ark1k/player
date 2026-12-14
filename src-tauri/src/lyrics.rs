@@ -37,7 +37,8 @@ fn dir_writable(dir: &Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
-    let probe = dir.join(".write-test");
+    // 探測檔名帶程序 id，唔會覆寫 / 刪走用戶同名檔案。
+    let probe = dir.join(format!(".write-test-{}", std::process::id()));
     match std::fs::write(&probe, b"ok") {
         Ok(()) => {
             let _ = std::fs::remove_file(&probe);
@@ -85,8 +86,19 @@ fn sanitize(name: &str) -> String {
     while out.ends_with('.') || out.ends_with(' ') {
         out.pop();
     }
-    if out.trim().is_empty() {
-        out = "未知歌曲".to_string();
+    // 空值保持空（呼叫方判斷有冇歌手），唔好變「未知歌曲」
+    // 令冇歌手嘅歌去讀「未知歌曲 - 歌名.lrc」讀錯檔。
+    // Windows 保留名加底線，長名截斷（保留 hash 防撞由候選名負責）。
+    let upper = out.trim().to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON"|"PRN"|"AUX"|"NUL")
+        || (upper.len() == 4 && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && upper.as_bytes()[3].is_ascii_digit() && upper.as_bytes()[3] != b'0')
+    {
+        out.push('_');
+    }
+    if out.chars().count() > 80 {
+        out = out.chars().take(80).collect();
+        while out.ends_with('.') || out.ends_with(' ') { out.pop(); }
     }
     out
 }
@@ -117,7 +129,8 @@ fn song_stem(song_path: &Path) -> String {
 /// 2. `歌手 - 歌名.lrc` —— 一般情況（有歌手名）
 /// 3. `歌名.lrc` —— 一般情況（冇歌手名）
 fn candidate_names(song_path: &Path, artist: &str) -> Vec<String> {
-    let stem = sanitize(&song_stem(song_path));
+    let stem_raw = sanitize(&song_stem(song_path));
+    let stem = if stem_raw.is_empty() { "未知歌曲".to_string() } else { stem_raw };
     let hash = path_hash8(&song_path.to_string_lossy());
     let mut names = vec![format!("{stem}__{hash}.lrc")];
     let artist = sanitize(artist.trim());
@@ -182,8 +195,17 @@ pub fn decode_text_bytes(bytes: &[u8]) -> String {
     best.map(|(_, t)| t).unwrap_or_else(|| String::from_utf8_lossy(bytes).into_owned())
 }
 pub fn read_text_file(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    Ok(decode_text_bytes(&bytes))
+    // 限流讀取：歌詞檔唔應該大過 1MB，唔好成個大檔讀入記憶體。
+    use std::io::Read;
+    let mut buf = Vec::new();
+    std::fs::File::open(path).map_err(|e| e.to_string())?
+        .take(1024 * 1024 + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() > 1024 * 1024 {
+        return Err("歌詞檔案太大（上限 1 MB）".to_string());
+    }
+    Ok(decode_text_bytes(&buf))
 }
 
 pub fn strip_marker(text: &str) -> String {

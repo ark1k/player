@@ -472,11 +472,19 @@ fn write_embedded_cover(_song_path: &Path, data: &[u8], mime: &str) -> Option<St
     if std::fs::create_dir_all(&dir).is_err() {
         return None;
     }
+    // v1.0.24 大檢查：縮圖已喺快取就直接用，唔好每首重掃都
+    // 重新解碼 / resize / encode 同一張專輯封面。
+    let thumb_name = format!("c{content:016x}-t512o{ext}.jpg");
+    let thumb_path = dir.join(&thumb_name);
+    if std::fs::metadata(&thumb_path).map(|m| m.len() > 0).unwrap_or(false) {
+        touch_if_old(&thumb_path);
+        return Some(thumb_path.to_string_lossy().to_string());
+    }
     let orig = write_cache_file(&dir, &format!("c{content:016x}-orig.{ext}"), data)?;
     if let Some(thumb_data) = make_cover_thumb(data) {
         if let Some(thumb) = write_cache_file(
             &dir,
-            &format!("c{content:016x}-t512o{ext}.jpg"),
+            &thumb_name,
             &thumb_data,
         ) {
             return Some(thumb.to_string_lossy().to_string());
@@ -490,10 +498,13 @@ fn write_embedded_cover(_song_path: &Path, data: &[u8], mime: &str) -> Option<St
 /// 見到就重新抽取遷移去新格式，舊檔之後俾上限清理當無引用刪。
 pub fn is_deduped_cover_path(path: &Path) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    name.len() > 18
-        && name.starts_with('c')
-        && name[1..17].chars().all(|c| c.is_ascii_hexdigit())
-        && name[17..].starts_with('-')
+    // 用 bytes 檢查，唔好 slice 字串：非 ASCII 檔名 byte 17
+    // 唔係 char boundary 嗰陣 slice 會 panic。
+    let b = name.as_bytes();
+    b.len() > 18
+        && b[0] == b'c'
+        && b[1..17].iter().all(|c| c.is_ascii_hexdigit())
+        && b[17] == b'-'
 }
 
 /// 封面快取上限清理：總量超過 cap 就刪最舊，次序係

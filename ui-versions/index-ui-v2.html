@@ -6,9 +6,6 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" id="appFavicon" href="data:," />
     <title>Music Player</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
     <script src="vendor/jsmediatags.min.js"></script>
     <style>
       button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
@@ -38,6 +35,7 @@
          動畫速度跟設定 → 外觀「動畫速度」（applyAnimSpeed 覆寫
          transition-duration）；系統 reduced-motion 都照播（同其他
          動畫一致，用戶可以喺設定閂動畫）。 */
+      body.sidebar-animating .sidebar,body.sidebar-animating #panelFrame{backdrop-filter:none;-webkit-backdrop-filter:none}
       .sidebar{transition:width calc(.32s/var(--anim-f,1)) var(--ease-out),flex-basis calc(.32s/var(--anim-f,1)) var(--ease-out),padding calc(.32s/var(--anim-f,1)) var(--ease-out)}
       .side-name,.side-count,.side-sec-title,.side-empty{transition:opacity calc(.18s/var(--anim-f,1)) ease,max-width calc(.32s/var(--anim-f,1)) var(--ease-out),max-height calc(.32s/var(--anim-f,1)) var(--ease-out),margin calc(.32s/var(--anim-f,1)) var(--ease-out),padding calc(.32s/var(--anim-f,1)) var(--ease-out)}
       .side-item{transition:background .15s ease,color .15s ease,gap calc(.32s/var(--anim-f,1)) var(--ease-out),padding calc(.32s/var(--anim-f,1)) var(--ease-out),width calc(.32s/var(--anim-f,1)) var(--ease-out),height calc(.32s/var(--anim-f,1)) var(--ease-out),min-height calc(.32s/var(--anim-f,1)) var(--ease-out)}
@@ -89,6 +87,8 @@
       .track-list li.album-group.drag-row{position:relative;z-index:6}
       .track-list li.album-group.drag-row .album-head{background:var(--surface-3);box-shadow:0 14px 34px rgba(0,0,0,.4);border-radius:12px}
       .track-list li.album-group.drag-shift{transition:transform calc(.28s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.album-group.drag-faded{opacity:0;pointer-events:none;
+        transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.28s/var(--anim-f,1)) var(--ease-out)}
       .track-list li.album-group.drag-settle{transition:transform calc(.22s/var(--anim-f,1)) var(--ease-out)}
       .album-head-title{font-size:15.5px;font-weight:800;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
       .album-head-count{font-size:12px;color:var(--text-faint);flex:0 0 auto}
@@ -222,7 +222,7 @@
       .ctl-btn:active,.icon-btn:active,.chip-btn:active,.mini-btn:active,.t-icon-btn:active,.pl-play-btn:active,.side-add:active{transform:scale(.94)}
       .track-item:active,.side-item:active,.album-head:active{background:var(--surface-3)}
       html.no-anim button:active{transform:none}
-      .app{max-width:none;width:100%;height:100%;margin:0 auto;padding:20px 18px calc(var(--player-h) + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 34px);display:flex;gap:16px;align-items:stretch}
+      .app{transition:padding-top calc(.32s/var(--anim-f,1)) var(--ease-out);max-width:none;width:100%;height:100%;margin:0 auto;padding:20px 18px calc(var(--player-h) + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 34px);display:flex;gap:16px;align-items:stretch}
       .main-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:16px}
 
       .card{
@@ -402,15 +402,15 @@
         /* 觸控冇 hover：播放掣半透明常駐，唔使先撳一下先見到。 */
         .row-play-btn{opacity:.85;pointer-events:auto}
       }
-      .t-meta{flex:1.2 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center}
+      .t-meta{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center}
       /* v1.0.6：主列表中間加專輯欄（用戶圈住嘅空位）。有專輯標籤先顯示
          文字，冇就留空（唔放 placeholder），欄位闊度照留，令各行對齊。
          次要色、過長省略號；窄窗先收窄、再隱藏，唔擠壓歌名同右邊掣。 */
-      .t-album{flex:1 1 0;min-width:0;font-size:13px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
+      .t-album{flex:0 0 30%;min-width:0;font-size:13px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
       .t-title{display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .t-artist{display:block;font-size:13px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .t-dur{font-size:13px;color:var(--text-faint);font-variant-numeric:tabular-nums}
-      .t-fmt{font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--text-faint);border:1px solid var(--border);padding:2px 6px;border-radius:6px}
+      .t-dur{flex:0 0 46px;text-align:right;font-size:13px;color:var(--text-faint);font-variant-numeric:tabular-nums}
+      .t-fmt{flex:0 0 auto;min-width:54px;text-align:center;font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--text-faint);border:1px solid var(--border);padding:2px 6px;border-radius:6px}
       /* Hidden per user request (circled in their screenshot): the audio
          spec text (kHz · bit · kbps) no longer shows in the track list. */
       .t-bit{display:none !important}
@@ -447,7 +447,7 @@
         box-shadow:0 16px 34px rgba(0,0,0,.45);cursor:grabbing;
       }
       .track-list li.drag-shift{transition:transform calc(.28s/var(--anim-f,1)) var(--ease-out)}
-      .track-list li.drag-settle{transition:transform calc(.22s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.drag-settle{transition:transform calc(.22s/var(--anim-f,1)) var(--ease-out),opacity calc(.2s/var(--anim-f,1)) ease}
       /* v1.0.20 拖起摺疊：拉起嗰陣單曲成行摺埋做一張實心
          緊湊卡，多選下面露出兩層虛線邊（疊起嚟嘅樣）加首數
          徽章；ui_V2 專輯就淨係拉住標題嗰舊（冇疊邊、冇徽章，
@@ -472,16 +472,23 @@
       .track-list li.drag-collapsed .track-item{transform:scale(.995)}
       .track-list li.drag-collapsed>.t-icon-btn,.track-list li.drag-collapsed .row-play-btn{
         opacity:0 !important;pointer-events:none;transform:scale(.7)}
-      /* 疊起（v1.0.22 再修）：多選下層淨係露卡邊，唔再複製
-         成行文字擠埋一舊。頂卡係原本歌曲行實心，下層半透明
-         空卡逐層收窄、向下錯開 9px，淨睇到邊，乾淨唔重疊。
-         摺疊由下至上，還原反方向。JS 砌（collapseDragEl）。 */
+      /* 疊起（v1.0.24）：跟 ui_V2 多專輯疊法——下層係半透明
+         緊湊標題卡（歌名 + 歌手一行），逐層收窄、向下錯開
+         26px 露到標題，頂卡係原本歌曲行實心。唔再係空卡邊，
+         一眼睇得出疊住邊幾首。摺疊由下至上，還原反方向。
+         JS 砌（collapseDragEl）。 */
       .drag-stack-clone{
         position:absolute;top:0;z-index:-1;pointer-events:none;overflow:hidden;
-        background:var(--surface-3);border:1px solid var(--border);border-radius:14px;
+        display:flex;align-items:flex-end;gap:10px;box-sizing:border-box;
+        padding:6px 14px 8px;background:var(--surface-3);
+        border:1px solid var(--border);border-radius:12px;
         box-shadow:0 12px 26px rgba(0,0,0,.38);
-        transform-origin:50% 100%;contain:layout paint style;will-change:transform,opacity;
+        transform-origin:50% 0;contain:layout paint style;will-change:transform,opacity;
         transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      .drag-stack-title{font-size:14.5px;font-weight:700;color:var(--text);
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .drag-stack-artist{font-size:12.5px;color:var(--text-faint);flex:0 0 auto;
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38%}
       .track-list li.drag-collapsed .track-item{transform-origin:50% 100%}
       /* ui_V2 單張專輯拖動：淨係標題卡一張，唔再疊複製標題
          層（得一張專輯疊多層睇落就係重影一舊）。body 摺入
@@ -1195,11 +1202,14 @@
       /* Animations are controlled by the in-app "界面動畫" switch, not by the OS reduced-motion setting. */
 
       /* ---------- Settings modal ---------- */
-      #settingsModal{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:14px}
+      /* v1.0.24：modal 底邊停喺底部播放器頂邊（--player-h 由 JS 量度
+         播放器真實高度，ResizeObserver 跟住更新），唔再伸入播放器
+         下面；播放器保持可見可撳，設定捲動區永遠唔俾遮。 */
+      #settingsModal{position:fixed;top:0;left:0;right:0;bottom:calc(var(--player-h) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:300;display:flex;align-items:center;justify-content:center;padding:14px}
       #settingsModal[hidden]{display:none}
       .set-backdrop{position:absolute;inset:0;background:rgba(5,3,14,.62);animation:backdropIn calc(.2s/var(--anim-f,1)) ease both;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-      .set-dialog{position:relative;display:flex;animation:sheetUp calc(.28s/var(--anim-f,1)) var(--ease-out) both;width:min(1040px,97vw);height:min(730px,94vh);overflow:hidden;border-radius:24px;padding:0;text-align:left}
-      .set-side{width:230px;flex:0 0 230px;border-right:1px solid var(--border);padding:16px 10px;overflow-y:auto;background:var(--surface-2)}
+      .set-dialog{position:relative;display:flex;animation:sheetUp calc(.28s/var(--anim-f,1)) var(--ease-out) both;width:min(1040px,100%);height:min(730px,100%);max-height:100%;min-height:0;overflow:hidden;border-radius:24px;padding:0;text-align:left}
+      .set-side{width:230px;flex:0 0 230px;min-height:0;border-right:1px solid var(--border);padding:16px 10px;overflow-y:auto;background:var(--surface-2)}
       .set-search input{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);outline:none;font-size:13.5px;min-height:38px}
       .set-search input::placeholder{color:var(--text-faint)}
       .set-group{font-size:11.5px;font-weight:800;letter-spacing:.12em;color:var(--text-faint);padding:14px 10px 6px}
@@ -1207,12 +1217,12 @@
       .set-nav-item:hover{background:var(--surface-2);color:var(--text)}
       .set-nav-item.active{background:var(--surface-3);color:var(--text)}
       .set-nav-item svg{width:17px;height:17px;flex:0 0 auto}
-      .set-main{flex:1;min-width:0;display:flex;flex-direction:column}
+      .set-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
       .set-main-head{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border)}
       .set-crumb{font-size:15px;font-weight:700;color:var(--text-faint)}
       .set-crumb b{color:var(--text);font-weight:800}
       .set-main-head .spacer{flex:1}
-      .set-panes{flex:1;overflow-y:auto;padding:16px 20px 28px}
+      .set-panes{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 28px}
       .set-pane{display:none;flex-direction:column}
       .set-pane.active{display:flex;animation:fadeDown .3s var(--ease-out) both}
       .set-pane.searching{display:flex}
@@ -1355,8 +1365,10 @@
       #npBg{filter:blur(46px) saturate(1.35) brightness(.8)}
       body.no-dim-cover #npBg{filter:blur(46px) saturate(1.35) brightness(1.05)}
       @media (max-width:760px){
-        .set-dialog{flex-direction:column;height:95vh}
-        .set-side{width:100%;flex:none;border-right:none;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:10px;overflow:visible}
+        /* v1.0.24：窄窗高度跟 modal 容器（已扣底部播放器），唔再用
+           95vh 溢出落播放器；選單最多佔四成高自己捲，內容區保底。 */
+        .set-dialog{flex-direction:column;height:min(730px,100%)}
+        .set-side{width:100%;flex:0 1 auto;max-height:40%;border-right:none;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:10px;overflow-y:auto}
         .set-search{flex:1 1 100%}
         .set-group{display:none}
         .set-nav-item{width:auto;padding:7px 11px;min-height:36px}
@@ -1373,7 +1385,7 @@
         /* 次要按鈕收起（歌詞 / 隊列 / 迷你播放器在全屏頁仍用到；
            切換播放裝置收喺設定 → 聲音，底欄冇裝置掣） */
         #btnBarLyrics,#btnBarQueue,#btnBarMini{display:none}
-        .t-album{flex:.7 1 0;padding:0 6px}
+        .t-album{flex:0 0 24%;padding:0 6px}
         .pb-row{gap:10px}
         .bar-thumb,.bar-thumb-fallback{width:44px;height:44px}
         .bar-chev{display:none}
@@ -1541,7 +1553,7 @@
       <button class="tb-btn tb-nodrag" id="tbMenu" type="button" aria-label="開關側欄">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <span class="tb-drag" data-tauri-drag-region><span class="tb-logo" data-tauri-drag-region>♪</span><span class="tb-title" data-tauri-drag-region>Music Player</span></span>
+      <span class="tb-drag"><span class="tb-logo">♪</span><span class="tb-title">Music Player</span></span>
       <span class="tb-btns tb-nodrag">
         <span class="tb-nav tb-nodrag">
           <button class="tb-btn nav tb-nodrag" id="tbBack" type="button" aria-label="返回上一頁" title="返回上一頁" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></button>
@@ -1611,294 +1623,6 @@
       </header>
 
 
-      <!-- Settings modal -->
-      <div id="settingsModal" hidden>
-        <div class="set-backdrop" id="settingsBackdrop"></div>
-        <div class="set-dialog card" role="dialog" aria-modal="true" aria-label="設定">
-          <div class="set-side">
-            <div class="set-search"><input id="settingsSearch" type="search" placeholder="搜尋設定" aria-label="搜尋設定" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
-            <div class="set-group">聆聽</div>
-            <button class="set-nav-item active" type="button" data-spane="playback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor" stroke="none"/></svg><span class="set-nav-name">播放</span></button>
-            <button class="set-nav-item" type="button" data-spane="sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg><span class="set-nav-name">聲音</span></button>
-            <button class="set-nav-item" type="button" data-spane="eq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="4" x2="6" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/><circle cx="6" cy="15" r="2.2" fill="var(--surface)"/><circle cx="12" cy="9" r="2.2" fill="var(--surface)"/><circle cx="18" cy="13" r="2.2" fill="var(--surface)"/></svg><span class="set-nav-name">均衡器</span></button>
-            <button class="set-nav-item" type="button" data-spane="lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg><span class="set-nav-name">歌詞</span></button>
-            <div class="set-group">外觀</div>
-            <button class="set-nav-item" type="button" data-spane="theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1" fill="currentColor"/><circle cx="17.5" cy="10.5" r="1" fill="currentColor"/><circle cx="8.5" cy="7.5" r="1" fill="currentColor"/><circle cx="6.5" cy="12.5" r="1" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.7-.7 1.7-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H17a5 5 0 0 0 5-5c0-4.9-4.5-9.1-10-9.1Z"/></svg><span class="set-nav-name">主題</span></button>
-            <button class="set-nav-item" type="button" data-spane="appearance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg><span class="set-nav-name">外觀</span></button>
-            <button class="set-nav-item" type="button" data-spane="uiver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/></svg><span class="set-nav-name">介面版本</span></button>
-            <button class="set-nav-item" type="button" data-spane="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 15h20"/></svg><span class="set-nav-name">迷你播放器</span></button>
-            <button class="set-nav-item" type="button" data-spane="icon" hidden aria-hidden="true" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span class="set-nav-name">應用程式圖標</span></button>
-            <div class="set-group">整合</div>
-            <button class="set-nav-item" type="button" data-spane="discord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="set-nav-name">Discord</span></button>
-            <button class="set-nav-item" type="button" data-spane="perf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20a8 8 0 1 1 8-8"/><path d="M12 12l4.5-4.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span class="set-nav-name">效能</span></button>
-            <div class="set-group">其他</div>
-            <button class="set-nav-item" type="button" data-spane="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="set-nav-name">說明</span></button>
-            <button class="set-nav-item" type="button" data-spane="diag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="set-nav-name">診斷</span></button>
-            <button class="set-nav-item" type="button" data-spane="changelog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3"/><path d="M3.05 11a9 9 0 1 1 .5 4"/><path d="M3 16v5h5"/></svg><span class="set-nav-name">更新日誌</span></button>
-          </div>
-          <div class="set-main">
-            <div class="set-main-head">
-              <div class="set-crumb">設定 &nbsp;›&nbsp; <b id="setCrumbName">播放</b></div>
-              <span class="spacer"></span>
-              <button class="icon-btn" id="btnCloseSettings" type="button" aria-label="關閉設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-            </div>
-            <div class="set-panes">
-              <!-- Playback -->
-              <div class="set-pane active" id="pane-playback">
-                <div class="set-subhead">音樂庫</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動掃描已加入資料夾</div><div class="set-row-desc">預設關閉。關閉時，啟動、重新整理及資料夾內容變更都不會自動掃描已加入的資料夾，新歌曲只會在你點按加入或拖放時加入；重新整理仍會同步音樂庫並補上封面。開啟後，啟動及重新整理會自動掃描已加入的資料夾，磁碟上新增的歌曲會自動出現。</div></div><button class="switch" id="swAutoScanFolders" type="button" role="switch" aria-checked="false" aria-label="自動掃描已加入資料夾"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放清單匯出與匯入</div><div class="set-row-desc">將自訂播放清單（名稱、歌曲次序與自訂圖片路徑）匯出為檔案，換機或重裝後可匯入還原。匯入時同名清單會合併而不重複；檔案不存在的歌曲會略過並報告數目，音樂檔案本身不會被複製。</div></div><div style="display:flex;gap:8px;flex:0 0 auto"><button class="mini-btn" id="btnExportPlaylists" type="button">匯出播放清單</button><button class="mini-btn" id="btnImportPlaylists" type="button">匯入播放清單</button></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動播放</div><div class="set-row-desc">播放清單結束時，自動由第一首繼續播放。</div></div><button class="switch" id="swAutoPlaySimilar" type="button" role="switch" aria-checked="false" aria-label="自動播放"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">無縫播放</div><div class="set-row-desc">歌曲之間不留間隙連續播放，適合本來就接在一起的專輯和現場錄音。</div></div><button class="switch" id="swGapless" type="button" role="switch" aria-checked="true" aria-label="無縫播放"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">淡入淡出歌曲</div><div class="set-row-desc">每首歌曲的開頭與結尾平滑淡入淡出。</div></div><button class="switch" id="swFade" type="button" role="switch" aria-checked="false" aria-label="淡入淡出歌曲"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">淡入淡出時間</div><div class="set-row-desc">淡入淡出效果的長度（秒）。</div></div><div class="set-slider"><input type="range" id="fadeRange" min="1" max="12" value="3" aria-label="淡入淡出時間" /><span class="val" id="fadeVal">3 秒</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">略過結尾的靜音</div><div class="set-row-desc">歌曲結尾出現持續靜音時，自動跳至下一首。</div></div><button class="switch" id="swSkipSilence" type="button" role="switch" aria-checked="false" aria-label="略過結尾的靜音"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放時保持螢幕開啟</div><div class="set-row-desc">音樂播放期間，要求系統保持顯示器開啟。</div></div><button class="switch" id="swWakeLock" type="button" role="switch" aria-checked="false" aria-label="播放時保持螢幕開啟"></button></div>
-                <div class="set-subhead">播放速度</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放速度</div><div class="set-row-desc">以更快或更慢的速度播放歌曲。</div></div><button class="switch" id="swSpeed" type="button" role="switch" aria-checked="false" aria-label="播放速度"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">速度</div></div><div class="set-slider"><span style="font-size:12.5px;color:var(--text-faint)">0.5×</span><input type="range" id="speedRange" min="50" max="200" value="100" aria-label="播放速度倍率" /><span style="font-size:12.5px;color:var(--text-faint)">2×</span><span class="val" id="speedVal">1.00×</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">保持音高</div><div class="set-row-desc">加快或放慢時保持原有音高；關閉後音高會隨速度變化。</div></div><button class="switch" id="swPreservePitch" type="button" role="switch" aria-checked="true" aria-label="保持音高"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">移調</div><div class="set-row-desc">以半音為單位升高或降低音高，12 個半音為一個八度。移調時會自動關閉保持音高，否則音高不會改變。</div></div><div class="set-slider"><span style="font-size:12.5px;color:var(--text-faint)">−12</span><input type="range" id="transpRange" min="-12" max="12" value="0" aria-label="移調" /><span style="font-size:12.5px;color:var(--text-faint)">+12</span><span class="val" id="transpVal">0</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">混響</div><div class="set-row-desc">讓歌曲聽起來像在房間或音樂廳中播放，只影響聆聽效果。</div></div><div class="set-slider"><input type="range" id="reverbRange" min="0" max="100" value="0" aria-label="混響" /><span class="val" id="reverbVal">關閉</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">混響空間</div></div><select class="set-select" id="roomSize" aria-label="混響空間"><option value="Small">Small</option><option value="Room" selected>Room</option><option value="Hall">Hall</option></select></div>
-              </div>
-              <!-- Sound -->
-              <div class="set-pane" id="pane-sound">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">音量</div><div class="set-row-desc">與底部播放器的音量控制同步。</div></div><div class="set-slider"><input type="range" id="volMirror" min="0" max="100" value="85" aria-label="音量" /><span class="val" id="volMirrorVal">85%</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">音量正常化</div><div class="set-row-desc">自動平衡不同歌曲之間的音量差異，避免忽大忽小。</div></div><button class="switch" id="swNormalize" type="button" role="switch" aria-checked="false" aria-label="音量正常化"></button></div>
-                <div class="set-subhead">播放裝置</div>
-                <div id="deviceList" role="group" aria-label="切換播放裝置"></div>
-              </div>
-              <!-- Equalizer -->
-              <div class="set-pane" id="pane-eq">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">均衡器</div><div class="set-row-desc">將聲音塑造為由深沉的低音到高音，只影響你聽到的內容。</div></div><button class="switch" id="swEq" type="button" role="switch" aria-checked="false" aria-label="均衡器"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">預設</div></div><select class="set-select" id="eqPreset" aria-label="均衡器預設"><option value="flat">Flat</option><option value="bass">低音增強</option><option value="treble">高音增強</option><option value="vocal">人聲</option><option value="pop">流行</option><option value="rock">搖滾</option><option value="jazz">爵士</option><option value="classical">古典</option><option value="electronic">電子</option><option value="custom">自訂</option></select></div>
-                <div class="eq-bands" id="eqBands"></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">防止削波</div><div class="set-row-desc">將所有聲音調低到均衡器增強的程度，減少大聲歌曲出現破音的機會。</div></div><button class="switch" id="swPreventClip" type="button" role="switch" aria-checked="false" aria-label="防止削波"></button></div>
-              </div>
-              <!-- Lyrics -->
-              <div class="set-pane" id="pane-lyrics">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動在線搜尋歌詞</div><div class="set-row-desc">每播放一首新歌，自動到 LRCLIB 搜尋同步歌詞，並優先揀選與原曲語言相同的歌詞（日文歌揀日文、中文歌揀中文、英文歌揀英文）。</div></div><button class="switch" id="swAutoLyric" type="button" role="switch" aria-checked="true" aria-label="自動在線搜尋歌詞"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">快取在線歌詞</div><div class="set-row-desc">預設開啟。在線搜尋到的歌詞會存入本機資料庫，下次播放即時顯示，斷網亦可查看；本地歌詞檔案仍然優先。歌詞文字每首只有數 KB，即使全庫都快取亦只是數 MB。關閉後在線歌詞不儲存。</div></div><button class="switch" id="swLyricCache" type="button" role="switch" aria-checked="true" aria-label="快取在線歌詞"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線歌詞快取</div><div class="set-row-desc" id="lyricCacheStats">計算中…</div></div><button class="mini-btn" id="btnClearLyricCache" type="button">清除在線歌詞快取</button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞字體大小</div></div><div class="set-slider"><input type="range" id="lyricSize" min="20" max="48" value="32" aria-label="歌詞字體大小" /><span class="val" id="lyricSizeVal">32px</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞亮起光暈顏色</div><div class="set-row-desc">歌詞由一句轉到下一句時，新亮起的一句會輕輕閃爍一下。預設只閃白色；亦可改為跟隨封面主色，或自選顏色。</div></div><select class="set-select" id="lyricGlowMode" aria-label="歌詞亮起光暈顏色"><option value="white" selected>白色</option><option value="cover">跟隨封面主色</option><option value="custom">自訂顏色</option></select><input type="color" id="lyricGlowColor" value="#ffffff" aria-label="自訂光暈顏色" /></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈強度</div><div class="set-row-desc">新歌詞亮起時外光暈的整體強弱，最高 200%；調至 0% 即完全關閉閃爍。</div></div><div class="set-slider"><input type="range" id="lyricGlowRange" min="0" max="200" value="35" aria-label="光暈強度" /><span class="val" id="lyricGlowVal">35%</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈擴散範圍</div><div class="set-row-desc">光暈向外擴散的範圍（擴散半徑）；100% 為原本範圍，調高擴散得更遠，0% 幾乎不擴散。</div></div><div class="set-slider"><input type="range" id="lyricGlowLength" min="0" max="300" value="100" aria-label="光暈擴散範圍" /><span class="val" id="lyricGlowLengthVal">100%</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈亮度</div><div class="set-row-desc">光暈的明暗；100% 為原本亮度，最高 200%，0% 光暈不顯示。</div></div><div class="set-slider"><input type="range" id="lyricGlowBright" min="0" max="200" value="100" aria-label="光暈亮度" /><span class="val" id="lyricGlowBrightVal">100%</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈持續時間</div><div class="set-row-desc">新歌詞亮起時光暈維持多久才淡出；0.9 秒為原本時間，調高維持更久，調低更快淡出。</div></div><div class="set-slider"><input type="range" id="lyricGlowDuration" min="2" max="30" value="9" aria-label="光暈持續時間" /><span class="val" id="lyricGlowDurationVal">0.9 秒</span></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈預覽</div><div class="set-row-desc">調整上面四項時即時預覽效果。</div></div><div class="lyric-glow-preview" id="lyricGlowPreview">歌詞亮起預覽</div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">開啟歌詞頁</div><div class="set-row-desc">在全屏播放頁查看歌詞，並可逐首微調同步時間。</div></div><button class="mini-btn" id="btnOpenLyricsFromSettings" type="button">開啟</button></div>
-              </div>
-              <!-- Theme -->
-              <div class="set-pane" id="pane-theme">
-                <div class="set-subhead">背景主題</div>
-                <div class="swatches" id="swatches"></div>
-                <div class="color-row">
-                  <input type="color" id="bgColor" value="#241047" aria-label="自訂背景顏色" />
-                  <label for="bgColor">自訂純色背景</label>
-                </div>
-                <div class="color-row">
-                  <button class="mini-btn" id="btnBgImage" type="button">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
-                    以自選圖片作為背景
-                  </button>
-                  <button class="mini-btn" id="btnBgClear" type="button">移除圖片</button>
-                </div>
-                <div class="slider-row">
-                  <label for="dimRange">背景暗度</label>
-                  <input type="range" id="dimRange" min="0" max="75" value="25" />
-                  <span class="val" id="dimVal">25%</span>
-                </div>
-                <div class="slider-row">
-                  <label for="blurRange">背景模糊</label>
-                  <input type="range" id="blurRange" min="0" max="24" value="0" />
-                  <span class="val" id="blurVal">0px</span>
-                </div>
-                <div class="set-subhead">主色（按鈕與高亮）</div>
-                <div class="swatches" id="accentSwatches"></div>
-                <div class="color-row">
-                  <input type="color" id="accentColor" value="#f06fc0" aria-label="自訂主色" />
-                  <label for="accentColor">自訂主色</label>
-                </div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放頁跟隨封面主色</div><div class="set-row-desc">進入全屏播放頁後，底部進度條、播放按鈕與亮起歌詞的顏色會自動跟隨目前歌曲封面的主調顏色，每首歌各自不同；沒有封面的歌曲會沿用上方的主色。主畫面音樂庫的顏色不受影響。</div></div><button class="switch" id="swCoverAccent" type="button" role="switch" aria-checked="true" aria-label="播放頁跟隨封面主色"></button></div>
-              </div>
-              <!-- Appearance -->
-              <div class="set-pane" id="pane-appearance">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">界面動畫</div><div class="set-row-desc">頁面、選單與面板的移動和淡入動畫；開啟後不受系統「減少動態」設定影響。</div></div><button class="switch" id="swAnim" type="button" role="switch" aria-checked="true" aria-label="界面動畫"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">動畫速度</div><div class="set-row-desc">動畫播放的快慢，100% 為預設速度。歌詞會保持與歌曲同步。</div></div><div class="stepper"><button type="button" id="animMinus" aria-label="減慢動畫">−</button><span class="step-val" id="animSpeedVal">100%</span><button type="button" id="animPlus" aria-label="加快動畫">+</button></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">動畫背景</div><div class="set-row-desc">背景緩慢漂移。</div></div><button class="switch" id="swAnimatedBg" type="button" role="switch" aria-checked="false" aria-label="動畫背景"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">背景速度</div><div class="set-row-desc">動畫背景漂移的快慢，100% 為預設速度。</div></div><div class="stepper"><button type="button" id="bgSpeedMinus" aria-label="減慢背景">−</button><span class="step-val" id="bgSpeedVal">100%</span><button type="button" id="bgSpeedPlus" aria-label="加快背景">+</button></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">背景亮度</div><div class="set-row-desc">背景的明亮程度，100% 為預設亮度。</div></div><div class="stepper"><button type="button" id="bgBrightMinus" aria-label="降低背景亮度">−</button><span class="step-val" id="bgBrightVal">100%</span><button type="button" id="bgBrightPlus" aria-label="提高背景亮度">+</button></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">純色背景</div><div class="set-row-desc">頁面背景只使用自訂純色，不使用漸層或圖片。</div></div><button class="switch" id="swSolidBg" type="button" role="switch" aria-checked="false" aria-label="純色背景"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">磨砂玻璃</div><div class="set-row-desc">選單與浮動欄會模糊其後面的內容；關閉後它們更堅固一些。</div></div><button class="switch" id="swFrost" type="button" role="switch" aria-checked="true" aria-label="磨砂玻璃"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">與音樂一起脈動</div><div class="set-row-desc">動畫背景隨音樂節拍輕微膨脹（頻譜動畫開啟時生效）。</div></div><button class="switch" id="swBeatPulse" type="button" role="switch" aria-checked="false" aria-label="與音樂一起脈動"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">視覺化頻譜</div><div class="set-row-desc">全屏播放頁底部的條形圖隨音樂起伏。</div></div><button class="switch" id="swViz" type="button" role="switch" aria-checked="false" aria-label="視覺化頻譜"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">昏暗明亮的封面</div><div class="set-row-desc">當專輯封面明亮時使背景變暗，以便其上的歌詞和標題易於閱讀。</div></div><button class="switch" id="swDimCover" type="button" role="switch" aria-checked="true" aria-label="昏暗明亮的封面"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">封面旋轉</div><div class="set-row-desc">播放時封面如黑膠唱片般緩慢旋轉。</div></div><button class="switch" id="swSpin" type="button" role="switch" aria-checked="false" aria-label="封面旋轉"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">平滑捲動</div><div class="set-row-desc">捲動時平滑滑動；關閉後每次捲動即時到位。</div></div><button class="switch" id="swSmoothScroll" type="button" role="switch" aria-checked="true" aria-label="平滑捲動"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">搜尋欄置中</div><div class="set-row-desc">將歌曲搜尋欄置於列表面板中央。</div></div><button class="switch" id="swCenterSearch" type="button" role="switch" aria-checked="false" aria-label="搜尋欄置中"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">字體</div><div class="set-row-desc">應用於整個播放器與歌詞。</div></div><select class="set-select" id="fontSelect" aria-label="字體"><option value="theme">主題的字體</option><option value="system">系統字體</option><option value="noto">思源黑體</option><option value="serif">襯線體</option><option value="mono">等寬體</option></select></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">縮放</div><div class="set-row-desc">使介面整體變大或變小。</div></div><select class="set-select" id="scaleSelect" aria-label="縮放"><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option></select></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">窗口材質</div><div class="set-row-desc">面板表面的質感，取代部分背景效果。</div></div><select class="set-select" id="materialSelect" aria-label="窗口材質"><option value="none">無</option><option value="mica">Mica</option><option value="acrylic">Acrylic</option></select></div>
-              </div>
-              <!-- UI version switcher (v1.0.6): options rendered from the
-                   UI_VERSIONS registry in JS; ui_V1 / ui_V2. -->
-              <div class="set-pane" id="pane-uiver">
-                <div class="set-subhead">介面版本</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">選擇介面版本</div><div class="set-row-desc">切換播放器的介面版本，選擇會即時生效並儲存，關閉程式後重開仍會保留。ui_V1 是第一版列表介面；ui_V2 是專輯分組介面，歌曲按專輯分組顯示大封面，點擊專輯標題可選取整張專輯的歌曲。</div></div></div>
-                <div class="ui-version-list" id="uiVersionList" role="radiogroup" aria-label="介面版本"></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-desc" id="uiVersionCurrent">目前使用：ui_V1</div></div></div>
-              </div>
-              <!-- Mini player -->
-              <div class="set-pane" id="pane-mini">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">迷你播放器</div><div class="set-row-desc">迷你播放器是獨立視窗（左邊封面、右邊歌名 / 歌手與讚好、上一首 / 播停 / 下一首 / 音量控制，進度線在底部，高度固定、只可橫向拉闊），與主視窗共用同一首歌、進度與播放狀態；滑鼠移到迷你播放器上會顯示固定在最上層、展開與關閉按鈕，關閉迷你播放器會返回主視窗，不會結束程式。</div></div><button class="switch" id="swMini" type="button" role="switch" aria-checked="false" aria-label="迷你播放器"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">保持領先</div><div class="set-row-desc">迷你播放器保持在其他內容之上。</div></div><button class="switch" id="swMiniTop" type="button" role="switch" aria-checked="true" aria-label="保持領先"></button></div>
-              </div>
-              <!-- App icon -->
-              <div class="set-pane" id="pane-icon" hidden aria-hidden="true">
-                <p style="font-size:13.5px;color:var(--text-dim);line-height:1.6;margin:2px 0 6px">變更瀏覽器分頁與書籤上顯示的圖標。已釘選的分頁可能需要片刻才會更新。</p>
-                <div class="icon-grid" id="iconGrid"></div>
-                <div class="set-row" style="margin-top:10px"><div class="set-row-text"><div class="set-row-title">自訂圖標</div><div class="set-row-desc">使用自己的圖片作為應用程式圖標。</div></div><button class="mini-btn primary" id="btnCustomIcon" type="button">選擇圖片</button></div>
-                <div class="set-subhead">預覽</div>
-                <div class="icon-preview"><img id="iconPreviewImg" alt="" /><span class="ip-name" id="iconPreviewName" hidden></span><span style="flex:1"></span><span class="ip-clock" id="iconPreviewClock"></span></div>
-                <p style="font-size:12.5px;color:var(--text-faint);margin:8px 2px 0">它在分頁列和書籤中的外觀。</p>
-              </div>
-              <!-- Discord Rich Presence -->
-              <div class="set-pane" id="pane-discord">
-                <div class="set-subhead">預覽</div>
-                <div class="discord-preview">
-                  <div>
-                    <div class="dc-col-title">個人資料卡</div>
-                    <div class="dc-card">
-                      <div class="dc-app" id="dcAppHead">聽 Music Player</div>
-                      <div class="dc-main">
-                        <img class="dc-cover" id="dcCoverImg" alt="" style="display:none" />
-                        <span class="dc-cover-fallback" id="dcCoverFallback"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-                        <div class="dc-lines">
-                          <div class="dc-l1" id="dcLine1">尚未選擇歌曲</div>
-                          <div class="dc-l2" id="dcLine2"></div>
-                          <div class="dc-l3" id="dcLine3"></div>
-                        </div>
-                      </div>
-                      <div id="dcProgWrap">
-                        <div class="dc-prog"><i id="dcProgFill"></i></div>
-                        <div class="dc-times"><span id="dcTimeCur">0:00</span><span id="dcTimeDur">0:00</span></div>
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                    <div class="dc-col-title">會員名單</div>
-                    <div class="dc-card">
-                      <div class="dc-member">
-                        <span class="dc-avatar" aria-hidden="true"></span>
-                        <div class="dc-lines">
-                          <div class="dc-member-name">你 <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" id="dcMemberIcon"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
-                          <div class="dc-member-status" id="dcMemberStatus">尚未播放歌曲</div>
-                        </div>
-                      </div>
-                      <div class="dc-note" id="dcPausedNote" style="display:none">已暫停，卡片會按下方「暫停時顯示」設定處理。</div>
-                    </div>
-                  </div>
-                </div>
-                <div class="set-subhead">Rich Presence</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">Rich Presence</div><div class="set-row-desc">在 Discord 個人檔案上顯示您正在播放的歌曲，會隨目前歌曲、歌手、專輯與播放進度自動更新（見上方預覽）。</div></div><button class="switch" id="swDiscord" type="button" role="switch" aria-checked="true" aria-label="Rich Presence"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">暫停時顯示</div><div class="set-row-desc">暫停時保持卡片可見，計時器會隱藏在 Discord 中，直到播放恢復為止。</div></div><button class="switch" id="swDiscordPaused" type="button" role="switch" aria-checked="false" aria-label="暫停時顯示"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">隱藏詳細信息</div><div class="set-row-desc">僅顯示正在播放音樂，不分享曲目詳細資訊、藝術作品、時間或按鈕。</div></div><button class="switch" id="swDiscordHide" type="button" role="switch" aria-checked="false" aria-label="隱藏詳細信息"></button></div>
-                <div class="set-subhead">Discord 狀態</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">狀態文本</div><div class="set-row-desc">選擇成員清單中您姓名下方的第一行。個人資料卡始終顯示應用程式的名稱。</div></div><select class="set-select" id="discordStatusText" aria-label="狀態文本"><option value="line1" selected>第 1 行 · 歌曲名稱</option><option value="line2">第 2 行 · 藝術家</option><option value="line3">第 3 行 · 專輯</option><option value="app">應用程式名稱</option></select></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">應用程式名稱</div><div class="set-row-desc">替換 Discord 中顯示的應用程式名稱。將其留空以保留原始內容。</div></div><input class="dc-input" id="discordAppName" type="text" value="Music Player" maxlength="40" placeholder="Music Player" aria-label="應用程式名稱" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
-                <div class="set-subhead">Discord 卡</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 1 行</div><div class="set-row-desc">標題下方的粗體。</div></div><select class="set-select" id="discordLine1" aria-label="Discord 卡第 1 行"><option value="title" selected>歌曲名稱</option><option value="artist">藝術家</option><option value="album">專輯</option><option value="none">無</option></select></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 2 行</div><div class="set-row-desc">其下方的行。</div></div><select class="set-select" id="discordLine2" aria-label="Discord 卡第 2 行"><option value="artist" selected>藝術家</option><option value="title">歌曲名稱</option><option value="album">專輯</option><option value="none">無</option></select></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">專輯封面</div><div class="set-row-desc">在歌曲旁邊顯示藝術作品。</div></div><button class="switch" id="swDiscordCover" type="button" role="switch" aria-checked="true" aria-label="專輯封面"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">徽章</div><div class="set-row-desc">藝術品上的小圖像：藝術家的照片或應用程式房圖標。</div></div><select class="set-select" id="discordBadge" aria-label="徽章"><option value="none" selected>無</option><option value="app">應用程式圖標</option><option value="playing">播放中圖標</option></select></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 3 行</div><div class="set-row-desc">最後一行，當藝術品懸停時也會顯示。需要藝術品。</div></div><select class="set-select" id="discordLine3" aria-label="Discord 卡第 3 行"><option value="album" selected>專輯</option><option value="artist">藝術家</option><option value="title">歌曲名稱</option><option value="none">無</option></select></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">時間</div><div class="set-row-desc">顯示播放進度。完整的 Discord 設定檔顯示進度條。</div></div><button class="switch" id="swDiscordTime" type="button" role="switch" aria-checked="true" aria-label="時間"></button></div>
-                <div class="set-subhead">連接 Discord</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord 應用程式 Client ID</div><div class="set-row-desc">在 Discord 開發者頁面建立應用程式後取得的 Client ID，用於本機 Rich Presence 連接。</div></div><input class="dc-input" id="discordClientId" type="text" inputmode="numeric" maxlength="24" placeholder="例如 123456789012345678" aria-label="Discord Client ID" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">連接狀態</div><div class="dc-status" id="discordConnStatus">未連接。開啟 Rich Presence 並填入 Client ID 後，可嘗試連接已開啟的 Discord 桌面版。</div></div><span style="display:flex;gap:8px;flex:0 0 auto"><button class="mini-btn primary" id="btnDiscordConnect" type="button">連接 Discord</button><button class="mini-btn" id="btnDiscordCopy" type="button">複製目前狀態</button></span></div>
-                <p class="dc-note">Windows 版經 Discord 命名管道（discord-ipc）直接連接本機 Discord 桌面版。第一次用之前，要去 discord.com/developers 建立一個 Application，將佢嘅 Application ID 填入上面「Client ID」，再喺 Discord「設定 → 活動隱私」開住「以狀態訊息顯示目前活動」，然後撳「連接 Discord」。Discord 後開都唔使重開播放器，切歌嗰陣會自動再試；連接狀態見「設定 → 診斷 → Discord 連接」。網頁版會嘗試經 127.0.0.1:6463 連接，但瀏覽器同 Discord 未必開放呢個連接。</p>
-              </div>
-              <!-- Performance (v1.0.6：正式設定頁，唔再靠 performance.js
-                   脆弱注入開獨立彈窗；開關由 performance.js 綁定，
-                   狀態經 perf.* 設定存入 SQLite，重開記得) -->
-              <div class="set-pane" id="pane-perf">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">資源使用情況</div><div class="set-row-desc" id="mp-perf-readout">讀取中…</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">省電 / 背景模式</div><div class="set-row-desc">視窗最小化或隱藏時，自動進入省電模式，減少 CPU 與記憶體佔用。</div></div><button class="switch" id="mp-perf-power" type="button" role="switch" aria-checked="true" aria-label="省電 / 背景模式"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時停用頻譜</div><div class="set-row-desc">程式在背景時停止繪畫頻譜，播歌不受影響。</div></div><button class="switch" id="mp-perf-spectrum" type="button" role="switch" aria-checked="true" aria-label="後台時停用頻譜"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時降低更新頻率</div><div class="set-row-desc">背景時歌詞與進度改為每 1 秒更新一次。</div></div><button class="switch" id="mp-perf-lowupdate" type="button" role="switch" aria-checked="true" aria-label="後台時降低更新頻率"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">閒置時暫停動畫</div><div class="set-row-desc">視窗閒置時暫停背景動畫，回到前景即恢復。</div></div><button class="switch" id="mp-perf-pauseanim" type="button" role="switch" aria-checked="true" aria-label="閒置時暫停動畫"></button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">封面縮圖快取</div><div class="set-row-desc" id="mp-perf-cache">計算中…</div></div><button class="mini-btn" id="mp-perf-clear-cache" type="button">清除快取</button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">解碼快取</div><div class="set-row-desc" id="mp-perf-decode-cache">計算中…</div></div><button class="mini-btn" id="mp-perf-clear-decode-cache" type="button">清除解碼快取</button></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-desc">封面快取上限 200 MB，只刪除縮圖，不會刪除歌曲或音樂庫索引。解碼快取是原生解碼（例如 ALAC）產生的 WAV 檔案，清除後下次播放該歌曲會重新解碼，原檔不受影響；正在播放的歌曲所用的解碼快取會保留，不會中斷播放。背景省電模式：視窗最小化、隱藏或縮到系統匣時，自動停止頻譜與動畫、降低更新頻率，減少 CPU 與記憶體佔用。</div></div></div>
-              </div>
-              <!-- Help -->
-              <div class="set-pane" id="pane-help">
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">支援的音樂格式</div><div class="set-row-desc">支援 FLAC、MP3、WAV、OGG、M4A（AAC 編碼）、AAC、Opus、AIFF 等瀏覽器可播放的格式；ALAC 編碼的 M4A 因瀏覽器核心無法解碼而不能播放。</div></div></div>
-                <div class="set-subhead">快速開始（使用教學）</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入歌曲</div><div class="set-row-desc">點擊主畫面右上方的「加入歌曲」選取音樂檔案，或點擊「加入整個資料夾」選取整個資料夾（包括子資料夾）。亦可以直接將檔案或整個資料夾拖放到頁面上加入，效果與使用按鈕相同；Windows 版拖放由系統直接處理，不會彈出上傳確認。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">資料夾封面</div><div class="set-row-desc">所有封面配對都以資料夾為範圍：每張圖片只會套用到與它同一個資料夾內的歌曲，絕不會跨資料夾共用。圖片所屬的資料夾以它的相對路徑（webkitRelativePath）的目錄部分判斷；圖片沒有相對路徑時，就以該次單獨加入所釘住那首歌的資料夾為準。成個資料夾一次過加入時亦一樣，只會在同一個資料夾內配對。如果歌曲本身沒有內嵌封面，封面會按每首歌檔案內的專輯標籤套用，不會一次過套用到全部歌曲：圖片檔名與專輯名稱相同，會套用到同一資料夾內該專輯的歌曲；cover.jpg、folder.jpg、album.jpg、front.jpg 等通用封面，會套用到同一資料夾內沒有內嵌封面的歌曲（包括沒有專輯標籤的歌曲）；歌曲本身有內嵌封面時，內嵌封面優先，不會被通用封面蓋過。通用封面只在同一個資料夾內生效，不會套用到子資料夾或其他資料夾的歌曲。如果圖片是在歌曲加入之後才單獨加入（該次沒有同時加入歌曲），會當作一次獨立的設定動作，只套用到該圖片自己資料夾內的一首歌：當時有點選而又同資料夾的歌曲就套到該首，否則套到同資料夾內正在播放的一首；若該首已經有單獨加入的圖片，就會改為套到同資料夾內最新加入而未有專屬圖片的歌曲。所以兩張不同的圖片即使同名（例如都叫 cover.jpg），只要分別位於不同資料夾，分開加入時就會各自套用到自己資料夾的那首歌，各自保留自己那張圖：不會被當作重複而忽略，先前歌曲的封面亦不會被撤銷、覆蓋或改走。已套用的圖片之後再加入其他歌曲，既不會消失，亦不會共用。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">檔案只在本機播放</div><div class="set-row-desc">所有檔案只會在你的裝置上播放，不會上傳到任何伺服器。播放器不會複製或儲存歌曲檔案本身；Windows 版會將歌曲路徑與標籤記入本機音樂庫（%APPDATA%\Music Player\library.db），關閉程式後重開仍在，讚好的歌曲、播放清單與設定亦會保留。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌曲資訊</div><div class="set-row-desc">歌曲列表會顯示格式；取樣率（kHz）、位深（bit）與位元率（kbps）會顯示在全屏播放頁的封面下方標籤。播放器會先讀取檔案內嵌的歌名、歌手、專輯與封面資料；檔案沒有這些資料時，會以檔案名拆分歌名與歌手。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord Rich Presence</div><div class="set-row-desc">在「設定 → Discord」開啟後，個人資料卡預覽會即時跟隨目前歌曲、歌手、專輯、封面與進度，並可自訂狀態文本、應用程式名稱、卡片每一行、徽章與是否顯示時間。Windows 版要先去 discord.com/developers 建立 Application，將 Client ID 填入「設定 → Discord」，再喺 Discord 開住「以狀態訊息顯示目前活動」，先會喺個人檔案顯示；連接狀態見「設定 → 診斷 → Discord 連接」。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">底部播放器</div><div class="set-row-desc">點擊底部播放器左側的歌曲資訊可展開全屏播放頁，再點擊即可收起。底部進度條只有一條幼線，將滑鼠移到進度條上，游標位置會顯示該處的時間（0:00 格式）；目前時間與歌曲總長顯示在進度控制旁。歌名右邊的心形按鈕可將目前歌曲加入或移出「讚好的歌曲」。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">全屏播放頁</div><div class="set-row-desc">全屏播放頁頂部可切換「歌詞」與「接下來播放」；底部播放器的歌詞與清單按鈕同樣是切換按鈕，再按一次會回到封面畫面，而不是收起播放頁。播放頁的進度條、播放按鈕與亮起歌詞的顏色會跟隨目前歌曲封面的主調顏色，可在「設定 → 主題 → 播放頁跟隨封面主色」關閉。</div></div></div>
-                <div class="set-subhead">鍵盤快捷鍵</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放／暫停</div><div class="set-row-desc">空白鍵</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">快退／快進 5 秒</div><div class="set-row-desc">← ／ →</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">音量</div><div class="set-row-desc">↑ ／ ↓</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">收起全屏播放頁</div><div class="set-row-desc">Esc</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">媒體鍵（Windows）</div><div class="set-row-desc">鍵盤或耳機的播放／暫停、上一首、下一首、停止媒體鍵，即使程式在背景或最小化時亦可使用。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">關閉程式</div><div class="set-row-desc">視窗右上角的 ✕ 會直接結束整個程式，不會縮到系統匣；如需由系統匣結束，可在系統匣圖示按右鍵選「結束」。</div></div></div>
-                <div class="set-subhead">歌曲列表操作</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">選擇與播放</div><div class="set-row-desc">在歌曲列表點按一下只會選擇該歌曲並高亮顯示，點按兩下才會開始播放，避免誤觸。點按列表空白位置可取消所有選取（包括多選）。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">排序與調整次序</div><div class="set-row-desc">歌曲列表右上方可以選擇排序方式：自訂順序（預設，即原本的次序）、最近新增（最新加入的排最前）、歌名、歌手或專輯。播放的下一首、上一首與「接下來播放」會跟隨目前顯示的次序；開啟隨機播放時亦會以目前列表洗牌。拖動調整次序只在「自訂順序」時可用：在自訂順序按住整首歌曲上下拖動即可改變位置，其他歌曲會平滑讓開；ui_V2 亦可拖動專輯標題將整張專輯一齊搬位（點擊標題則是選取整張專輯）。在播放清單檢視中拖動，只會調整該清單內的次序；全部歌曲的次序亦會儲存，重新開啟後保留。排序選擇會儲存，重新開啟程式後保留。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">重新整理與右鍵選單</div><div class="set-row-desc">視窗頂欄「重新整理」按鈕（次序為返回、前往、重新整理、設定）會重新讀取音樂庫並同步；如已開啟「設定 → 播放 → 自動掃描已加入資料夾」，亦會重掃已知資料夾，磁碟上新增的歌曲會出現。該開關預設關閉，關閉時新歌曲只會在點按加入或拖放時加入。已移除的歌曲不會因此復活。重新整理後亦會檢查沒有封面的歌曲所屬資料夾，如有 cover、folder、front 等圖檔（jpg、jpeg、png、webp、gif，檔名大細楷不拘）會按資料夾範圍規則補上封面，圖檔須與歌曲在同一個資料夾（子資料夾不計）；已有封面（包括內嵌封面）的歌曲不受影響，亦不會清除封面快取。檢查結果可在「設定 → 診斷 → 資料夾封面診斷」查看。右鍵選單只保留兩個位置：在歌曲上按右鍵會開啟與「…」按鈕相同的歌曲選單；在側欄播放清單範圍按右鍵可新增播放清單，在自訂播放清單上按右鍵亦可刪除該播放清單。其他位置按右鍵不會顯示選單；搜尋、改名等文字輸入框則保留系統的編輯選單，方便貼上文字。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">介面版本、側欄與導航</div><div class="set-row-desc">在「設定 → 介面版本」可切換 ui_V1（逐行列表）與 ui_V2（專輯分組：專輯標題下左邊大封面、右邊逐首歌曲，點擊專輯標題可選取整張專輯的歌曲，再以「…」選單成批加入播放清單；在自訂順序時拖動專輯標題可將整張專輯搬到新位置，次序會儲存）。視窗左上角漢堡按鈕可將左側音樂庫收起為圖示欄或展開，狀態會保留。頂欄次序為返回、前往、重新整理、設定；返回與前往會在全部歌曲、播放清單、設定與全屏播放頁之間導航，滑鼠側鍵（後退／前進鍵）亦可使用。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">讚好歌曲</div><div class="set-row-desc">點擊歌曲旁的心形按鈕即可加入預設的「讚好的歌曲」清單，心形變成實心代表已加入，再點擊即可移除。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入播放清單</div><div class="set-row-desc">在全屏播放頁的「接下來播放」清單中，點擊歌曲旁的 + 按鈕會開啟清單選擇面板，可搜尋清單、即時建立新清單，點按清單即可加入或移除，綠色剔號代表歌曲已在該清單內。播放清單的封面會自動以清單內歌曲的封面拼圖，亦可在清單頁面點擊封面自訂圖片，並可改名。</div></div></div>
-                <div class="set-subhead">歌詞</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lrc.cx、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調（每首歌各自記住偏移，±10 秒）與清除歌詞的按鈕。在線歌詞預設會存入本機資料庫快取（「設定 → 歌詞 → 快取在線歌詞」，每首數 KB），下次即時顯示、斷網亦可查看，本地歌詞檔案仍然優先，並可在同一頁查看快取大小與清除；關閉該開關後在線歌詞不儲存。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分多步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋，因資料庫多以乾淨歌名登記；歌名後面以空格接翻唱者名稱或 Ver 標記（例如「月に叢雲花に風 森羅万象Ver」）、或翻唱者名稱直接黐住歌名（例如「Help me, ERINNNNNN!!森羅万象Ver」），亦會剝走後綴再搜尋（只在完整歌名找不到時才行此後備步驟，原本已找到正確歌詞的歌曲不受影響）；仍找不到而歌名含有假名時，會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）；歌手名稱含有假名時，亦會將第一位歌手的假名轉為羅馬拼音，配合歌名再搜尋（歌手名稱全為漢字時讀音無法可靠推斷，不會轉寫）。淨歌名、清潔歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。各步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步、歌曲長度是否接近及同步歌詞覆蓋是否完整；只找到純文字歌詞、或同步歌詞版本明顯不符（長度差太遠或覆蓋太短）時不會即時採用，會先留作後備並繼續搜尋同步版本，全部找不到更好版本才用回後備。LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備；查詢會先清潔歌名與歌手，並核對歌名、歌手、語言與歌曲長度是否相符，語言不符的歌詞不會採用），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞基本上整首都是拉丁字母轉寫（羅馬拼音／拼音），或整首都是英文、與原曲語言不符，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；只是部分拼音、夾雜原文、含英文段落、或只有幾句人聲的歌詞會照常接受，英文歌曲的拉丁字母歌詞亦不受影響。若標籤全為拉丁字母、無法判斷原曲語言，而搜尋到的歌詞基本上整首都是羅馬拼音轉寫，會先留作最後後備並繼續搜尋原文歌詞，找到原文版便優先採用，真的找不到才用回拼音版；英文歌詞不會被誤認為拼音轉寫。若搜尋到的歌詞基本上整首都是與歌曲語言不符的其他文字（例如日文歌曲出現泰米爾文歌詞），亦不會採用，會繼續嘗試下一個來源；夾雜原文或只有幾句的歌詞照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。歌名或歌手為繁體字時，簡體歌詞會在顯示時轉為繁體；歌名為簡體字時維持原文。快取與歌詞檔案保留原文。</div></div></div>
-              </div>
-              <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
-              <div class="set-pane" id="pane-diag">
-                <div class="set-subhead">診斷</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-desc">播放、拖放、媒體鍵、設定儲存、封面主色、歌詞資料夾、Discord 連接與更新檢查嘅狀態集中喺呢度；一般使用教學留喺「說明」頁。</div></div></div>
-              </div>
-              <!-- 更新日誌（v1.0.15 加，v1.0.16 起最新 3 版展開，舊版摺疊一行撳開 -->
-              <div class="set-pane" id="pane-changelog">
-                <div class="set-subhead">更新日誌</div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
-                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.23</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>使用頂部返回／前進按鈕（或滑鼠側鍵）在頁面之間移動時，會回到離開該頁時的位置：歌曲清單回到當時畫面頂部的歌曲，設定回到當時的分頁與捲動位置，「接下來播放」清單亦會回到當時的捲動位置，不再回到最頂。</li><li>「接下來播放」清單捲軸改為與主清單相同的自訂捲軸：滑塊加長加粗、容易拖動，沒有軌道黑底與上下箭嘴。主清單捲軸亦不再有黑色槽位，滑塊直接浮在清單右邊緣。</li><li>音樂庫面板捲動到中間時，四角仍保持圓角，與側欄一致。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，被拖起的歌曲或專輯不會再超出清單範圍無限向下或向上移動；將指標停留在清單頂部或底部邊緣時仍會自動捲動，可拖到清單最前或最後。</li><li>在 ui_V1 與 ui_V2 之間切換介面版本時，清單會停留在切換前的位置，畫面頂部的歌曲保持在同一位置，不再向下移。</li><li>全屏播放頁背景會跟隨目前歌曲封面更新，不再停留在上一首歌的背景。</li></ul></div></div></div>
-                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.22</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>效能改善：設定頁沒有開啟時不再輪詢診斷與資源讀數，Discord 預覽只在該設定頁開啟時更新，背景與閒置時更省電。</li><li>封面快取改為相同封面只存一份，並以縮圖顯示列表；全屏封面仍使用原圖。封面快取上限 200 MB，超過時自動清除最舊的快取。</li><li>解碼快取設上限 512 MB，超過時自動清除最舊的檔案，播放中的檔案會保留；被清除的歌曲下次播放時會重新解碼。</li><li>ui_V2 選取多張專輯後可拖動標題將整批專輯一併換位；拖動時其他專輯會摺疊成標題卡疊起，放下後整批展開。</li><li>ui_V2「歌手」分類的組別封面改為拼圖顯示，與播放清單封面相同：以首四張不同封面拼合，只有一張不同封面時全幅顯示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>Windows 音量混音程式正確顯示「Music Player」名稱與程式圖示，只顯示一項；切歌、暫停再播或切換輸出裝置後亦不會變回其他名稱。</li><li>迷你播放器關閉或展開返回主視窗後，底部迷你播放器按鈕與設定開關會正確回復未開啟狀態，不再保持亮起。</li><li>歌曲行封面上的播放按鈕改為跟隨封面定位，介面調整後不再偏移。</li><li>拖動歌曲時保持原本歌曲行外觀，不再縮小；多選拖動的下層只露出卡片邊緣，不再重疊文字。拖動單張專輯時只顯示標題卡，不再出現重疊標題。</li><li>按住 Shift 點按第三首歌曲或第三張專輯時，中間的歌曲與專輯會一併選取；點按封面後選取起點不會被清除。</li><li>將檔案或資料夾拖入音樂庫時，歌曲會插入放下位置，不再一律排到最底；ui_V2 以整張專輯為單位對齊插入位置，插入線橫跨專輯組並顯示於組與組之間。拖放提示框邊界改為貼合清單可見範圍，上下不再超出畫面。</li></ul></div></div></div>
-                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.21</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>媒體鍵改由 Windows 系統按目前播放的工作階段分派，不再全域佔用鍵盤與耳機的媒體鍵；其他程式播放時，媒體鍵會派給該程式。鎖屏與音量彈窗會顯示目前歌曲、歌手、專輯、封面與進度，並可直接控制播放。</li><li>更新安裝完成並重新開啟後，畫面底部會顯示通知，提示已更新至新版本。</li><li>拖動歌曲摺疊改為原本歌曲行疊起並逐層錯開，下層半透明、頂層實心，由下至上摺疊；第二版介面拖動專輯時疊起專輯標題。</li><li>第二版介面可先選取一張專輯，再按住 Shift 點按歌曲或另一張專輯，選取兩者之間全部歌曲。</li><li>拖動摺疊與還原的動畫更順滑，拖動期間畫面跟手更穩定。</li><li>搜尋欄下的按鈕改為分類：全部、歌手、專輯。點按「歌手」會將同一歌手的歌曲排在一起，點按「專輯」會按專輯排列、同一歌手的專輯相連，不同專輯不會合併，沒有歌手或專輯標籤的歌曲排在最後；第二版介面點按「歌手」會以歌手為一組顯示。分類次序跟隨目前的排序設定，搜尋欄仍可使用。</li><li>每次切換排序或分類後，列表會返回頂部，不再跟隨目前歌曲的位置。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.20</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌名或歌手為繁體字時，簡體歌詞會在顯示時自動轉為繁體；歌名為簡體字時維持原文。快取、歌詞檔案與編輯器保留原文。</li><li>主清單捲軸滑塊加長加粗，歌曲多時也容易拖動。</li><li>搜尋欄下新增範圍篩選，可選全部、歌名、歌手或專輯。</li><li>播放清單自動封面改為以首四張不同封面拼圖顯示；同一專輯的相同封面不再重複佔據拼圖位置。</li><li>停用瀏覽器原生尋找快捷鍵，搜尋一律使用播放器內的搜尋欄。</li><li>「設定 → 播放」新增播放清單匯出與匯入，可備份自訂播放清單並在換機或重裝後還原；匯入時同名清單合併，缺失檔案會略過並報告。</li><li>拖動歌曲調整次序時，被拖起的歌曲會摺疊成緊湊卡片，放開後還原；拖動專輯時只保留專輯標題，放開後整張專輯展開還原；多選歌曲可成批拖動，拖動時疊起並顯示首數，放開後成批搬到新位置。第一版介面拖動排序不再顯示插入橫線。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.19</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自訂播放清單可直接加入歌曲：在播放清單頁點按「加入歌曲」，或將檔案、整個資料夾拖放到播放清單頁，歌曲會同時加入音樂庫與該播放清單；每個播放清單分開計算歌曲數目，加入時不會重複。</li><li>頂欄右邊的導航、重新整理、設定及視窗按鈕縮小。</li><li>切換播放裝置移至「設定 → 聲音」，底部播放欄不再顯示裝置按鈕。</li><li>拖放歌曲或資料夾時會顯示插入位置，歌曲會加入放開滑鼠的位置，不再一律排到最後；放在標題或空白位置則加到最後。拖放及拖動排序的插入位置以橫線顯示，並會平滑滑動到新位置。</li><li>「設定 → 播放」新增「自動掃描已加入資料夾」開關，預設關閉：關閉時啟動、重新整理及資料夾內容變更都不會自動加入新歌曲，只在點按加入或拖放時加入。</li><li>捲軸滑塊加長加粗，歌曲較多時亦容易拖動；滑鼠停留及拖動時會平滑變闊。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，將指標停留在清單頂部或底部邊緣會持續自動捲動；放開後清單不再閃爍。</li><li>搜尋欄及文字輸入欄不再顯示建議詞或先前輸入的內容。</li><li>清除單首歌曲不再令整個清單重建而卡頓；「全部歌曲」的移除寫明為「從音樂庫移除」，播放清單內則只從該清單移除。</li><li>播放清單自訂圖片、應用程式圖標、視窗大小與位置會保留；啟動時不再先閃現預設主題。</li><li>舊編碼歌詞檔可正確讀取；拖放同一批檔案不再重複掃描。</li><li>Windows 音量混音程式不再重複顯示本程式，名稱與圖標亦不再變換。</li><li>全面檢查修復：播放清單移除歌曲後重開不再復活；歌詞編輯與搜尋不再套用到切換後的歌曲；隨機播放時新增至佇列的歌曲不再消失；接下來播放清單切歌或暫停時不再跳回頂部；設定還原不再遺失自訂均衡器與 Discord 設定，開機不再自動開啟迷你播放器；重新整理會同步已刪除的歌曲。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.18</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞光暈「光暈長度」改名為「光暈擴散範圍」（即光暈向外擴散的半徑），並新增「光暈持續時間」調整（0.2–3.0 秒，預設 0.9 秒），可設定新歌詞亮起時光暈維持多久才淡出；設定頁預覽會即時重播效果。</li><li>設定頁每條調整拉桿前面新增重設按鈕（↺ 圖示），一按即回復該項預設值；均衡器每個頻段亦有重設按鈕。</li><li>歌曲列表新增單擊播放按鈕：第一版介面在歌曲封面圖上、第二版介面在歌曲序號左邊，滑鼠移到該行時浮現，點按一下即播放該首；播放中的歌曲顯示暫停圖示，點按即暫停。列表其他位置維持點按一下選取、點按兩下播放。</li><li>「設定 → 診斷」的「檢查更新」移至診斷簡介下方、播放診斷上方。</li><li>點按「在線搜尋歌詞」會先清除該首歌曲的在線歌詞快取再重新搜尋；本地歌詞檔案與逐首時間偏移保留，自動搜尋維持不變。</li><li>頂部標題列縮小；Windows 音量混音程式會顯示「Music Player」名稱與程式圖示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>切換播放裝置失敗（無法建立裝置切換介面）已修復；裝置清單只在目前使用中的裝置顯示一個剔號。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.17</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新安裝更穩陣：安裝程式複製檔案前會等舊程式完全關閉，並先將舊程式檔案移開，避免更新期間彈出「Error opening file for writing」；安裝期間亦請勿手動重新開啟程式，完成後會自動重新開啟。</li><li>「設定 → 診斷 → 檢查更新」會一併檢查安裝完整性（程式檔案大小、必要檔案、版本一致性）；發現異常會顯示警告並提供「下載最新安裝程式」按鈕，重新安裝不會影響音樂庫與設定。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.16</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞亮起光暈強度上限提高至 200%，並新增「光暈長度」（擴散範圍）與「光暈亮度」調整，設定頁附即時預覽。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>全屏歌詞顯示範圍延伸至視窗最右邊，滑鼠移到歌詞區浮現工具的範圍亦一併延伸；較長的歌詞行不再被右邊裁走。</li><li>切換播放裝置清單恢復三項顯示（Windows 預設加各裝置）；切換後會驗證系統預設並將播放串流遷移到新裝置，失敗原因會寫入「設定 → 診斷 → 播放裝置診斷」。</li><li>日文、中文或韓文歌曲搜尋到整首英文歌詞（與原曲不符）時不再顯示，會繼續嘗試其他來源；夾雜原文、英文段落或只有幾句人聲的歌詞照常接受。</li><li>標籤全為英文的日文歌曲（例如 Kien Romance）搜尋到整首羅馬拼音歌詞時，會先繼續搜尋原文歌詞，找到原文版便優先採用；真的找不到原文版，才用回羅馬拼音版作後備。舊快取的羅馬拼音版亦會重新搜尋。</li><li>歌詞編輯器按「設為目前播放時間」後儲存，未設定時間的歌詞行不再消失；[ti:]/[ar:]/[al:] 等標籤不再當作歌詞行重複寫入，已有時間戳的行會正確保留時間。</li><li>日文、中文、韓文或英文歌曲搜尋到整首其他文字（例如泰米爾文）的歌詞時不再顯示，會繼續嘗試其他來源；舊快取入錯的歌詞亦會重新搜尋。夾雜原文或只有幾句的歌詞照常接受。</li><li>同名歌曲會再核對歌手、專輯與時長是否對得上（例如 Triple Threat），同名但歌手明顯不符的歌詞不再誤入；翻唱歌曲尋找原版歌詞的後備搜尋照常運作。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.15</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>設定加入「更新日誌」，列出每個版本的改動；最近三個版本直接展開，較舊版本點按展開。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>歌手名稱含有假名時，自動以羅馬拼音再搜尋歌詞。</li><li>在線歌詞快取改為預設開啟；之前自行關閉的會保持關閉。</li><li>羅馬拼音歌詞只在整首基本上都是拼音時才不採用，部分拼音、夾雜原文或英文段落照常接受。</li><li>歌詞時間偏移範圍由 ±10 秒放寬至 ±30 秒（每次調整 0.5 秒）。</li><li>M4A 原生解碼載入時不再顯示提示，播放失敗才提示，並在「設定 → 診斷」顯示原因。切換播放裝置不再需要授權，點選裝置即可切換（同時改 Windows 預設輸出）。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>封面圖損壞或顯示為灰色時，重新整理會自動重新讀取，或改用同一資料夾內的 cover.jpg。</li><li>清除列表中間的歌曲時，畫面不再跳動（兩個介面版本都適用）。</li><li>人聲稀疏的歌曲（例如 Galaxy Collapse）歌詞不再被誤擋。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.14</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞工具只在滑鼠移到歌詞區時浮現；每首歌的歌詞由最開頭顯示。</li><li>歌詞搜尋準確度提升：優先採用同步歌詞，減少入錯歌、入錯語言；歌名後接翻唱者名稱或 Ver 標記亦可正確搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>清除單首歌曲時版面跳動。</li><li>內嵌封面與資料夾封面（cover.jpg）讀不到，重新整理後會自動補上；「設定 → 診斷」新增資料夾封面診斷。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.13</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>介面版本說明加入預覽圖；頂欄圖示與標題大小調整，收起側欄後圖示置中。</li><li>整體效能與動畫流暢度優化，大型音樂庫操作更順暢。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>在歌曲上按右鍵開不到選單。</li><li>「開啟檔案位置」只開啟檔案總管、沒有選中歌曲檔案（路徑含空格時）。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.12</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>側欄收起／展開加入平滑動畫，圖示置中；頂欄文字與按鈕放大，重新整理改為只有圖示。</li><li>ui_V2 專輯封面加大；拖動專輯標題可將整張專輯搬位，次序會儲存。</li><li>歌名帶括號後綴（例如 feat.、EP）時，歌詞搜尋會剝走後綴再搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V2 排序按鈕按不到；點按列表空白位置可取消選取。</li></ul><div class="cl-group">移除</div><ul class="cl-list"><li>純文字歌詞自動捲動；歌詞頁圓形按鈕改為開關同步歌詞跟隨捲動。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.11</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>ui_V2 專輯分組介面（大封面、點擊專輯標題選取整張專輯），可在「設定 → 介面版本」切換，預設仍是 ui_V1。</li><li>側欄可收起為圖示欄；頂欄加入返回／前往，滑鼠側鍵亦可導航。</li><li>歌曲選單加入「開啟檔案位置」；重新整理會為沒有封面的歌曲補上同資料夾的封面圖。</li><li>歌詞可逐首微調同步時間；在線歌詞快取開關；解碼快取管理。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>瀏覽器核心播不到的 M4A（例如 ALAC）改以原生解碼播放，原檔不受影響。</li><li>右鍵選單只保留歌曲與播放清單兩個位置。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>開啟聲音效果後沒有聲音；切歌後同時出現兩個選取框。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.10</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>歌詞搜尋加入後備來源，中文與日文歌曲覆蓋較廣。</li><li>播放裝置清單顯示 Windows 系統裝置的真實名稱。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>迷你播放器改為單張卡片，控制按鈕一直顯示，高度固定。</li><li>播放、聲音與均衡器設定全面檢查：無縫播放、淡入淡出、播放速度、移調、混響、音量正常化等修正。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>已移除的歌曲重新整理或重開後又出現；主動重新加入仍然可以。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.9</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>歌曲列表排序：自訂順序、最近新增、歌名、歌手、專輯；播放跟隨顯示次序。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>背景主題與自訂背景圖換不到；M4A 檔案播不到。</li><li>全屏播放頁右下角收起按鈕一按直接返回主頁。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.8</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>加入播放清單的選擇面板（搜尋、新建、剔號）；多選歌曲（Ctrl／Shift）成批加入。</li><li>歌曲行尾「…」選單，可加入播放清單或佇列（下一首播放）。</li><li>歌名含假名時，以羅馬拼音再搜尋歌詞。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>背景主題只有預設與白色可用；自訂背景圖換圖要先移除。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.7</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>與 1.0.6 內容相同，重新發佈以便已安裝 1.0.6 的裝置收到更新。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.6</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>歌詞兩步搜尋：歌名加歌手找不到時，只以歌名搜尋並以歌曲長度把關，翻唱歌曲較易找到歌詞。</li><li>主列表加入專輯欄；「設定 → 介面版本」頁。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>隨機播放改為固定佇列：上一首、下一首與「接下來播放」跟隨同一佇列，播完自動再洗牌不停。</li><li>大型音樂庫效能優化，隨機與搜尋不再卡頓；歌詞頁返回時不再掉幀。</li><li>更新安裝前先詢問，不再彈出寫入錯誤。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>視窗右邊出現黑色直條；啟動後標題列拖不動。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.5</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 診斷」頁，集中顯示播放、拖放、媒體鍵與更新檢查狀態；標題列加入設定按鈕。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>迷你播放器重做，開啟時收起主視窗，控制按鈕放在小黑框內。</li><li>效能設定加入說明；拖放提示只覆蓋播放清單範圍，放下後消失。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>自訂背景圖重開後消失；Discord 狀態連接不到；捲軸穿透到底部播放器；媒體鍵彈出播放失敗；進度條卡死。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.4</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新正式生效，之後版本可在程式內更新。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>捲軸出現時文字移位；主題顏色圓圈空白；主題與主色重開後打回原形；播放頁跟隨封面主色不生效；設定開啟時背景跟著捲動。</li></ul></div></div></div>
-                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.3</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>檢查更新失敗（權限設定缺失）。</li></ul></div></div></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Track list: the main screen -->
       <section class="card panel" aria-label="歌曲列表">
         <div class="panel-head">
@@ -1964,6 +1688,299 @@
         </div>
       </section>
 
+      </div>
+    </div>
+
+    <!-- Settings modal (v1.0.24: body level, outside .main-col -->
+    <!-- 舊版放喺 .main-col 入面，.main-col 有 z-index:1 + overflow，
+         成個 modal 嘅 stacking context 俾困住，z-index:300 都壓唔過
+         body 層嘅底部播放器（z-index:50），設定底部俾播放器食住。
+         搬到 body 層同 nowOverlay / playerBar 做兄弟先至穩定。 -->
+    <div id="settingsModal" hidden>
+      <div class="set-backdrop" id="settingsBackdrop"></div>
+      <div class="set-dialog card" role="dialog" aria-modal="true" aria-label="設定">
+        <div class="set-side">
+          <div class="set-search"><input id="settingsSearch" type="search" placeholder="搜尋設定" aria-label="搜尋設定" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
+          <div class="set-group">聆聽</div>
+          <button class="set-nav-item active" type="button" data-spane="playback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor" stroke="none"/></svg><span class="set-nav-name">播放</span></button>
+          <button class="set-nav-item" type="button" data-spane="sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg><span class="set-nav-name">聲音</span></button>
+          <button class="set-nav-item" type="button" data-spane="eq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="4" x2="6" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/><circle cx="6" cy="15" r="2.2" fill="var(--surface)"/><circle cx="12" cy="9" r="2.2" fill="var(--surface)"/><circle cx="18" cy="13" r="2.2" fill="var(--surface)"/></svg><span class="set-nav-name">均衡器</span></button>
+          <button class="set-nav-item" type="button" data-spane="lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg><span class="set-nav-name">歌詞</span></button>
+          <div class="set-group">外觀</div>
+          <button class="set-nav-item" type="button" data-spane="theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1" fill="currentColor"/><circle cx="17.5" cy="10.5" r="1" fill="currentColor"/><circle cx="8.5" cy="7.5" r="1" fill="currentColor"/><circle cx="6.5" cy="12.5" r="1" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.7-.7 1.7-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H17a5 5 0 0 0 5-5c0-4.9-4.5-9.1-10-9.1Z"/></svg><span class="set-nav-name">主題</span></button>
+          <button class="set-nav-item" type="button" data-spane="appearance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg><span class="set-nav-name">外觀</span></button>
+          <button class="set-nav-item" type="button" data-spane="uiver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/></svg><span class="set-nav-name">介面版本</span></button>
+          <button class="set-nav-item" type="button" data-spane="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 15h20"/></svg><span class="set-nav-name">迷你播放器</span></button>
+          <button class="set-nav-item" type="button" data-spane="icon" hidden aria-hidden="true" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span class="set-nav-name">應用程式圖標</span></button>
+          <div class="set-group">整合</div>
+          <button class="set-nav-item" type="button" data-spane="discord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="set-nav-name">Discord</span></button>
+          <button class="set-nav-item" type="button" data-spane="perf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20a8 8 0 1 1 8-8"/><path d="M12 12l4.5-4.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span class="set-nav-name">效能</span></button>
+          <div class="set-group">其他</div>
+          <button class="set-nav-item" type="button" data-spane="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="set-nav-name">說明</span></button>
+          <button class="set-nav-item" type="button" data-spane="diag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="set-nav-name">診斷</span></button>
+          <button class="set-nav-item" type="button" data-spane="changelog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3"/><path d="M3.05 11a9 9 0 1 1 .5 4"/><path d="M3 16v5h5"/></svg><span class="set-nav-name">更新日誌</span></button>
+        </div>
+        <div class="set-main">
+          <div class="set-main-head">
+            <div class="set-crumb">設定 &nbsp;›&nbsp; <b id="setCrumbName">播放</b></div>
+            <span class="spacer"></span>
+            <button class="icon-btn" id="btnCloseSettings" type="button" aria-label="關閉設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+          <div class="set-panes">
+            <!-- Playback -->
+            <div class="set-pane active" id="pane-playback">
+              <div class="set-subhead">音樂庫</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動掃描已加入資料夾</div><div class="set-row-desc">預設關閉。關閉時，啟動、重新整理及資料夾內容變更都不會自動掃描已加入的資料夾，新歌曲只會在你點按加入或拖放時加入；重新整理仍會同步音樂庫並補上封面。開啟後，啟動及重新整理會自動掃描已加入的資料夾，磁碟上新增的歌曲會自動出現。</div></div><button class="switch" id="swAutoScanFolders" type="button" role="switch" aria-checked="false" aria-label="自動掃描已加入資料夾"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放清單匯出與匯入</div><div class="set-row-desc">將自訂播放清單（名稱、歌曲次序與自訂圖片路徑）匯出為檔案，換機或重裝後可匯入還原。匯入時同名清單會合併而不重複；檔案不存在的歌曲會略過並報告數目，音樂檔案本身不會被複製。</div></div><div style="display:flex;gap:8px;flex:0 0 auto"><button class="mini-btn" id="btnExportPlaylists" type="button">匯出播放清單</button><button class="mini-btn" id="btnImportPlaylists" type="button">匯入播放清單</button></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動播放</div><div class="set-row-desc">播放清單結束時，自動由第一首繼續播放。</div></div><button class="switch" id="swAutoPlaySimilar" type="button" role="switch" aria-checked="false" aria-label="自動播放"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">無縫播放</div><div class="set-row-desc">歌曲之間不留間隙連續播放，適合本來就接在一起的專輯和現場錄音。</div></div><button class="switch" id="swGapless" type="button" role="switch" aria-checked="true" aria-label="無縫播放"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">淡入淡出歌曲</div><div class="set-row-desc">每首歌曲的開頭與結尾平滑淡入淡出。</div></div><button class="switch" id="swFade" type="button" role="switch" aria-checked="false" aria-label="淡入淡出歌曲"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">淡入淡出時間</div><div class="set-row-desc">淡入淡出效果的長度（秒）。</div></div><div class="set-slider"><input type="range" id="fadeRange" min="1" max="12" value="3" aria-label="淡入淡出時間" /><span class="val" id="fadeVal">3 秒</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">略過結尾的靜音</div><div class="set-row-desc">歌曲結尾出現持續靜音時，自動跳至下一首。</div></div><button class="switch" id="swSkipSilence" type="button" role="switch" aria-checked="false" aria-label="略過結尾的靜音"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放時保持螢幕開啟</div><div class="set-row-desc">音樂播放期間，要求系統保持顯示器開啟。</div></div><button class="switch" id="swWakeLock" type="button" role="switch" aria-checked="false" aria-label="播放時保持螢幕開啟"></button></div>
+              <div class="set-subhead">播放速度</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放速度</div><div class="set-row-desc">以更快或更慢的速度播放歌曲。</div></div><button class="switch" id="swSpeed" type="button" role="switch" aria-checked="false" aria-label="播放速度"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">速度</div></div><div class="set-slider"><span style="font-size:12.5px;color:var(--text-faint)">0.5×</span><input type="range" id="speedRange" min="50" max="200" value="100" aria-label="播放速度倍率" /><span style="font-size:12.5px;color:var(--text-faint)">2×</span><span class="val" id="speedVal">1.00×</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">保持音高</div><div class="set-row-desc">加快或放慢時保持原有音高；關閉後音高會隨速度變化。</div></div><button class="switch" id="swPreservePitch" type="button" role="switch" aria-checked="true" aria-label="保持音高"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">移調</div><div class="set-row-desc">以半音為單位升高或降低音高，12 個半音為一個八度。移調時會自動關閉保持音高，否則音高不會改變。</div></div><div class="set-slider"><span style="font-size:12.5px;color:var(--text-faint)">−12</span><input type="range" id="transpRange" min="-12" max="12" value="0" aria-label="移調" /><span style="font-size:12.5px;color:var(--text-faint)">+12</span><span class="val" id="transpVal">0</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">混響</div><div class="set-row-desc">讓歌曲聽起來像在房間或音樂廳中播放，只影響聆聽效果。</div></div><div class="set-slider"><input type="range" id="reverbRange" min="0" max="100" value="0" aria-label="混響" /><span class="val" id="reverbVal">關閉</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">混響空間</div></div><select class="set-select" id="roomSize" aria-label="混響空間"><option value="Small">Small</option><option value="Room" selected>Room</option><option value="Hall">Hall</option></select></div>
+            </div>
+            <!-- Sound -->
+            <div class="set-pane" id="pane-sound">
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">音量</div><div class="set-row-desc">與底部播放器的音量控制同步。</div></div><div class="set-slider"><input type="range" id="volMirror" min="0" max="100" value="85" aria-label="音量" /><span class="val" id="volMirrorVal">85%</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">音量正常化</div><div class="set-row-desc">自動平衡不同歌曲之間的音量差異，避免忽大忽小。</div></div><button class="switch" id="swNormalize" type="button" role="switch" aria-checked="false" aria-label="音量正常化"></button></div>
+              <div class="set-subhead">播放裝置</div>
+              <div id="deviceList" role="group" aria-label="切換播放裝置"></div>
+            </div>
+            <!-- Equalizer -->
+            <div class="set-pane" id="pane-eq">
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">均衡器</div><div class="set-row-desc">將聲音塑造為由深沉的低音到高音，只影響你聽到的內容。</div></div><button class="switch" id="swEq" type="button" role="switch" aria-checked="false" aria-label="均衡器"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">預設</div></div><select class="set-select" id="eqPreset" aria-label="均衡器預設"><option value="flat">Flat</option><option value="bass">低音增強</option><option value="treble">高音增強</option><option value="vocal">人聲</option><option value="pop">流行</option><option value="rock">搖滾</option><option value="jazz">爵士</option><option value="classical">古典</option><option value="electronic">電子</option><option value="custom">自訂</option></select></div>
+              <div class="eq-bands" id="eqBands"></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">防止削波</div><div class="set-row-desc">將所有聲音調低到均衡器增強的程度，減少大聲歌曲出現破音的機會。</div></div><button class="switch" id="swPreventClip" type="button" role="switch" aria-checked="false" aria-label="防止削波"></button></div>
+            </div>
+            <!-- Lyrics -->
+            <div class="set-pane" id="pane-lyrics">
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動在線搜尋歌詞</div><div class="set-row-desc">每播放一首新歌，自動到 LRCLIB 搜尋同步歌詞，並優先揀選與原曲語言相同的歌詞（日文歌揀日文、中文歌揀中文、英文歌揀英文）。</div></div><button class="switch" id="swAutoLyric" type="button" role="switch" aria-checked="true" aria-label="自動在線搜尋歌詞"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">快取在線歌詞</div><div class="set-row-desc">預設開啟。在線搜尋到的歌詞會存入本機資料庫，下次播放即時顯示，斷網亦可查看；本地歌詞檔案仍然優先。歌詞文字每首只有數 KB，即使全庫都快取亦只是數 MB。關閉後在線歌詞不儲存。</div></div><button class="switch" id="swLyricCache" type="button" role="switch" aria-checked="true" aria-label="快取在線歌詞"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線歌詞快取</div><div class="set-row-desc" id="lyricCacheStats">計算中…</div></div><button class="mini-btn" id="btnClearLyricCache" type="button">清除在線歌詞快取</button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞字體大小</div></div><div class="set-slider"><input type="range" id="lyricSize" min="20" max="48" value="32" aria-label="歌詞字體大小" /><span class="val" id="lyricSizeVal">32px</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞亮起光暈顏色</div><div class="set-row-desc">歌詞由一句轉到下一句時，新亮起的一句會輕輕閃爍一下。預設只閃白色；亦可改為跟隨封面主色，或自選顏色。</div></div><select class="set-select" id="lyricGlowMode" aria-label="歌詞亮起光暈顏色"><option value="white" selected>白色</option><option value="cover">跟隨封面主色</option><option value="custom">自訂顏色</option></select><input type="color" id="lyricGlowColor" value="#ffffff" aria-label="自訂光暈顏色" /></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈強度</div><div class="set-row-desc">新歌詞亮起時外光暈的整體強弱，最高 200%；調至 0% 即完全關閉閃爍。</div></div><div class="set-slider"><input type="range" id="lyricGlowRange" min="0" max="200" value="35" aria-label="光暈強度" /><span class="val" id="lyricGlowVal">35%</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈擴散範圍</div><div class="set-row-desc">光暈向外擴散的範圍（擴散半徑）；100% 為原本範圍，調高擴散得更遠，0% 幾乎不擴散。</div></div><div class="set-slider"><input type="range" id="lyricGlowLength" min="0" max="300" value="100" aria-label="光暈擴散範圍" /><span class="val" id="lyricGlowLengthVal">100%</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈亮度</div><div class="set-row-desc">光暈的明暗；100% 為原本亮度，最高 200%，0% 光暈不顯示。</div></div><div class="set-slider"><input type="range" id="lyricGlowBright" min="0" max="200" value="100" aria-label="光暈亮度" /><span class="val" id="lyricGlowBrightVal">100%</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈持續時間</div><div class="set-row-desc">新歌詞亮起時光暈維持多久才淡出；0.9 秒為原本時間，調高維持更久，調低更快淡出。</div></div><div class="set-slider"><input type="range" id="lyricGlowDuration" min="2" max="30" value="9" aria-label="光暈持續時間" /><span class="val" id="lyricGlowDurationVal">0.9 秒</span></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">光暈預覽</div><div class="set-row-desc">調整上面四項時即時預覽效果。</div></div><div class="lyric-glow-preview" id="lyricGlowPreview">歌詞亮起預覽</div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">開啟歌詞頁</div><div class="set-row-desc">在全屏播放頁查看歌詞，並可逐首微調同步時間。</div></div><button class="mini-btn" id="btnOpenLyricsFromSettings" type="button">開啟</button></div>
+            </div>
+            <!-- Theme -->
+            <div class="set-pane" id="pane-theme">
+              <div class="set-subhead">背景主題</div>
+              <div class="swatches" id="swatches"></div>
+              <div class="color-row">
+                <input type="color" id="bgColor" value="#241047" aria-label="自訂背景顏色" />
+                <label for="bgColor">自訂純色背景</label>
+              </div>
+              <div class="color-row">
+                <button class="mini-btn" id="btnBgImage" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+                  以自選圖片作為背景
+                </button>
+                <button class="mini-btn" id="btnBgClear" type="button">移除圖片</button>
+              </div>
+              <div class="slider-row">
+                <label for="dimRange">背景暗度</label>
+                <input type="range" id="dimRange" min="0" max="75" value="25" />
+                <span class="val" id="dimVal">25%</span>
+              </div>
+              <div class="slider-row">
+                <label for="blurRange">背景模糊</label>
+                <input type="range" id="blurRange" min="0" max="24" value="0" />
+                <span class="val" id="blurVal">0px</span>
+              </div>
+              <div class="set-subhead">主色（按鈕與高亮）</div>
+              <div class="swatches" id="accentSwatches"></div>
+              <div class="color-row">
+                <input type="color" id="accentColor" value="#f06fc0" aria-label="自訂主色" />
+                <label for="accentColor">自訂主色</label>
+              </div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放頁跟隨封面主色</div><div class="set-row-desc">進入全屏播放頁後，底部進度條、播放按鈕與亮起歌詞的顏色會自動跟隨目前歌曲封面的主調顏色，每首歌各自不同；沒有封面的歌曲會沿用上方的主色。主畫面音樂庫的顏色不受影響。</div></div><button class="switch" id="swCoverAccent" type="button" role="switch" aria-checked="true" aria-label="播放頁跟隨封面主色"></button></div>
+            </div>
+            <!-- Appearance -->
+            <div class="set-pane" id="pane-appearance">
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">界面動畫</div><div class="set-row-desc">頁面、選單與面板的移動和淡入動畫；開啟後不受系統「減少動態」設定影響。</div></div><button class="switch" id="swAnim" type="button" role="switch" aria-checked="true" aria-label="界面動畫"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">動畫速度</div><div class="set-row-desc">動畫播放的快慢，100% 為預設速度。歌詞會保持與歌曲同步。</div></div><div class="stepper"><button type="button" id="animMinus" aria-label="減慢動畫">−</button><span class="step-val" id="animSpeedVal">100%</span><button type="button" id="animPlus" aria-label="加快動畫">+</button></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">動畫背景</div><div class="set-row-desc">背景緩慢漂移。</div></div><button class="switch" id="swAnimatedBg" type="button" role="switch" aria-checked="false" aria-label="動畫背景"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">背景速度</div><div class="set-row-desc">動畫背景漂移的快慢，100% 為預設速度。</div></div><div class="stepper"><button type="button" id="bgSpeedMinus" aria-label="減慢背景">−</button><span class="step-val" id="bgSpeedVal">100%</span><button type="button" id="bgSpeedPlus" aria-label="加快背景">+</button></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">背景亮度</div><div class="set-row-desc">背景的明亮程度，100% 為預設亮度。</div></div><div class="stepper"><button type="button" id="bgBrightMinus" aria-label="降低背景亮度">−</button><span class="step-val" id="bgBrightVal">100%</span><button type="button" id="bgBrightPlus" aria-label="提高背景亮度">+</button></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">純色背景</div><div class="set-row-desc">頁面背景只使用自訂純色，不使用漸層或圖片。</div></div><button class="switch" id="swSolidBg" type="button" role="switch" aria-checked="false" aria-label="純色背景"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">磨砂玻璃</div><div class="set-row-desc">選單與浮動欄會模糊其後面的內容；關閉後它們更堅固一些。</div></div><button class="switch" id="swFrost" type="button" role="switch" aria-checked="true" aria-label="磨砂玻璃"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">與音樂一起脈動</div><div class="set-row-desc">動畫背景隨音樂節拍輕微膨脹（頻譜動畫開啟時生效）。</div></div><button class="switch" id="swBeatPulse" type="button" role="switch" aria-checked="false" aria-label="與音樂一起脈動"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">視覺化頻譜</div><div class="set-row-desc">全屏播放頁底部的條形圖隨音樂起伏。</div></div><button class="switch" id="swViz" type="button" role="switch" aria-checked="false" aria-label="視覺化頻譜"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">昏暗明亮的封面</div><div class="set-row-desc">當專輯封面明亮時使背景變暗，以便其上的歌詞和標題易於閱讀。</div></div><button class="switch" id="swDimCover" type="button" role="switch" aria-checked="true" aria-label="昏暗明亮的封面"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">封面旋轉</div><div class="set-row-desc">播放時封面如黑膠唱片般緩慢旋轉。</div></div><button class="switch" id="swSpin" type="button" role="switch" aria-checked="false" aria-label="封面旋轉"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">平滑捲動</div><div class="set-row-desc">捲動時平滑滑動；關閉後每次捲動即時到位。</div></div><button class="switch" id="swSmoothScroll" type="button" role="switch" aria-checked="true" aria-label="平滑捲動"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">搜尋欄置中</div><div class="set-row-desc">將歌曲搜尋欄置於列表面板中央。</div></div><button class="switch" id="swCenterSearch" type="button" role="switch" aria-checked="false" aria-label="搜尋欄置中"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">字體</div><div class="set-row-desc">應用於整個播放器與歌詞。</div></div><select class="set-select" id="fontSelect" aria-label="字體"><option value="theme">主題的字體</option><option value="system">系統字體</option><option value="noto">思源黑體</option><option value="serif">襯線體</option><option value="mono">等寬體</option></select></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">縮放</div><div class="set-row-desc">使介面整體變大或變小。</div></div><select class="set-select" id="scaleSelect" aria-label="縮放"><option value="0.9">90%</option><option value="1" selected>100%</option><option value="1.1">110%</option><option value="1.25">125%</option></select></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">窗口材質</div><div class="set-row-desc">面板表面的質感，取代部分背景效果。</div></div><select class="set-select" id="materialSelect" aria-label="窗口材質"><option value="none">無</option><option value="mica">Mica</option><option value="acrylic">Acrylic</option></select></div>
+            </div>
+            <!-- UI version switcher (v1.0.6): options rendered from the
+                 UI_VERSIONS registry in JS; ui_V1 / ui_V2. -->
+            <div class="set-pane" id="pane-uiver">
+              <div class="set-subhead">介面版本</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">選擇介面版本</div><div class="set-row-desc">切換播放器的介面版本，選擇會即時生效並儲存，關閉程式後重開仍會保留。ui_V1 是第一版列表介面；ui_V2 是專輯分組介面，歌曲按專輯分組顯示大封面，點擊專輯標題可選取整張專輯的歌曲。</div></div></div>
+              <div class="ui-version-list" id="uiVersionList" role="radiogroup" aria-label="介面版本"></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-desc" id="uiVersionCurrent">目前使用：ui_V1</div></div></div>
+            </div>
+            <!-- Mini player -->
+            <div class="set-pane" id="pane-mini">
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">迷你播放器</div><div class="set-row-desc">迷你播放器是獨立視窗（左邊封面、右邊歌名 / 歌手與讚好、上一首 / 播停 / 下一首 / 音量控制，進度線在底部，高度固定、只可橫向拉闊），與主視窗共用同一首歌、進度與播放狀態；滑鼠移到迷你播放器上會顯示固定在最上層、展開與關閉按鈕，關閉迷你播放器會返回主視窗，不會結束程式。</div></div><button class="switch" id="swMini" type="button" role="switch" aria-checked="false" aria-label="迷你播放器"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">保持領先</div><div class="set-row-desc">迷你播放器保持在其他內容之上。</div></div><button class="switch" id="swMiniTop" type="button" role="switch" aria-checked="true" aria-label="保持領先"></button></div>
+            </div>
+            <!-- App icon -->
+            <div class="set-pane" id="pane-icon" hidden aria-hidden="true">
+              <p style="font-size:13.5px;color:var(--text-dim);line-height:1.6;margin:2px 0 6px">變更瀏覽器分頁與書籤上顯示的圖標。已釘選的分頁可能需要片刻才會更新。</p>
+              <div class="icon-grid" id="iconGrid"></div>
+              <div class="set-row" style="margin-top:10px"><div class="set-row-text"><div class="set-row-title">自訂圖標</div><div class="set-row-desc">使用自己的圖片作為應用程式圖標。</div></div><button class="mini-btn primary" id="btnCustomIcon" type="button">選擇圖片</button></div>
+              <div class="set-subhead">預覽</div>
+              <div class="icon-preview"><img id="iconPreviewImg" alt="" /><span class="ip-name" id="iconPreviewName" hidden></span><span style="flex:1"></span><span class="ip-clock" id="iconPreviewClock"></span></div>
+              <p style="font-size:12.5px;color:var(--text-faint);margin:8px 2px 0">它在分頁列和書籤中的外觀。</p>
+            </div>
+            <!-- Discord Rich Presence -->
+            <div class="set-pane" id="pane-discord">
+              <div class="set-subhead">預覽</div>
+              <div class="discord-preview">
+                <div>
+                  <div class="dc-col-title">個人資料卡</div>
+                  <div class="dc-card">
+                    <div class="dc-app" id="dcAppHead">聽 Music Player</div>
+                    <div class="dc-main">
+                      <img class="dc-cover" id="dcCoverImg" alt="" style="display:none" />
+                      <span class="dc-cover-fallback" id="dcCoverFallback"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+                      <div class="dc-lines">
+                        <div class="dc-l1" id="dcLine1">尚未選擇歌曲</div>
+                        <div class="dc-l2" id="dcLine2"></div>
+                        <div class="dc-l3" id="dcLine3"></div>
+                      </div>
+                    </div>
+                    <div id="dcProgWrap">
+                      <div class="dc-prog"><i id="dcProgFill"></i></div>
+                      <div class="dc-times"><span id="dcTimeCur">0:00</span><span id="dcTimeDur">0:00</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div class="dc-col-title">會員名單</div>
+                  <div class="dc-card">
+                    <div class="dc-member">
+                      <span class="dc-avatar" aria-hidden="true"></span>
+                      <div class="dc-lines">
+                        <div class="dc-member-name">你 <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" id="dcMemberIcon"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+                        <div class="dc-member-status" id="dcMemberStatus">尚未播放歌曲</div>
+                      </div>
+                    </div>
+                    <div class="dc-note" id="dcPausedNote" style="display:none">已暫停，卡片會按下方「暫停時顯示」設定處理。</div>
+                  </div>
+                </div>
+              </div>
+              <div class="set-subhead">Rich Presence</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">Rich Presence</div><div class="set-row-desc">在 Discord 個人檔案上顯示您正在播放的歌曲，會隨目前歌曲、歌手、專輯與播放進度自動更新（見上方預覽）。</div></div><button class="switch" id="swDiscord" type="button" role="switch" aria-checked="true" aria-label="Rich Presence"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">暫停時顯示</div><div class="set-row-desc">暫停時保持卡片可見，計時器會隱藏在 Discord 中，直到播放恢復為止。</div></div><button class="switch" id="swDiscordPaused" type="button" role="switch" aria-checked="false" aria-label="暫停時顯示"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">隱藏詳細信息</div><div class="set-row-desc">僅顯示正在播放音樂，不分享曲目詳細資訊、藝術作品、時間或按鈕。</div></div><button class="switch" id="swDiscordHide" type="button" role="switch" aria-checked="false" aria-label="隱藏詳細信息"></button></div>
+              <div class="set-subhead">Discord 狀態</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">狀態文本</div><div class="set-row-desc">選擇成員清單中您姓名下方的第一行。個人資料卡始終顯示應用程式的名稱。</div></div><select class="set-select" id="discordStatusText" aria-label="狀態文本"><option value="line1" selected>第 1 行 · 歌曲名稱</option><option value="line2">第 2 行 · 藝術家</option><option value="line3">第 3 行 · 專輯</option><option value="app">應用程式名稱</option></select></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">應用程式名稱</div><div class="set-row-desc">替換 Discord 中顯示的應用程式名稱。將其留空以保留原始內容。</div></div><input class="dc-input" id="discordAppName" type="text" value="Music Player" maxlength="40" placeholder="Music Player" aria-label="應用程式名稱" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
+              <div class="set-subhead">Discord 卡</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 1 行</div><div class="set-row-desc">標題下方的粗體。</div></div><select class="set-select" id="discordLine1" aria-label="Discord 卡第 1 行"><option value="title" selected>歌曲名稱</option><option value="artist">藝術家</option><option value="album">專輯</option><option value="none">無</option></select></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 2 行</div><div class="set-row-desc">其下方的行。</div></div><select class="set-select" id="discordLine2" aria-label="Discord 卡第 2 行"><option value="artist" selected>藝術家</option><option value="title">歌曲名稱</option><option value="album">專輯</option><option value="none">無</option></select></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">專輯封面</div><div class="set-row-desc">在歌曲旁邊顯示藝術作品。</div></div><button class="switch" id="swDiscordCover" type="button" role="switch" aria-checked="true" aria-label="專輯封面"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">徽章</div><div class="set-row-desc">藝術品上的小圖像：藝術家的照片或應用程式房圖標。</div></div><select class="set-select" id="discordBadge" aria-label="徽章"><option value="none" selected>無</option><option value="app">應用程式圖標</option><option value="playing">播放中圖標</option></select></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 3 行</div><div class="set-row-desc">最後一行，當藝術品懸停時也會顯示。需要藝術品。</div></div><select class="set-select" id="discordLine3" aria-label="Discord 卡第 3 行"><option value="album" selected>專輯</option><option value="artist">藝術家</option><option value="title">歌曲名稱</option><option value="none">無</option></select></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">時間</div><div class="set-row-desc">顯示播放進度。完整的 Discord 設定檔顯示進度條。</div></div><button class="switch" id="swDiscordTime" type="button" role="switch" aria-checked="true" aria-label="時間"></button></div>
+              <div class="set-subhead">連接 Discord</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord 應用程式 Client ID</div><div class="set-row-desc">在 Discord 開發者頁面建立應用程式後取得的 Client ID，用於本機 Rich Presence 連接。</div></div><input class="dc-input" id="discordClientId" type="text" inputmode="numeric" maxlength="24" placeholder="例如 123456789012345678" aria-label="Discord Client ID" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">連接狀態</div><div class="dc-status" id="discordConnStatus">未連接。開啟 Rich Presence 並填入 Client ID 後，可嘗試連接已開啟的 Discord 桌面版。</div></div><span style="display:flex;gap:8px;flex:0 0 auto"><button class="mini-btn primary" id="btnDiscordConnect" type="button">連接 Discord</button><button class="mini-btn" id="btnDiscordCopy" type="button">複製目前狀態</button></span></div>
+              <p class="dc-note">Windows 版經 Discord 命名管道（discord-ipc）直接連接本機 Discord 桌面版。第一次用之前，要去 discord.com/developers 建立一個 Application，將佢嘅 Application ID 填入上面「Client ID」，再喺 Discord「設定 → 活動隱私」開住「以狀態訊息顯示目前活動」，然後撳「連接 Discord」。Discord 後開都唔使重開播放器，切歌嗰陣會自動再試；連接狀態見「設定 → 診斷 → Discord 連接」。網頁版會嘗試經 127.0.0.1:6463 連接，但瀏覽器同 Discord 未必開放呢個連接。</p>
+            </div>
+            <!-- Performance (v1.0.6：正式設定頁，唔再靠 performance.js
+                 脆弱注入開獨立彈窗；開關由 performance.js 綁定，
+                 狀態經 perf.* 設定存入 SQLite，重開記得) -->
+            <div class="set-pane" id="pane-perf">
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">資源使用情況</div><div class="set-row-desc" id="mp-perf-readout">讀取中…</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">省電 / 背景模式</div><div class="set-row-desc">視窗最小化或隱藏時，自動進入省電模式，減少 CPU 與記憶體佔用。</div></div><button class="switch" id="mp-perf-power" type="button" role="switch" aria-checked="true" aria-label="省電 / 背景模式"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時停用頻譜</div><div class="set-row-desc">程式在背景時停止繪畫頻譜，播歌不受影響。</div></div><button class="switch" id="mp-perf-spectrum" type="button" role="switch" aria-checked="true" aria-label="後台時停用頻譜"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時降低更新頻率</div><div class="set-row-desc">背景時歌詞與進度改為每 1 秒更新一次。</div></div><button class="switch" id="mp-perf-lowupdate" type="button" role="switch" aria-checked="true" aria-label="後台時降低更新頻率"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">閒置時暫停動畫</div><div class="set-row-desc">視窗閒置時暫停背景動畫，回到前景即恢復。</div></div><button class="switch" id="mp-perf-pauseanim" type="button" role="switch" aria-checked="true" aria-label="閒置時暫停動畫"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">封面縮圖快取</div><div class="set-row-desc" id="mp-perf-cache">計算中…</div></div><button class="mini-btn" id="mp-perf-clear-cache" type="button">清除快取</button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">解碼快取</div><div class="set-row-desc" id="mp-perf-decode-cache">計算中…</div></div><button class="mini-btn" id="mp-perf-clear-decode-cache" type="button">清除解碼快取</button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-desc">封面快取上限 200 MB，只刪除縮圖，不會刪除歌曲或音樂庫索引。解碼快取是原生解碼（例如 ALAC）產生的 WAV 檔案，清除後下次播放該歌曲會重新解碼，原檔不受影響；正在播放的歌曲所用的解碼快取會保留，不會中斷播放。背景省電模式：視窗最小化、隱藏或縮到系統匣時，自動停止頻譜與動畫、降低更新頻率，減少 CPU 與記憶體佔用。</div></div></div>
+            </div>
+            <!-- Help -->
+            <div class="set-pane" id="pane-help">
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">支援的音樂格式</div><div class="set-row-desc">支援 FLAC、MP3、WAV、OGG、M4A（AAC 編碼）、AAC、Opus、AIFF 等瀏覽器可播放的格式；ALAC 編碼的 M4A 因瀏覽器核心無法解碼而不能播放。</div></div></div>
+              <div class="set-subhead">快速開始（使用教學）</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入歌曲</div><div class="set-row-desc">點擊主畫面右上方的「加入歌曲」選取音樂檔案，或點擊「加入整個資料夾」選取整個資料夾（包括子資料夾）。亦可以直接將檔案或整個資料夾拖放到頁面上加入，效果與使用按鈕相同；Windows 版拖放由系統直接處理，不會彈出上傳確認。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">資料夾封面</div><div class="set-row-desc">所有封面配對都以資料夾為範圍：每張圖片只會套用到與它同一個資料夾內的歌曲，絕不會跨資料夾共用。圖片所屬的資料夾以它的相對路徑（webkitRelativePath）的目錄部分判斷；圖片沒有相對路徑時，就以該次單獨加入所釘住那首歌的資料夾為準。成個資料夾一次過加入時亦一樣，只會在同一個資料夾內配對。如果歌曲本身沒有內嵌封面，封面會按每首歌檔案內的專輯標籤套用，不會一次過套用到全部歌曲：圖片檔名與專輯名稱相同，會套用到同一資料夾內該專輯的歌曲；cover.jpg、folder.jpg、album.jpg、front.jpg 等通用封面，會套用到同一資料夾內沒有內嵌封面的歌曲（包括沒有專輯標籤的歌曲）；歌曲本身有內嵌封面時，內嵌封面優先，不會被通用封面蓋過。通用封面只在同一個資料夾內生效，不會套用到子資料夾或其他資料夾的歌曲。如果圖片是在歌曲加入之後才單獨加入（該次沒有同時加入歌曲），會當作一次獨立的設定動作，只套用到該圖片自己資料夾內的一首歌：當時有點選而又同資料夾的歌曲就套到該首，否則套到同資料夾內正在播放的一首；若該首已經有單獨加入的圖片，就會改為套到同資料夾內最新加入而未有專屬圖片的歌曲。所以兩張不同的圖片即使同名（例如都叫 cover.jpg），只要分別位於不同資料夾，分開加入時就會各自套用到自己資料夾的那首歌，各自保留自己那張圖：不會被當作重複而忽略，先前歌曲的封面亦不會被撤銷、覆蓋或改走。已套用的圖片之後再加入其他歌曲，既不會消失，亦不會共用。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">檔案只在本機播放</div><div class="set-row-desc">所有檔案只會在你的裝置上播放，不會上傳到任何伺服器。播放器不會複製或儲存歌曲檔案本身；Windows 版會將歌曲路徑與標籤記入本機音樂庫（%APPDATA%\Music Player\library.db），關閉程式後重開仍在，讚好的歌曲、播放清單與設定亦會保留。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌曲資訊</div><div class="set-row-desc">歌曲列表會顯示格式；取樣率（kHz）、位深（bit）與位元率（kbps）會顯示在全屏播放頁的封面下方標籤。播放器會先讀取檔案內嵌的歌名、歌手、專輯與封面資料；檔案沒有這些資料時，會以檔案名拆分歌名與歌手。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">Discord Rich Presence</div><div class="set-row-desc">在「設定 → Discord」開啟後，個人資料卡預覽會即時跟隨目前歌曲、歌手、專輯、封面與進度，並可自訂狀態文本、應用程式名稱、卡片每一行、徽章與是否顯示時間。Windows 版要先去 discord.com/developers 建立 Application，將 Client ID 填入「設定 → Discord」，再喺 Discord 開住「以狀態訊息顯示目前活動」，先會喺個人檔案顯示；連接狀態見「設定 → 診斷 → Discord 連接」。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">底部播放器</div><div class="set-row-desc">點擊底部播放器左側的歌曲資訊可展開全屏播放頁，再點擊即可收起。底部進度條只有一條幼線，將滑鼠移到進度條上，游標位置會顯示該處的時間（0:00 格式）；目前時間與歌曲總長顯示在進度控制旁。歌名右邊的心形按鈕可將目前歌曲加入或移出「讚好的歌曲」。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">全屏播放頁</div><div class="set-row-desc">全屏播放頁頂部可切換「歌詞」與「接下來播放」；底部播放器的歌詞與清單按鈕同樣是切換按鈕，再按一次會回到封面畫面，而不是收起播放頁。播放頁的進度條、播放按鈕與亮起歌詞的顏色會跟隨目前歌曲封面的主調顏色，可在「設定 → 主題 → 播放頁跟隨封面主色」關閉。</div></div></div>
+              <div class="set-subhead">鍵盤快捷鍵</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放／暫停</div><div class="set-row-desc">空白鍵</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">快退／快進 5 秒</div><div class="set-row-desc">← ／ →</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">音量</div><div class="set-row-desc">↑ ／ ↓</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">收起全屏播放頁</div><div class="set-row-desc">Esc</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">媒體鍵（Windows）</div><div class="set-row-desc">鍵盤或耳機的播放／暫停、上一首、下一首、停止媒體鍵，即使程式在背景或最小化時亦可使用。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">關閉程式</div><div class="set-row-desc">視窗右上角的 ✕ 會直接結束整個程式，不會縮到系統匣；如需由系統匣結束，可在系統匣圖示按右鍵選「結束」。</div></div></div>
+              <div class="set-subhead">歌曲列表操作</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">選擇與播放</div><div class="set-row-desc">在歌曲列表點按一下只會選擇該歌曲並高亮顯示，點按兩下才會開始播放，避免誤觸。點按列表空白位置可取消所有選取（包括多選）。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">排序與調整次序</div><div class="set-row-desc">歌曲列表右上方可以選擇排序方式：自訂順序（預設，即原本的次序）、最近新增（最新加入的排最前）、歌名、歌手或專輯。播放的下一首、上一首與「接下來播放」會跟隨目前顯示的次序；開啟隨機播放時亦會以目前列表洗牌。拖動調整次序只在「自訂順序」時可用：在自訂順序按住整首歌曲上下拖動即可改變位置，其他歌曲會平滑讓開；ui_V2 亦可拖動專輯標題將整張專輯一齊搬位（點擊標題則是選取整張專輯）。在播放清單檢視中拖動，只會調整該清單內的次序；全部歌曲的次序亦會儲存，重新開啟後保留。排序選擇會儲存，重新開啟程式後保留。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">重新整理與右鍵選單</div><div class="set-row-desc">視窗頂欄「重新整理」按鈕（次序為返回、前往、重新整理、設定）會重新讀取音樂庫並同步；如已開啟「設定 → 播放 → 自動掃描已加入資料夾」，亦會重掃已知資料夾，磁碟上新增的歌曲會出現。該開關預設關閉，關閉時新歌曲只會在點按加入或拖放時加入。已移除的歌曲不會因此復活。重新整理後亦會檢查沒有封面的歌曲所屬資料夾，如有 cover、folder、front 等圖檔（jpg、jpeg、png、webp、gif，檔名大細楷不拘）會按資料夾範圍規則補上封面，圖檔須與歌曲在同一個資料夾（子資料夾不計）；已有封面（包括內嵌封面）的歌曲不受影響，亦不會清除封面快取。檢查結果可在「設定 → 診斷 → 資料夾封面診斷」查看。右鍵選單只保留兩個位置：在歌曲上按右鍵會開啟與「…」按鈕相同的歌曲選單；在側欄播放清單範圍按右鍵可新增播放清單，在自訂播放清單上按右鍵亦可刪除該播放清單。其他位置按右鍵不會顯示選單；搜尋、改名等文字輸入框則保留系統的編輯選單，方便貼上文字。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">介面版本、側欄與導航</div><div class="set-row-desc">在「設定 → 介面版本」可切換 ui_V1（逐行列表）與 ui_V2（專輯分組：專輯標題下左邊大封面、右邊逐首歌曲，點擊專輯標題可選取整張專輯的歌曲，再以「…」選單成批加入播放清單；在自訂順序時拖動專輯標題可將整張專輯搬到新位置，次序會儲存）。視窗左上角漢堡按鈕可將左側音樂庫收起為圖示欄或展開，狀態會保留。頂欄次序為返回、前往、重新整理、設定；返回與前往會在全部歌曲、播放清單、設定與全屏播放頁之間導航，滑鼠側鍵（後退／前進鍵）亦可使用。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">讚好歌曲</div><div class="set-row-desc">點擊歌曲旁的心形按鈕即可加入預設的「讚好的歌曲」清單，心形變成實心代表已加入，再點擊即可移除。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入播放清單</div><div class="set-row-desc">在全屏播放頁的「接下來播放」清單中，點擊歌曲旁的 + 按鈕會開啟清單選擇面板，可搜尋清單、即時建立新清單，點按清單即可加入或移除，綠色剔號代表歌曲已在該清單內。播放清單的封面會自動以清單內歌曲的封面拼圖，亦可在清單頁面點擊封面自訂圖片，並可改名。</div></div></div>
+              <div class="set-subhead">歌詞</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lrc.cx、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調（每首歌各自記住偏移，±10 秒）與清除歌詞的按鈕。在線歌詞預設會存入本機資料庫快取（「設定 → 歌詞 → 快取在線歌詞」，每首數 KB），下次即時顯示、斷網亦可查看，本地歌詞檔案仍然優先，並可在同一頁查看快取大小與清除；關閉該開關後在線歌詞不儲存。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分多步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋，因資料庫多以乾淨歌名登記；歌名後面以空格接翻唱者名稱或 Ver 標記（例如「月に叢雲花に風 森羅万象Ver」）、或翻唱者名稱直接黐住歌名（例如「Help me, ERINNNNNN!!森羅万象Ver」），亦會剝走後綴再搜尋（只在完整歌名找不到時才行此後備步驟，原本已找到正確歌詞的歌曲不受影響）；仍找不到而歌名含有假名時，會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）；歌手名稱含有假名時，亦會將第一位歌手的假名轉為羅馬拼音，配合歌名再搜尋（歌手名稱全為漢字時讀音無法可靠推斷，不會轉寫）。淨歌名、清潔歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。各步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步、歌曲長度是否接近及同步歌詞覆蓋是否完整；只找到純文字歌詞、或同步歌詞版本明顯不符（長度差太遠或覆蓋太短）時不會即時採用，會先留作後備並繼續搜尋同步版本，全部找不到更好版本才用回後備。LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備；查詢會先清潔歌名與歌手，並核對歌名、歌手、語言與歌曲長度是否相符，語言不符的歌詞不會採用），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞基本上整首都是拉丁字母轉寫（羅馬拼音／拼音），或整首都是英文、與原曲語言不符，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；只是部分拼音、夾雜原文、含英文段落、或只有幾句人聲的歌詞會照常接受，英文歌曲的拉丁字母歌詞亦不受影響。若標籤全為拉丁字母、無法判斷原曲語言，而搜尋到的歌詞基本上整首都是羅馬拼音轉寫，會先留作最後後備並繼續搜尋原文歌詞，找到原文版便優先採用，真的找不到才用回拼音版；英文歌詞不會被誤認為拼音轉寫。若搜尋到的歌詞基本上整首都是與歌曲語言不符的其他文字（例如日文歌曲出現泰米爾文歌詞），亦不會採用，會繼續嘗試下一個來源；夾雜原文或只有幾句的歌詞照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。歌名或歌手為繁體字時，簡體歌詞會在顯示時轉為繁體；歌名為簡體字時維持原文。快取與歌詞檔案保留原文。</div></div></div>
+            </div>
+            <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
+            <div class="set-pane" id="pane-diag">
+              <div class="set-subhead">診斷</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-desc">播放、拖放、媒體鍵、設定儲存、封面主色、歌詞資料夾、Discord 連接與更新檢查嘅狀態集中喺呢度；一般使用教學留喺「說明」頁。</div></div></div>
+            </div>
+            <!-- 更新日誌（v1.0.15 加，v1.0.16 起最新 3 版展開，舊版摺疊一行撳開 -->
+            <div class="set-pane" id="pane-changelog">
+              <div class="set-subhead">更新日誌</div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.24</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>全面檢查與優化：收起或展開側邊欄時，歌曲右邊的格式、時長與按鈕不再抖動；大歌庫查歌與播放清單封面拼圖改用快取，拖放落點計算改為每幀最多一次，啟動與背景工作減少重複讀取。</li><li>多選拖動改為層疊標題卡：拖起多首歌曲時，下方以半透明卡逐層露出其餘歌曲的歌名與歌手；下方歌曲即時上移補回摺疊留空的位置，不再留下一大段空白，放下時再展開還原。ui_V2 多選拖動時，下方專輯亦會即時上移補位；多張專輯拖動的疊層不會遮住下方專輯。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>設定視窗不再被底部播放器遮住底部：設定視窗完整顯示於播放器上方，左邊選單與右邊內容捲動到底部都看得見，播放器在設定開啟期間仍可使用。</li><li>雙擊頂部標題列可最大化視窗，最大化時雙擊可還原；拖動標題列移動視窗照常，最大化時拖動會先還原再移動。</li><li>視窗最大化後還原縮小，指標位置與畫面重新對齊，點按不再偏移。</li><li>全面檢查修復：更新下載失敗後可再次檢查更新；播放失敗後備不會在未要求播放時自動出聲，快速切歌的舊錯誤不會誤判新歌；切換輸出裝置、匯入播放清單、歌詞編輯與手動載入歌詞的競態已修復；拖入大資料夾改在背景掃描，視窗不再凍結；檔案路徑只改大小寫時保留歌詞、偏移、排序與釘選封面。</li></ul></div></div></div>
+                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.23</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>使用頂部返回／前進按鈕（或滑鼠側鍵）在頁面之間移動時，會回到離開該頁時的位置：歌曲清單回到當時畫面頂部的歌曲，設定回到當時的分頁與捲動位置，「接下來播放」清單亦會回到當時的捲動位置，不再回到最頂。</li><li>「接下來播放」清單捲軸改為與主清單相同的自訂捲軸：滑塊加長加粗、容易拖動，沒有軌道黑底與上下箭嘴。主清單捲軸亦不再有黑色槽位，滑塊直接浮在清單右邊緣。</li><li>音樂庫面板捲動到中間時，四角仍保持圓角，與側欄一致。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，被拖起的歌曲或專輯不會再超出清單範圍無限向下或向上移動；將指標停留在清單頂部或底部邊緣時仍會自動捲動，可拖到清單最前或最後。</li><li>在 ui_V1 與 ui_V2 之間切換介面版本時，清單會停留在切換前的位置，畫面頂部的歌曲保持在同一位置，不再向下移。</li><li>全屏播放頁背景會跟隨目前歌曲封面更新，不再停留在上一首歌的背景。</li></ul></div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.22</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>效能改善：設定頁沒有開啟時不再輪詢診斷與資源讀數，Discord 預覽只在該設定頁開啟時更新，背景與閒置時更省電。</li><li>封面快取改為相同封面只存一份，並以縮圖顯示列表；全屏封面仍使用原圖。封面快取上限 200 MB，超過時自動清除最舊的快取。</li><li>解碼快取設上限 512 MB，超過時自動清除最舊的檔案，播放中的檔案會保留；被清除的歌曲下次播放時會重新解碼。</li><li>ui_V2 選取多張專輯後可拖動標題將整批專輯一併換位；拖動時其他專輯會摺疊成標題卡疊起，放下後整批展開。</li><li>ui_V2「歌手」分類的組別封面改為拼圖顯示，與播放清單封面相同：以首四張不同封面拼合，只有一張不同封面時全幅顯示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>Windows 音量混音程式正確顯示「Music Player」名稱與程式圖示，只顯示一項；切歌、暫停再播或切換輸出裝置後亦不會變回其他名稱。</li><li>迷你播放器關閉或展開返回主視窗後，底部迷你播放器按鈕與設定開關會正確回復未開啟狀態，不再保持亮起。</li><li>歌曲行封面上的播放按鈕改為跟隨封面定位，介面調整後不再偏移。</li><li>拖動歌曲時保持原本歌曲行外觀，不再縮小；多選拖動的下層只露出卡片邊緣，不再重疊文字。拖動單張專輯時只顯示標題卡，不再出現重疊標題。</li><li>按住 Shift 點按第三首歌曲或第三張專輯時，中間的歌曲與專輯會一併選取；點按封面後選取起點不會被清除。</li><li>將檔案或資料夾拖入音樂庫時，歌曲會插入放下位置，不再一律排到最底；ui_V2 以整張專輯為單位對齊插入位置，插入線橫跨專輯組並顯示於組與組之間。拖放提示框邊界改為貼合清單可見範圍，上下不再超出畫面。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.21</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>媒體鍵改由 Windows 系統按目前播放的工作階段分派，不再全域佔用鍵盤與耳機的媒體鍵；其他程式播放時，媒體鍵會派給該程式。鎖屏與音量彈窗會顯示目前歌曲、歌手、專輯、封面與進度，並可直接控制播放。</li><li>更新安裝完成並重新開啟後，畫面底部會顯示通知，提示已更新至新版本。</li><li>拖動歌曲摺疊改為原本歌曲行疊起並逐層錯開，下層半透明、頂層實心，由下至上摺疊；第二版介面拖動專輯時疊起專輯標題。</li><li>第二版介面可先選取一張專輯，再按住 Shift 點按歌曲或另一張專輯，選取兩者之間全部歌曲。</li><li>拖動摺疊與還原的動畫更順滑，拖動期間畫面跟手更穩定。</li><li>搜尋欄下的按鈕改為分類：全部、歌手、專輯。點按「歌手」會將同一歌手的歌曲排在一起，點按「專輯」會按專輯排列、同一歌手的專輯相連，不同專輯不會合併，沒有歌手或專輯標籤的歌曲排在最後；第二版介面點按「歌手」會以歌手為一組顯示。分類次序跟隨目前的排序設定，搜尋欄仍可使用。</li><li>每次切換排序或分類後，列表會返回頂部，不再跟隨目前歌曲的位置。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.20</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌名或歌手為繁體字時，簡體歌詞會在顯示時自動轉為繁體；歌名為簡體字時維持原文。快取、歌詞檔案與編輯器保留原文。</li><li>主清單捲軸滑塊加長加粗，歌曲多時也容易拖動。</li><li>搜尋欄下新增範圍篩選，可選全部、歌名、歌手或專輯。</li><li>播放清單自動封面改為以首四張不同封面拼圖顯示；同一專輯的相同封面不再重複佔據拼圖位置。</li><li>停用瀏覽器原生尋找快捷鍵，搜尋一律使用播放器內的搜尋欄。</li><li>「設定 → 播放」新增播放清單匯出與匯入，可備份自訂播放清單並在換機或重裝後還原；匯入時同名清單合併，缺失檔案會略過並報告。</li><li>拖動歌曲調整次序時，被拖起的歌曲會摺疊成緊湊卡片，放開後還原；拖動專輯時只保留專輯標題，放開後整張專輯展開還原；多選歌曲可成批拖動，拖動時疊起並顯示首數，放開後成批搬到新位置。第一版介面拖動排序不再顯示插入橫線。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.19</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自訂播放清單可直接加入歌曲：在播放清單頁點按「加入歌曲」，或將檔案、整個資料夾拖放到播放清單頁，歌曲會同時加入音樂庫與該播放清單；每個播放清單分開計算歌曲數目，加入時不會重複。</li><li>頂欄右邊的導航、重新整理、設定及視窗按鈕縮小。</li><li>切換播放裝置移至「設定 → 聲音」，底部播放欄不再顯示裝置按鈕。</li><li>拖放歌曲或資料夾時會顯示插入位置，歌曲會加入放開滑鼠的位置，不再一律排到最後；放在標題或空白位置則加到最後。拖放及拖動排序的插入位置以橫線顯示，並會平滑滑動到新位置。</li><li>「設定 → 播放」新增「自動掃描已加入資料夾」開關，預設關閉：關閉時啟動、重新整理及資料夾內容變更都不會自動加入新歌曲，只在點按加入或拖放時加入。</li><li>捲軸滑塊加長加粗，歌曲較多時亦容易拖動；滑鼠停留及拖動時會平滑變闊。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，將指標停留在清單頂部或底部邊緣會持續自動捲動；放開後清單不再閃爍。</li><li>搜尋欄及文字輸入欄不再顯示建議詞或先前輸入的內容。</li><li>清除單首歌曲不再令整個清單重建而卡頓；「全部歌曲」的移除寫明為「從音樂庫移除」，播放清單內則只從該清單移除。</li><li>播放清單自訂圖片、應用程式圖標、視窗大小與位置會保留；啟動時不再先閃現預設主題。</li><li>舊編碼歌詞檔可正確讀取；拖放同一批檔案不再重複掃描。</li><li>Windows 音量混音程式不再重複顯示本程式，名稱與圖標亦不再變換。</li><li>全面檢查修復：播放清單移除歌曲後重開不再復活；歌詞編輯與搜尋不再套用到切換後的歌曲；隨機播放時新增至佇列的歌曲不再消失；接下來播放清單切歌或暫停時不再跳回頂部；設定還原不再遺失自訂均衡器與 Discord 設定，開機不再自動開啟迷你播放器；重新整理會同步已刪除的歌曲。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.18</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞光暈「光暈長度」改名為「光暈擴散範圍」（即光暈向外擴散的半徑），並新增「光暈持續時間」調整（0.2–3.0 秒，預設 0.9 秒），可設定新歌詞亮起時光暈維持多久才淡出；設定頁預覽會即時重播效果。</li><li>設定頁每條調整拉桿前面新增重設按鈕（↺ 圖示），一按即回復該項預設值；均衡器每個頻段亦有重設按鈕。</li><li>歌曲列表新增單擊播放按鈕：第一版介面在歌曲封面圖上、第二版介面在歌曲序號左邊，滑鼠移到該行時浮現，點按一下即播放該首；播放中的歌曲顯示暫停圖示，點按即暫停。列表其他位置維持點按一下選取、點按兩下播放。</li><li>「設定 → 診斷」的「檢查更新」移至診斷簡介下方、播放診斷上方。</li><li>點按「在線搜尋歌詞」會先清除該首歌曲的在線歌詞快取再重新搜尋；本地歌詞檔案與逐首時間偏移保留，自動搜尋維持不變。</li><li>頂部標題列縮小；Windows 音量混音程式會顯示「Music Player」名稱與程式圖示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>切換播放裝置失敗（無法建立裝置切換介面）已修復；裝置清單只在目前使用中的裝置顯示一個剔號。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.17</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新安裝更穩陣：安裝程式複製檔案前會等舊程式完全關閉，並先將舊程式檔案移開，避免更新期間彈出「Error opening file for writing」；安裝期間亦請勿手動重新開啟程式，完成後會自動重新開啟。</li><li>「設定 → 診斷 → 檢查更新」會一併檢查安裝完整性（程式檔案大小、必要檔案、版本一致性）；發現異常會顯示警告並提供「下載最新安裝程式」按鈕，重新安裝不會影響音樂庫與設定。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.16</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞亮起光暈強度上限提高至 200%，並新增「光暈長度」（擴散範圍）與「光暈亮度」調整，設定頁附即時預覽。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>全屏歌詞顯示範圍延伸至視窗最右邊，滑鼠移到歌詞區浮現工具的範圍亦一併延伸；較長的歌詞行不再被右邊裁走。</li><li>切換播放裝置清單恢復三項顯示（Windows 預設加各裝置）；切換後會驗證系統預設並將播放串流遷移到新裝置，失敗原因會寫入「設定 → 診斷 → 播放裝置診斷」。</li><li>日文、中文或韓文歌曲搜尋到整首英文歌詞（與原曲不符）時不再顯示，會繼續嘗試其他來源；夾雜原文、英文段落或只有幾句人聲的歌詞照常接受。</li><li>標籤全為英文的日文歌曲（例如 Kien Romance）搜尋到整首羅馬拼音歌詞時，會先繼續搜尋原文歌詞，找到原文版便優先採用；真的找不到原文版，才用回羅馬拼音版作後備。舊快取的羅馬拼音版亦會重新搜尋。</li><li>歌詞編輯器按「設為目前播放時間」後儲存，未設定時間的歌詞行不再消失；[ti:]/[ar:]/[al:] 等標籤不再當作歌詞行重複寫入，已有時間戳的行會正確保留時間。</li><li>日文、中文、韓文或英文歌曲搜尋到整首其他文字（例如泰米爾文）的歌詞時不再顯示，會繼續嘗試其他來源；舊快取入錯的歌詞亦會重新搜尋。夾雜原文或只有幾句的歌詞照常接受。</li><li>同名歌曲會再核對歌手、專輯與時長是否對得上（例如 Triple Threat），同名但歌手明顯不符的歌詞不再誤入；翻唱歌曲尋找原版歌詞的後備搜尋照常運作。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.15</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>設定加入「更新日誌」，列出每個版本的改動；最近三個版本直接展開，較舊版本點按展開。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>歌手名稱含有假名時，自動以羅馬拼音再搜尋歌詞。</li><li>在線歌詞快取改為預設開啟；之前自行關閉的會保持關閉。</li><li>羅馬拼音歌詞只在整首基本上都是拼音時才不採用，部分拼音、夾雜原文或英文段落照常接受。</li><li>歌詞時間偏移範圍由 ±10 秒放寬至 ±30 秒（每次調整 0.5 秒）。</li><li>M4A 原生解碼載入時不再顯示提示，播放失敗才提示，並在「設定 → 診斷」顯示原因。切換播放裝置不再需要授權，點選裝置即可切換（同時改 Windows 預設輸出）。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>封面圖損壞或顯示為灰色時，重新整理會自動重新讀取，或改用同一資料夾內的 cover.jpg。</li><li>清除列表中間的歌曲時，畫面不再跳動（兩個介面版本都適用）。</li><li>人聲稀疏的歌曲（例如 Galaxy Collapse）歌詞不再被誤擋。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.14</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞工具只在滑鼠移到歌詞區時浮現；每首歌的歌詞由最開頭顯示。</li><li>歌詞搜尋準確度提升：優先採用同步歌詞，減少入錯歌、入錯語言；歌名後接翻唱者名稱或 Ver 標記亦可正確搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>清除單首歌曲時版面跳動。</li><li>內嵌封面與資料夾封面（cover.jpg）讀不到，重新整理後會自動補上；「設定 → 診斷」新增資料夾封面診斷。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.13</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>介面版本說明加入預覽圖；頂欄圖示與標題大小調整，收起側欄後圖示置中。</li><li>整體效能與動畫流暢度優化，大型音樂庫操作更順暢。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>在歌曲上按右鍵開不到選單。</li><li>「開啟檔案位置」只開啟檔案總管、沒有選中歌曲檔案（路徑含空格時）。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.12</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>側欄收起／展開加入平滑動畫，圖示置中；頂欄文字與按鈕放大，重新整理改為只有圖示。</li><li>ui_V2 專輯封面加大；拖動專輯標題可將整張專輯搬位，次序會儲存。</li><li>歌名帶括號後綴（例如 feat.、EP）時，歌詞搜尋會剝走後綴再搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V2 排序按鈕按不到；點按列表空白位置可取消選取。</li></ul><div class="cl-group">移除</div><ul class="cl-list"><li>純文字歌詞自動捲動；歌詞頁圓形按鈕改為開關同步歌詞跟隨捲動。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.11</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>ui_V2 專輯分組介面（大封面、點擊專輯標題選取整張專輯），可在「設定 → 介面版本」切換，預設仍是 ui_V1。</li><li>側欄可收起為圖示欄；頂欄加入返回／前往，滑鼠側鍵亦可導航。</li><li>歌曲選單加入「開啟檔案位置」；重新整理會為沒有封面的歌曲補上同資料夾的封面圖。</li><li>歌詞可逐首微調同步時間；在線歌詞快取開關；解碼快取管理。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>瀏覽器核心播不到的 M4A（例如 ALAC）改以原生解碼播放，原檔不受影響。</li><li>右鍵選單只保留歌曲與播放清單兩個位置。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>開啟聲音效果後沒有聲音；切歌後同時出現兩個選取框。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.10</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>歌詞搜尋加入後備來源，中文與日文歌曲覆蓋較廣。</li><li>播放裝置清單顯示 Windows 系統裝置的真實名稱。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>迷你播放器改為單張卡片，控制按鈕一直顯示，高度固定。</li><li>播放、聲音與均衡器設定全面檢查：無縫播放、淡入淡出、播放速度、移調、混響、音量正常化等修正。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>已移除的歌曲重新整理或重開後又出現；主動重新加入仍然可以。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.9</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>歌曲列表排序：自訂順序、最近新增、歌名、歌手、專輯；播放跟隨顯示次序。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>背景主題與自訂背景圖換不到；M4A 檔案播不到。</li><li>全屏播放頁右下角收起按鈕一按直接返回主頁。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.8</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>加入播放清單的選擇面板（搜尋、新建、剔號）；多選歌曲（Ctrl／Shift）成批加入。</li><li>歌曲行尾「…」選單，可加入播放清單或佇列（下一首播放）。</li><li>歌名含假名時，以羅馬拼音再搜尋歌詞。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>背景主題只有預設與白色可用；自訂背景圖換圖要先移除。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.7</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>與 1.0.6 內容相同，重新發佈以便已安裝 1.0.6 的裝置收到更新。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.6</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>歌詞兩步搜尋：歌名加歌手找不到時，只以歌名搜尋並以歌曲長度把關，翻唱歌曲較易找到歌詞。</li><li>主列表加入專輯欄；「設定 → 介面版本」頁。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>隨機播放改為固定佇列：上一首、下一首與「接下來播放」跟隨同一佇列，播完自動再洗牌不停。</li><li>大型音樂庫效能優化，隨機與搜尋不再卡頓；歌詞頁返回時不再掉幀。</li><li>更新安裝前先詢問，不再彈出寫入錯誤。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>視窗右邊出現黑色直條；啟動後標題列拖不動。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.5</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 診斷」頁，集中顯示播放、拖放、媒體鍵與更新檢查狀態；標題列加入設定按鈕。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>迷你播放器重做，開啟時收起主視窗，控制按鈕放在小黑框內。</li><li>效能設定加入說明；拖放提示只覆蓋播放清單範圍，放下後消失。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>自訂背景圖重開後消失；Discord 狀態連接不到；捲軸穿透到底部播放器；媒體鍵彈出播放失敗；進度條卡死。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.4</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新正式生效，之後版本可在程式內更新。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>捲軸出現時文字移位；主題顏色圓圈空白；主題與主色重開後打回原形；播放頁跟隨封面主色不生效；設定開啟時背景跟著捲動。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.3</span><span class="cl-date">2026-12-12</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>檢查更新失敗（權限設定缺失）。</li></ul></div></div></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2757,7 +2774,11 @@
       /* ---------- 可收起側欄（ui_V1 / ui_V2 共用）----------
          闊窗漢堡掣收起做圖示欄 / 展開，狀態存
          player.sidebar_collapsed；窄窗（<=760px）維持抽屜行為。 */
+      var __sidebarAnimTimer = null;
       function setSidebarCollapsed(on, save){
+        document.body.classList.add("sidebar-animating");
+        clearTimeout(__sidebarAnimTimer);
+        __sidebarAnimTimer = setTimeout(function(){ document.body.classList.remove("sidebar-animating"); }, 420);
         document.body.classList.toggle("sidebar-collapsed", !!on);
         if(save) saveNativeSetting("player.sidebar_collapsed", on ? "true" : "false");
       }
@@ -2793,7 +2814,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.23";
+      var MP_UI_VERSION = "1.0.24";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -2929,6 +2950,7 @@
           toast("發現新版本 " + v + "，正在下載…");
           var d = null;
           try{ d = update.downloadAndInstall(function(ev){ if(ev && ev.event === "Started") say("正在下載更新 " + v + "…"); }); }catch(e){
+            __updateInFlight = false;
             say("下載更新失敗：" + (e && e.message ? e.message : e));
             return;
           }
@@ -3383,6 +3405,16 @@
           __dropAnchorEl.classList.toggle("drop-anchor-after", !!after);
         }
       }
+      var __dropInsertQueued = null;
+      function scheduleDropInsert(x, y){
+        __dropInsertQueued = { x: x, y: y };
+        if(scheduleDropInsert._raf) return;
+        scheduleDropInsert._raf = requestAnimationFrame(function(){
+          scheduleDropInsert._raf = null;
+          var q = __dropInsertQueued; __dropInsertQueued = null;
+          if(q) updateDropInsert(q.x, q.y);
+        });
+      }
       function updateDropInsert(x, y){
         /* 拖到清單頂/底邊緣自動捲少少，先去到遠處落點。 */
         var sc = document.querySelector(".main-col");
@@ -3629,7 +3661,7 @@
         tauriListen("tauri://drag-over", function(e){
           showDrop();
           var pt = __dropPointFromNative(e && e.payload && e.payload.position);
-          if(pt) updateDropInsert(pt.x, pt.y);
+          if(pt) scheduleDropInsert(pt.x, pt.y);
         });
         tauriListen("tauri://drag-leave", function(){ if(!(__dropInsert && __dropInsert.committed)) clearDropInsert(); var o = $("dropOverlay"); if(o) o.classList.remove("show"); });
         return true;
@@ -3882,7 +3914,10 @@
         updateLyricsDirLine();
         updateSettingsSaveLine();
       }
-      function reportPlaybackError(err){
+      var __wantPlay = false;
+      function reportPlaybackError(err, seq, trAtError){
+        if(seq != null && seq !== __loadSeq) return;
+        if(trAtError && tracks[current] !== trAtError) return;
         /* v1.0.5：AbortError 唔係播放失敗——只係上一個 play() 被新嘅
            load / pause 中斷（例如媒體鍵 double-fire 連續切兩首歌）。
            呢種情況唔應該彈「無法播放此檔案格式」，亦唔應該行 blob 後備
@@ -3897,8 +3932,7 @@
           tr._triedBlobFallback = true;
           try{
             audio.src = URL.createObjectURL(tr.file);
-            var bp = audio.play();
-            if(bp && bp.catch) bp.catch(function(e2){ reportPlaybackError(e2); });
+            if(__wantPlay){ var bp = audio.play(); if(bp && bp.catch) bp.catch(function(e2){ reportPlaybackError(e2, __loadSeq, tr); }); }
             return;
           }catch(e){}
         }
@@ -3909,7 +3943,7 @@
         if(tr && isNativeMode() && tr.path && !tr._triedNativeDecode &&
            window.MusicPlayerNative && window.MusicPlayerNative.decodeAudio){
           tr._triedNativeDecode = true;
-          decodeFallbackPlay(tr, true, __loadSeq);
+          decodeFallbackPlay(tr, __wantPlay, __loadSeq);
           return;
         }
         var text = playbackDiagText(err);
@@ -4249,10 +4283,15 @@
           var existing = byPath[m.path] || null;
           var nt = nativeTrackFromMeta(m);
           if(existing){
-            existing.title = nt.title; existing.artist = nt.artist; existing.album = nt.album;
-            existing.duration = nt.duration; existing.sampleRate = nt.sampleRate;
-            existing.bitDepth = nt.bitDepth; existing.bitrateKbps = nt.bitrateKbps;
-            existing.folder = nt.folder; existing._tagsRead = true; existing._native = true;
+            if(nt.title) existing.title = nt.title;
+            if(nt.artist) existing.artist = nt.artist;
+            if(nt.album) existing.album = nt.album;
+            if(nt.duration) existing.duration = nt.duration;
+            if(nt.sampleRate) existing.sampleRate = nt.sampleRate;
+            if(nt.bitDepth) existing.bitDepth = nt.bitDepth;
+            if(nt.bitrateKbps) existing.bitrateKbps = nt.bitrateKbps;
+            if(nt.folder) existing.folder = nt.folder;
+            existing._tagsRead = true; existing._native = true;
             if(nt._coverDiag) existing._coverDiag = nt._coverDiag;
             if(existing._pinnedCoverPath){
               /* 釘選封面優先，重掃唔可以俾內嵌封面蓋走。 */
@@ -5318,10 +5357,15 @@
         for(var i = 0; i < playlists.length; i++) if(playlists[i].id === id) return playlists[i];
         return null;
       }
-      var __trackByIdCache = null, __trackByIdCacheLen = -1, __trackByIdCacheFirst = null, __trackByIdCacheLast = null;
+      var __trackByIdCache = null, __trackByIdCacheRef = null, __trackByIdCacheLen = -1, __trackByIdCacheFirst = null, __trackByIdCacheLast = null;
       function trackByIdMap(){
+        var first = tracks.length ? tracks[0].id : null;
+        var last = tracks.length ? tracks[tracks.length - 1].id : null;
+        if(__trackByIdCache && __trackByIdCacheRef === tracks && __trackByIdCacheLen === tracks.length && __trackByIdCacheFirst === first && __trackByIdCacheLast === last) return __trackByIdCache;
         var map = {};
         tracks.forEach(function(t){ map[t.id] = t; });
+        __trackByIdCache = map; __trackByIdCacheRef = tracks;
+        __trackByIdCacheLen = tracks.length; __trackByIdCacheFirst = first; __trackByIdCacheLast = last;
         return map;
       }
       function trackById(id){
@@ -5457,7 +5501,12 @@
            查歌，唔好逐首 trackById 線性掃（renderSidebar 每次
            renderPlaylist 都會行）。 */
         var byId = pl.trackIds.length > 20 ? trackByIdMap() : null;
-        var plTracks = pl.trackIds.map(function(id){ return byId ? byId[id] : trackById(id); });
+        var plTracks = [];
+        for(var ci2 = 0; ci2 < pl.trackIds.length; ci2++){
+          var ctr2 = byId ? byId[pl.trackIds[ci2]] : trackById(pl.trackIds[ci2]);
+          if(ctr2 && ctr2.cover) plTracks.push(ctr2);
+          if(plTracks.length >= 24 && distinctCovers(plTracks).length >= 4) break;
+        }
         var covers = distinctCovers(plTracks);
         if(!covers.length) return { sig: "fallback", html: '<span class="pl-cov-fallback">' + LIST_SVG + '</span>' };
         var sig = covers.map(function(c){ return c.url; }).join("|");
@@ -5496,7 +5545,7 @@
       }
       function fmtDurLong(s){
         if(!isFinite(s) || s <= 0) return "";
-        var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+        var totalMin = Math.round(s / 60), h = Math.floor(totalMin / 60), m = totalMin % 60;
         if(h > 0) return h + " 小時 " + m + " 分鐘";
         if(m > 0) return m + " 分鐘";
         return fmtTime(s);
@@ -6189,7 +6238,9 @@
         });
         /* 其他行淨清真係 shift 過嗰啲（class 一除 transform 即
            刻返自然位，唔使逐行 querySelector / 強制 reflow）。 */
-        (st.rows || []).forEach(function(r){
+        (st.rows || []).concat(st.extraShiftRows || []).forEach(function(r){
+          r.el.classList.remove("drag-faded");
+          r.el.style.opacity = "";
           if(!r._shifted) return;
           r._shifted = false; r._shift = 0;
           r.el.classList.remove("drag-shift"); r.el.classList.remove("drag-settle");
@@ -6227,10 +6278,11 @@
           }, dragAnimMs(270));
         });
       }
-      function collapseDragEl(el, count, origH, stackEls){
-        /* v1.0.22 再修：頂卡保持原本歌曲行完整樣，唔縮、唔藏
-           歌手/專輯/時長（之前縮做藥丸 + 複製行文字擠埋一舊）。
-           多選下層淨係半透明空卡邊，逐層收窄向下錯開 9px。 */
+      function collapseDragEl(el, count, origH, stackTracks){
+        /* v1.0.24：頂卡保持原本歌曲行完整樣；多選下層跟
+           ui_V2 多專輯咁疊半透明標題卡（最多露 3 層，逐層
+           向下錯開 26px、逐層收窄，歌名 + 歌手一行），
+           首數徽章照舊。stackTracks 係其他揀中歌曲（按次序）。 */
         var topItem = el.querySelector(":scope > .track-item");
         if(origH) el.style.height = origH + "px";
         el.classList.add("drag-collapsed");
@@ -6238,25 +6290,35 @@
         var clones = [];
         if(count > 1 && topItem){
           el.classList.add("drag-stack");
-          var layerCount = Math.min(2, count - 1);
+          var layerCount = Math.min(3, count - 1);
           var cLeft = topItem.offsetLeft, cWidth = topItem.offsetWidth;
-          var cHeight = topItem.offsetHeight;
           var frag = document.createDocumentFragment();
           for(var li2 = 0; li2 < layerCount; li2++){
-            var inset = (li2 + 1) * 10;
+            var inset = (li2 + 1) * 8;
             var clone = document.createElement("div");
             clone.className = "drag-stack-clone";
             clone.setAttribute("aria-hidden", "true");
             clone.style.left = (cLeft + inset) + "px";
             clone.style.width = Math.max(0, cWidth - inset * 2) + "px";
-            clone.style.height = cHeight + "px";
+            clone.style.height = topItem.offsetHeight + "px";
             clone.style.zIndex = String(-1 - li2);
             clone.style.opacity = "0";
             clone.style.transform = "translate3d(0,0,0)";
             /* 由下至上：最底嗰層先滑出。 */
             clone.style.transitionDelay = ((layerCount - 1 - li2) * 40) + "ms";
-            clone._finalOpacity = String(0.55 - li2 * 0.18);
-            clone._finalTransform = "translate3d(0," + ((li2 + 1) * 9) + "px,0)";
+            clone._finalOpacity = String(0.68 - li2 * 0.16);
+            clone._finalTransform = "translate3d(0," + ((li2 + 1) * 26) + "px,0)";
+            var tr = (stackTracks || [])[li2];
+            var t = document.createElement("span");
+            t.className = "drag-stack-title";
+            t.textContent = tr ? (tr.title || "") : "";
+            clone.appendChild(t);
+            if(tr && tr.artist){
+              var a = document.createElement("span");
+              a.className = "drag-stack-artist";
+              a.textContent = tr.artist;
+              clone.appendChild(a);
+            }
             clones.push(clone);
             frag.appendChild(clone);
           }
@@ -6552,6 +6614,11 @@
            其他專輯滑埋嚟收窄空位。落點二分搜尋快取中心；
            shift 淨寫跨過落點嗰幾張（首次先寫全部）。 */
         var titleH = st.titleH || src.h;
+        /* v1.0.24 ui_V2 check：多專輯疊層逐層向下錯開 26px，
+           槽位要預留埋疊層露出嘅高度，唔係下面專輯滑上嚟
+           補位會俾疊層遮住頂（單張專輯冇疊層，槽位照舊）。 */
+        var slotH = titleH + (st.dragRows && st.dragRows.length > 1
+          ? Math.min(st.dragRows.length - 1, 3) * 26 : 0);
         var center = src.top + titleH / 2 + dy;
         var pos = dragPosForCenter(st.remainCenters, center);
         if(dyRaw <= st.minDy) pos = 0;
@@ -6563,7 +6630,7 @@
           var hi = st.appliedPos == null ? st.remaining.length : Math.max(st.appliedPos, pos);
           for(var ci = lo; ci < hi; ci++){
             var r = st.remaining[ci];
-            setRowShift(r, top0 + st.remainPrefix[ci] + (ci >= pos ? titleH + gap : 0) - r.top);
+            setRowShift(r, top0 + st.remainPrefix[ci] + (ci >= pos ? slotH + gap : 0) - r.top);
           }
           st.appliedPos = pos;
         }
@@ -6789,6 +6856,12 @@
         });
         st.removedH = 0;
         st.srcPosSet.forEach(function(idx){ st.removedH += rows[idx].slotH; });
+        /* v1.0.24 補位：拖起嗰陣落點槽位淨佔頂卡一行加疊層
+           露出嘅高度，唔再佔成批高度——下面嘅行即刻滑上嚟
+           補返摺疊留空嘅位，補到疊底為止唔俾疊層遮住。
+           放低展開嗰陣先滑返開讓返成批高度（finishRowDrag）。 */
+        st.slotH = (rows[st.srcPos] ? rows[st.srcPos].slotH : 0) +
+          (st.dragIds.length > 1 ? Math.min(st.dragIds.length - 1, 3) * 26 : 0);
         var srcPositions = Array.from(st.srcPosSet).sort(function(a, b){ return a - b; });
         st.origPos = srcPositions[0] - 0; /* remaining 入面排喺第一首被拖歌前面嘅行數 */
         st.contiguous = srcPositions.every(function(v, k){ return v === srcPositions[0] + k; });
@@ -6809,17 +6882,23 @@
           }
           r.removedBefore = removedBefore;
           st.remaining.push(r);
-          st.remainCenters.push(r.top + r.h / 2);
+          /* 落點判定中心按補位後嘅壓縮佈局計（唔係原位），
+             唔係拖落去要行晒成批高度先郁槽位；加半個槽位
+             做半行觸發，拖上拖下對稱。 */
+          st.remainCenters.push(r.top - removedBefore + r.h / 2 + rows[st.srcPos].slotH / 2);
           st.remainPrefix.push(st.remainPrefix[st.remainPrefix.length - 1] + r.slotH);
         });
         /* 拖動夾喺清單範圍：視覺高度 = 歌曲行 + 多選疊層
-           錯開（下層最多向下 18px）。ui_V1 / ui_V2 單歌共用。 */
+           錯開（最多 3 層，每層向下 26px）。ui_V1 / ui_V2 共用。 */
         setDragBounds(st, rows, rows[st.srcPos].top,
-          rows[st.srcPos].h + (st.dragIds.length > 1 ? 18 : 0));
+          rows[st.srcPos].h + (st.dragIds.length > 1
+            ? Math.min(st.dragIds.length - 1, 3) * 26 : 0));
         document.body.classList.add("reordering");
         st.li.classList.add("drag-row");
         st.li.style.position = "relative";
-        collapseDragEl(st.li, st.dragIds.length, rows[st.srcPos] ? rows[st.srcPos].h : 0, st.dragEls);
+        collapseDragEl(st.li, st.dragIds.length, rows[st.srcPos] ? rows[st.srcPos].h : 0,
+          st.dragIds.filter(function(id){ return id !== grabbedId; })
+            .map(function(id){ return trackById(id); }).filter(Boolean));
         st.foldedEls = [];
         st.dragEls.forEach(function(el){
           if(el !== st.li){ el.classList.add("drag-folded-away"); st.foldedEls.push(el); }
@@ -6849,6 +6928,113 @@
             }
           });
         }
+        /* v1.0.24 ui_V2 check：v1 補位靠 remaining 行滑上，
+           但 ui_V2 remaining 淨係同一張專輯入面嘅行——摺疊
+           留空嘅位喺專輯底（封面旁邊）同跨專輯揀中嘅其他
+           專輯入面，下面嘅專輯唔會自己滑上補位，留一大段
+           空白（跨專輯嗰陣成張專輯揀晒仲會剩低空標題 +
+           封面）。而家計每張受影響專輯嘅有效縮減（封面高
+           過剩低歌曲嗰陣唔縮，唔俾下面專輯滑上嚟遮封面；
+           槽位連疊層高過拎走嘅行嗰陣縮減係負數，下面專輯
+           反而讓開疊層），撳住嗰張專輯之後嘅專輯成批滑上
+           補位，其他受影響專輯入面剩低嘅行亦滑上。撳住嗰
+           張專輯本身唔郁（郁咗頂卡會離開指標、落點對唔準），
+           所以佢之前受影響專輯嘅組底空位唔補，係已知限制。
+           放低展開 / 取消嗰陣滑返原位（finishRowDrag）。 */
+        st.extraShiftRows = [];
+        if(currentUiVersion === "ui_V2" && st.dragIds.length > 1){
+          var grabbedGroup = st.li.closest ? st.li.closest("li.album-group") : null;
+          var listEl = $("trackList");
+          if(grabbedGroup && listEl){
+            var groups = Array.prototype.filter.call(listEl.children, function(el){
+              return el.classList && el.classList.contains("album-group");
+            });
+            var grabbedGi = groups.indexOf(grabbedGroup);
+            if(grabbedGi >= 0){
+              var groupInfo = groups.map(function(gli, gi){
+                /* 未受影響嘅專輯唔量度（成個清單逐行讀高度會卡）。 */
+                if(gi !== grabbedGi && gli._albumIdxs &&
+                   !gli._albumIdxs.some(function(i){
+                     return tracks[i] && dragIdSet.has(tracks[i].id);
+                   })){
+                  return { gli: gli, grows: [], removed: [], remainRows: [],
+                    reduction: 0, fadeGroup: false };
+                }
+                var grows = Array.prototype.slice.call(
+                  gli.querySelectorAll(".album-tracks > li[data-track-id]"));
+                var removed = grows.filter(function(r){
+                  return dragIdSet.has(r.getAttribute("data-track-id"));
+                });
+                var remainRows = grows.filter(function(r){
+                  return !dragIdSet.has(r.getAttribute("data-track-id"));
+                });
+                var remainH = remainRows.reduce(function(a, r){
+                  return a + r.offsetHeight;
+                }, 0) + Math.max(0, remainRows.length - 1) * 2;
+                var headEl = gli.querySelector(":scope > .album-head");
+                var coverEl = gli.querySelector(".album-cover");
+                var headH = headEl ? headEl.offsetHeight : 0;
+                var coverH = coverEl ? coverEl.offsetHeight : 0;
+                var reduction = 0, fadeGroup = false;
+                if(gi === grabbedGi){
+                  var visualTracks = remainH + (remainRows.length ? 2 : 0) + st.slotH;
+                  reduction = gli.offsetHeight -
+                    (headH + 16 + Math.max(coverH, visualTracks));
+                } else if(removed.length){
+                  if(!remainRows.length){
+                    fadeGroup = true;
+                    reduction = gli.offsetHeight + 18; /* 連組間距 */
+                  } else {
+                    reduction = Math.max(0, gli.offsetHeight -
+                      (headH + 16 + Math.max(coverH, remainH)));
+                  }
+                }
+                return { gli: gli, grows: grows, removed: removed,
+                  remainRows: remainRows, reduction: reduction, fadeGroup: fadeGroup };
+              });
+              var cumReduction = 0;
+              groupInfo.forEach(function(info, gi){
+                if(gi > grabbedGi && cumReduction){
+                  st.extraShiftRows.push({ el: info.gli, _shift: 0, _shifted: false,
+                    _targetShift: -cumReduction });
+                }
+                if(gi >= grabbedGi) cumReduction += info.reduction;
+                if(info.fadeGroup && gi > grabbedGi){
+                  var fr = st.extraShiftRows.filter(function(r){
+                    return r.el === info.gli;
+                  })[0];
+                  if(!fr){
+                    fr = { el: info.gli, _shift: 0, _shifted: false, _targetShift: 0 };
+                    st.extraShiftRows.push(fr);
+                  }
+                  fr._fade = true;
+                }
+                if(info.removed.length && gi !== grabbedGi){
+                  var removedBefore2 = 0;
+                  info.grows.forEach(function(r){
+                    if(dragIdSet.has(r.getAttribute("data-track-id"))){
+                      removedBefore2 += r.offsetHeight + 2;
+                    } else if(removedBefore2){
+                      st.extraShiftRows.push({ el: r, _shift: 0, _shifted: false,
+                        _targetShift: -removedBefore2 });
+                    }
+                  });
+                }
+              });
+              st.extraShiftRows.forEach(function(r){
+                r._shifted = true;
+                r.el.classList.add("drag-shift");
+              });
+              requestAnimationFrame(function(){
+                if(!st.active) return;
+                st.extraShiftRows.forEach(function(r){
+                  if(r._fade) r.el.classList.add("drag-faded");
+                  setRowShift(r, r._targetShift);
+                });
+              });
+            }
+          }
+        }
         try{ st.li.setPointerCapture(st.pid); }catch(err){}
         dragEdgeScrollLoop(st);
       }
@@ -6876,15 +7062,15 @@
         if(dyRaw <= st.minDy) pos = 0;
         else if(dyRaw >= st.maxDy) pos = st.remaining.length;
         st.targetPos = pos;
-        /* 其他行滑去「拎走被拖嗰批、喺落點插入」嘅佈局：
-           落點之後嘅行讓開成批高度，之前嘅行收窄。淨寫
-           跨過落點嗰幾行（首次先寫全部有 shift 嘅行）。 */
+        /* 其他行滑去「拎走被拖嗰批、喺落點插入頂卡槽位」嘅
+           佈局：摺疊留空嘅位即刻補上，落點之後嘅行淨讓開
+           一行槽位。淨寫跨過落點嗰幾行（首次寫全部）。 */
         if(pos !== st.appliedPos){
           var lo = st.appliedPos == null ? 0 : Math.min(st.appliedPos, pos);
           var hi = st.appliedPos == null ? st.remaining.length : Math.max(st.appliedPos, pos);
           for(var ci = lo; ci < hi; ci++){
             var r = st.remaining[ci];
-            setRowShift(r, (ci >= pos ? st.removedH : 0) - r.removedBefore);
+            setRowShift(r, (ci >= pos ? st.slotH : 0) - r.removedBefore);
           }
           st.appliedPos = pos;
         }
@@ -6906,10 +7092,56 @@
           !(st.targetPos === st.origPos && st.contiguous && !st.needsRender);
         var dstRow = moved ? (remaining[st.targetPos] || remaining[remaining.length - 1]) : null;
         var after = moved && !remaining[st.targetPos];
-        // 放低先還原摺疊，再 settle 入槽位，然後先提交次序。
+        /* 放低展開（v1.0.24）：拖緊嗰陣下面補咗位、槽位淨
+           一行；放低嗰陣其他行滑返開讓返成批高度，摺埋嗰幾
+           首喺最終位置淡入，頂卡 settle 去佢喺成批入面嘅位
+           （唔係槽位頂），三邊同步，展開完先提交次序搬節點，
+           清樣式嗰陣同自然佈局一樣，唔跳。取消 / 原位就全部
+           滑返原位。跨容器（needsRender）放低後重繪對返分組，
+           唔做展開動畫，照舊 settle 後 render。 */
         uncollapseDragEl(st.li);
+        var expand = st.dragEls.length > 1 && !st.needsRender;
+        /* ui_V2 補位嘅專輯 / 行滑返原位；跨容器搬咗位就等
+           重繪先清，唔好展開返個空位先再跳去新分組。 */
+        if(expand || !moved){
+          (st.extraShiftRows || []).forEach(function(r){
+            if(r._fade) r.el.style.opacity = "1"; /* 經 drag-faded 過渡淡返入嚟 */
+            setRowShift(r, 0);
+          });
+        }
+        var cumBefore = {}, cum = 0;
+        st.dragEls.forEach(function(el){
+          cumBefore[el.getAttribute("data-track-id")] = cum;
+          var rr = st.rows.filter(function(r){ return r.el === el; })[0];
+          cum += rr ? rr.slotH : st.slotH;
+        });
+        var grabbedCum = cumBefore[st.li.getAttribute("data-track-id")] || 0;
         st.li.classList.add("drag-settle");
-        st.li.style.transform = "translate3d(0," + (moved ? st.slotDy : 0) + "px,0)";
+        st.li.style.transform = "translate3d(0," +
+          (moved ? st.slotDy + (expand ? grabbedCum : 0) : 0) + "px,0)";
+        if(expand){
+          var slotTop = st.rows[0].top + st.remainPrefix[st.targetPos];
+          st.dragEls.forEach(function(el){
+            if(el === st.li) return;
+            var rr = st.rows.filter(function(r){ return r.el === el; })[0];
+            el.style.transitionDelay = "0ms";
+            el.classList.add("drag-settle");
+            el.classList.remove("drag-folded-away");
+            el.style.transform = moved
+              ? "translate3d(0," + Math.round(slotTop +
+                  (cumBefore[el.getAttribute("data-track-id")] || 0) -
+                  (rr ? rr.top : slotTop)) + "px,0)"
+              : "translate3d(0,0,0)";
+          });
+          remaining.forEach(function(r){ r.el.classList.add("drag-shift"); r._shifted = true; });
+          requestAnimationFrame(function(){
+            remaining.forEach(function(r, ci){
+              setRowShift(r, moved
+                ? (ci >= st.targetPos ? st.removedH : 0) - r.removedBefore
+                : 0);
+            });
+          });
+        }
         setTimeout(function(){
           if(moved && dstRow){
             var dragIdxs = st.dragIds.map(function(id){
@@ -6926,7 +7158,7 @@
               refreshRowIndicesAfterReorder();
             }
           } else clearDragStyles(st, st.li);
-        }, dragAnimMs(270));
+        }, dragAnimMs(expand ? 340 : 270));
       }
       function rowDragUp(e){ if(dragCtx && e.pointerId === dragCtx.pid) finishRowDrag(true); }
       function rowDragCancel(e){ if(dragCtx && e.pointerId === dragCtx.pid) finishRowDrag(false); }
@@ -7468,7 +7700,7 @@
       /* ---------------- Playlist + queue UI ---------------- */
       function thumbHTML(tr){
         return tr.cover
-          ? '<img class="t-thumb" loading="lazy" decoding="async" data-cover-track="' + tr.id + '" src="' + tr.cover + '" alt="" />'
+          ? '<img class="t-thumb" loading="lazy" decoding="async" data-cover-track="' + esc(tr.id) + '" src="' + esc(tr.cover) + '" alt="" />'
           : '<span class="t-thumb-fallback"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>';
       }
       var HEART_SVG = '<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>';
@@ -8609,6 +8841,7 @@
           if(qp >= 0) queuePos = qp; else buildShuffleQueue();
         }
         if(isNativeMode() && tr.path) saveNativeSetting("player.last_track", tr.path);
+        __wantPlay = !!autoplay;
         var seq = ++__loadSeq;
         var useMimeFix = !!mimeFixType(tr);
         if(useMimeFix){
@@ -8702,6 +8935,8 @@
           $("barThumb").style.display = "none";
           $("barThumbFallback").style.display = "flex";
           setNpBg(null);
+          $("seek").value = 0; setFill($("seek"), 0);
+          $("timeCur").textContent = "0:00"; $("timeDur").textContent = "0:00";
           document.title = "Music Player";
           clearDynamicAccent();
           syncBarLike();
@@ -8787,6 +9022,7 @@
         syncSmtc(true);
       }
       function playAudio(){
+        __wantPlay = true;
         // Play directly through the audio element by default. Routing local
         // blob files through a Web Audio graph (createMediaElementSource)
         // outputs silence inside sandboxed frames, so the graph is only built
@@ -8798,8 +9034,9 @@
           if(masterGain && actx && !fadeOn){
             try{ masterGain.gain.cancelScheduledValues(actx.currentTime); masterGain.gain.setTargetAtTime(1, actx.currentTime, 0.03); }catch(e){}
           }
+          var seqAtPlay = __loadSeq, trAtPlay = tracks[current];
           var p = audio.play();
-          if(p && p.catch) p.catch(function(err){ reportPlaybackError(err); });
+          if(p && p.catch) p.catch(function(err){ reportPlaybackError(err, seqAtPlay, trAtPlay); });
         }
         if(actx && actx.state !== "running"){
           /* Once the graph exists, the element's output runs through it,
@@ -8828,7 +9065,7 @@
           }
           return;
         }
-        if(audio.paused) playAudio(); else audio.pause();
+        if(audio.paused) playAudio(); else { __wantPlay = false; audio.pause(); }
       }
       /* 下一首 / 上一首只沿目前生效嘅次序行：開隨機係固定佇列，
          閂隨機係原本歌單。媒體鍵同迷你視窗都係經呢度，次序一致。 */
@@ -9935,7 +10172,7 @@
             var cached = makeLyrics(tr._lyricsCache, tr._lyricsOnline ? "在線歌詞快取" : "已編輯歌詞");
             if(cached){ tr.lyrics = cached; tr._lyricsSource = tr._lyricsOnline ? "online-cache" : "db"; if(tracks[current] === tr) showTrackLyrics(); }
           }
-        }).catch(function(){});
+        }).catch(function(){ tr._centralChecked = false; });
       }
       /* 假名 → 羅馬拼音（Hepburn，v1.0.8 第三步搜尋用）。
          LRCLIB 係社群資料庫，有啲日文歌淨係用羅馬拼音 / 英文名
@@ -10691,7 +10928,9 @@
         unlockBgScroll("lyricEditor");
         if(lyricEdTimer){ clearInterval(lyricEdTimer); lyricEdTimer = null; }
       }
+      var __lyricEdSaving = false;
       function saveLyricEditor(){
+        if(__lyricEdSaving) return;
         var tr = lyricEdTrack;
         if(!tr){ closeLyricEditor(); return; }
         /* 儲存前將輸入框內容同步返入 lyricEdRows：手打時間未
@@ -10708,12 +10947,14 @@
         var N = window.MusicPlayerNative;
         if(!N || !N.saveCentralLyric){ toast("儲存歌詞只限 Windows 版"); return; }
         var text = serializeLyricsToLrc(tr, lyricEdRows);
+        __lyricEdSaving = true;
         N.saveCentralLyric(tr.path, tr.artist || "", text).then(function(path){
+          __lyricEdSaving = false;
           var lyr = makeLyrics(text, "中央歌詞");
           if(lyr){ tr.lyrics = lyr; tr._lyricsSource = "central"; tr._centralLyricPath = path; if(tracks[current] === tr) showTrackLyrics(); }
-          closeLyricEditor();
+          if(lyricEdTrack === tr) closeLyricEditor();
           toast("歌詞已儲存到 " + path);
-        }).catch(function(e){ toast("儲存歌詞失敗：" + (e && e.message ? e.message : e)); });
+        }).catch(function(e){ __lyricEdSaving = false; toast("儲存歌詞失敗：" + (e && e.message ? e.message : e)); });
       }
       $("btnEditLyric").addEventListener("click", openLyricEditor);
       $("btnExportLyric").addEventListener("click", function(){
@@ -10738,7 +10979,7 @@
          以後有掣唔見咗都唔會再殺死成個 script。 */
       [["lyricEdSave","click",saveLyricEditor],["lyricEdCancel","click",closeLyricEditor],
        ["lyricEdAdd","click",function(){ lyricEdRows.push({ time: null, text: "" }); renderLyricEdRows(); }],
-       ["lyricEdAddNow","click",function(){ lyricEdRows.push({ time: Math.max(0, (audio.currentTime || 0) - lyricOffset), text: "" }); renderLyricEdRows(); }]
+       ["lyricEdAddNow","click",function(){ if(tracks[current] !== lyricEdTrack){ toast("已切換歌曲，無法以目前播放時間新增此行"); return; } lyricEdRows.push({ time: Math.max(0, (audio.currentTime || 0) - lyricOffset), text: "" }); renderLyricEdRows(); }]
       ].forEach(function(b){ var el = $(b[0]); if(el) el.addEventListener(b[1], b[2]); });
       (function(){ var ed = $("lyricEditor"); if(ed) ed.addEventListener("click", function(e){ if(e.target === ed) closeLyricEditor(); }); })();
 
@@ -10758,7 +10999,7 @@
           var lyr = makeLyrics(txt, "歌詞檔案 " + f.name);
           var tr = targetTr;
           if(!lyr){ toast("此歌詞檔案似乎為空白"); return; }
-          if(tr){ tr.lyrics = lyr; renderLyrics(lyr, tr); toast("歌詞已載入"); }
+          if(tr){ tr.lyrics = lyr; if(tracks[current] === tr) renderLyrics(lyr, tr); toast("歌詞已載入"); }
           else {
             pendingLyrics[baseOf(f.name).toLowerCase()] = txt;
             toast("歌詞已記錄，加入同名歌曲後將自動配對");
@@ -10845,9 +11086,12 @@
             if(path) toast("已匯出 " + data.playlists.length + " 個播放清單到 " + path);
           }).catch(function(e){ toast("匯出失敗：" + (e && e.message ? e.message : e)); });
         });
+        var __importingPlaylists = false;
         if(btnI) btnI.addEventListener("click", function(){
+          if(__importingPlaylists) return;
           var N = window.MusicPlayerNative;
           if(!isNativeMode() || !N || !N.importPlaylistsFile){ toast("匯入播放清單只限 Windows 版"); return; }
+          __importingPlaylists = true;
           N.importPlaylistsFile().then(function(text){
             if(!text) return null;
             var data;
@@ -10909,7 +11153,8 @@
               if(skipped) msg += "；" + skipped + " 首檔案不存在已略過";
               toast(msg);
             });
-          }).catch(function(e){ toast("匯入失敗：" + (e && e.message ? e.message : e)); });
+          }).catch(function(e){ toast("匯入失敗：" + (e && e.message ? e.message : e)); })
+          .then(function(){ __importingPlaylists = false; }, function(){ __importingPlaylists = false; });
         });
       })();
 
@@ -10951,7 +11196,7 @@
       window.addEventListener("dragover", function(e){
         e.preventDefault();
         if(e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-        if(!isNativeMode()){ showDrop(); updateDropInsert(e.clientX, e.clientY); }
+        if(!isNativeMode()){ showDrop(); scheduleDropInsert(e.clientX, e.clientY); }
       });
       window.addEventListener("dragend", function(){ hideDrop(); }); /* 已定案落點等 handleFiles consume，唔喺度清 */
       window.addEventListener("drop", function(e){
@@ -12314,9 +12559,11 @@
         if(isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.updateDiscord){
           var tr = tracks[current];
           if(!discordOn || !tr){
-            if(window.MusicPlayerNative.discordClear) window.MusicPlayerNative.discordClear().catch(function(){});
+            if(!window.__mpDiscordCleared && window.MusicPlayerNative.discordClear) window.MusicPlayerNative.discordClear().catch(function(){});
+            window.__mpDiscordCleared = true;
             return;
           }
+          window.__mpDiscordCleared = false;
           var dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : (tr.duration || 0);
           window.MusicPlayerNative.updateDiscord({
             title: tr.title || "", artist: tr.artist || "", album: tr.album || null,
@@ -12460,6 +12707,7 @@
         var done = false;
         function finish(){
           if(done) return; done = true;
+          audio.removeEventListener("loadedmetadata", finish);
           try{ if(pos > 0 && isFinite(audio.duration)) audio.currentTime = Math.min(pos, Math.max(0, audio.duration - 0.25)); }catch(e){}
           try{ audio.playbackRate = rate; }catch(e){}
           window.__mpDeviceReloading = false;
@@ -12712,9 +12960,17 @@
       }, true);
       document.addEventListener("keydown", function(e){
         var tag = (e.target && e.target.tagName) || "";
-        if(e.key === "Escape"){ closeNow(); return; }
+        if(e.key === "Escape"){
+          var topOpen = document.querySelector("#settingsModal:not([hidden]), #plSheet:not([hidden]), #lyricEditor:not([hidden]), #rowMenu:not([hidden]), #plMenu:not([hidden]), #sortMenu:not([hidden])");
+          if(!topOpen) closeNow();
+          return;
+        }
         if(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-        if(e.code === "Space"){ e.preventDefault(); togglePlay(); }
+        if(e.code === "Space"){
+          var t = e.target;
+          if(t && (t.tagName === "BUTTON" || t.tagName === "A" || t.tagName === "SUMMARY" || t.isContentEditable || (t.getAttribute && t.getAttribute("role") === "button"))) return;
+          e.preventDefault(); togglePlay();
+        }
         else if(e.key === "ArrowRight"){ audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5); }
         else if(e.key === "ArrowLeft"){ audio.currentTime = Math.max(0, audio.currentTime - 5); }
         else if(e.key === "ArrowUp"){ e.preventDefault(); vol.value = Math.min(100, +vol.value + 5); applyVol(); }
@@ -12864,18 +13120,16 @@
           if(window.innerWidth <= 760) document.body.classList.toggle("sidebar-open");
           else setSidebarCollapsed(!document.body.classList.contains("sidebar-collapsed"), true);
         });
-        /* 拖動：mousedown 就同步拖。第一選擇係 JS startDragging()
-           ——必須喺 mousedown 事件派發期間同步叫出，唔可以先 await
-           其他嘢（舊版先 await isMaximized()，回來嗰陣手勢已經
-           過期，所以拉唔郁）。最大化嗰陣改行 Rust start_drag_cmd
-           （Rust 嗰邊會先還原最大化再拖）。data-tauri-drag-region
-           屬性仍然係主路徑（WebView2 原生處理，唔經 JS）；呢度係
-           後備，兩者唔會打架——原生路徑收到 mousedown 嗰陣，JS
-           呢度只係再叫一次同一操作，失敗就靜靜哋算。 */
+        /* 拖動：mousedown 就同步拖。JS startDragging() 必須喺
+           mousedown 事件派發期間同步叫出，唔可以先 await 其他嘢
+           （舊版先 await isMaximized()，回來嗰陣手勢已經過期，
+           所以拉唔郁）。最大化嗰陣改行 Rust start_drag_cmd（Rust
+           嗰邊會先還原最大化再拖）。標題列唔掛
+           data-tauri-drag-region：原生處理會同呢度嘅雙擊切換重複
+           觸發互相抵消，拖動同雙擊一律由 tbDragMouseDown 處理。 */
+        function rustDrag(){ tauriInvoke("start_drag_cmd", {}).catch(function(){}); }
         function doStartDrag(){
           var w = currentTauriWindow();
-          function rustDrag(){ tauriInvoke("start_drag_cmd", {}).catch(function(){}); }
-          if(__tbMaximized){ rustDrag(); return; }
           if(w && w.startDragging){
             try{
               var p = w.startDragging();
@@ -12885,18 +13139,54 @@
           }
           rustDrag();
         }
-        if(dragEl) dragEl.addEventListener("mousedown", function(e){
+        /* v1.0.24 雙擊頂欄最大化 / 還原修復。舊版三條路一齊行：
+           Tauri 原生 data-tauri-drag-region 處理（雙擊自己切換一次
+           最大化）、JS mousedown 每次都叫 startDragging()（第二下
+           撳落去已經開始拖動，dblclick 俾拖動迴圈食咗）、JS
+           dblclick 再切換一次——切換兩次互相抵消，雙擊就好似冇
+           反應；最大化嗰陣第一下 mousedown 仲即刻還原再拖，雙擊
+           還原變咗拖動。而家單一路徑：標題列拖動區唔再掛
+           data-tauri-drag-region，全部由呢度處理——mousedown
+           detail===2 即切換最大化兼唔開始拖動，dblclick 只做後備
+           並以時間戳防重複切換；最大化嗰陣要拖郁超過門檻先還原
+           再拖（同 Windows 原生標題列一樣），齋撳唔郁視窗。 */
+        var __tbLastDblToggle = 0;
+        function tbDblToggle(){
+          var now = Date.now();
+          if(now - __tbLastDblToggle < 600) return;
+          __tbLastDblToggle = now;
+          doToggleMaximize();
+        }
+        function tbDragMouseDown(e){
           if(e.button !== 0) return;
+          if(e.detail === 2){ e.preventDefault(); tbDblToggle(); return; }
+          if(__tbMaximized){
+            var sx = e.screenX, sy = e.screenY, armed = true;
+            function onMove(ev){
+              if(!armed) return;
+              if(Math.abs(ev.screenX - sx) + Math.abs(ev.screenY - sy) < 5) return;
+              armed = false; cleanup(); rustDrag();
+            }
+            function onUp(){ armed = false; cleanup(); }
+            function cleanup(){
+              window.removeEventListener("mousemove", onMove, true);
+              window.removeEventListener("mouseup", onUp, true);
+            }
+            window.addEventListener("mousemove", onMove, true);
+            window.addEventListener("mouseup", onUp, true);
+            return;
+          }
           doStartDrag();
-        });
+        }
+        if(dragEl) dragEl.addEventListener("mousedown", tbDragMouseDown);
         tb.addEventListener("mousedown", function(e){
           if(e.button !== 0) return;
           if(e.target && e.target.closest){
             if(e.target.closest(".tb-btn, .tb-btns, .tb-nav, #tbMenu, .tb-drag")) return;
           }
-          doStartDrag();
+          tbDragMouseDown(e);
         });
-        if(dragEl) dragEl.addEventListener("dblclick", function(){ doToggleMaximize(); });
+        if(dragEl) dragEl.addEventListener("dblclick", function(e){ e.preventDefault(); tbDblToggle(); });
         syncMaxGlyph();
       }
       setupTitleBar();
@@ -13170,9 +13460,11 @@
         if(mainCol) mainCol.addEventListener("scroll",function(){ updateFrame(); },{passive:true});
         window.addEventListener("resize",function(){ updateAll(); followFor(300); });
         if(window.ResizeObserver && mainCol) new ResizeObserver(updateAll).observe(mainCol);
-        if(mainCol) new MutationObserver(function(){ requestAnimationFrame(updateAll); }).observe(mainCol,{childList:true,subtree:true});
+        var __sbQueued=false;
+        function queueUpdateAll(){ if(__sbQueued) return; __sbQueued=true; requestAnimationFrame(function(){ __sbQueued=false; updateAll(); }); }
+        if(mainCol) new MutationObserver(queueUpdateAll).observe(mainCol,{childList:true,subtree:true});
         var ql=document.getElementById("queueList");
-        if(ql) new MutationObserver(function(){ requestAnimationFrame(updateAll); }).observe(ql,{childList:true,subtree:true});
+        if(ql) new MutationObserver(queueUpdateAll).observe(ql,{childList:true,subtree:true});
         /* 全屏頁滑入/滑出、切去接下來播放、側欄收起：過渡期間跟住 */
         ["nowOverlay","paneQueue"].forEach(function(id){
           var el=document.getElementById(id);

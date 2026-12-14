@@ -86,6 +86,10 @@ pub fn save_app_image(data_url: &str, subdir: &str, prefix: &str) -> Result<Stri
         .split_once(";base64,")
         .ok_or_else(|| "背景圖格式不正確".to_string())?;
     let mime = meta.strip_prefix("data:").unwrap_or(meta);
+    // 先以 base64 長度拒絕超限，唔好完整 decode 先檢查食爆記憶體。
+    if b64.len() > 20 * 1024 * 1024 / 3 * 4 + 1024 {
+        return Err("背景圖片太大（上限 20 MB）".to_string());
+    }
     let bytes = decode_base64(b64)?;
     if bytes.is_empty() {
         return Err("背景圖片係空檔案".to_string());
@@ -107,13 +111,16 @@ pub fn save_app_image(data_url: &str, subdir: &str, prefix: &str) -> Result<Stri
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let path = dir.join(format!("{}-{}.{}", prefix, stamp, ext));
+    static IMG_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = IMG_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = dir.join(format!("{}-{}-{}.{}", prefix, stamp, seq, ext));
     std::fs::write(&path, &bytes).map_err(|e| format!("寫入背景圖失敗：{}", e))?;
     // 保留啱啱寫嗰張 + 之前嗰張：前端 probe 新圖失敗嗰陣 DB
     // 指住嘅舊圖要仲喺度，唔可以即刻刪晒。只清更舊嘅殘檔。
     if let Ok(entries) = std::fs::read_dir(&dir) {
         let mut olds: Vec<_> = entries.flatten()
-            .filter(|e| e.path() != path && e.file_name().to_str().map(|n| n.starts_with(prefix)).unwrap_or(false))
+            // prefix 後加 "-" 分隔：唔好 pl-1 清理嗰陣誤刪 pl-12 嘅封面。
+            .filter(|e| e.path() != path && e.file_name().to_str().map(|n| n.starts_with(&format!("{prefix}-"))).unwrap_or(false))
             .collect();
         olds.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
         let keep_from = olds.len().saturating_sub(1);

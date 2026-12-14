@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0"
 title Music Player - One-click Install
 echo ==================================================
 echo  Music Player Windows version - One-click Install
@@ -48,12 +49,16 @@ echo This local build uses tauri.local.conf.json to turn off
 echo createUpdaterArtifacts, so no private key is needed here.
 echo The GitHub release build is NOT affected: it uses the secret.
 echo.
+rem Remember existing installers so a failed build cannot pass
+rem by finding a stale installer from a previous version.
+set "BUNDLE_DIR=src-tauri\target\release\bundle\nsis"
+if exist "%BUNDLE_DIR%" del /q "%BUNDLE_DIR%\Music Player_*_x64-setup.exe" >nul 2>&1
 call npm run tauri build -- --config src-tauri/tauri.local.conf.json
 if errorlevel 1 (
   echo.
   echo Build reported an error. Checking if the installer was
   echo produced anyway before giving up...
-  dir /b "src-tauri\target\release\bundle\nsis\Music Player_*_x64-setup.exe" >nul 2>&1
+  dir /b "%BUNDLE_DIR%\Music Player_*_x64-setup.exe" >nul 2>&1
   if errorlevel 1 (
     echo Build FAILED. Please screenshot the red error above.
     pause
