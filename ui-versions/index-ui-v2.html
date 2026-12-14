@@ -417,11 +417,18 @@
       .t-icon-btn{width:36px;height:36px;min-height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--text-faint);flex:0 0 auto;transition:background .15s ease,color .15s ease,transform .12s ease}
       .t-icon-btn:hover{background:var(--surface-3);color:var(--text)}
       .t-icon-btn svg{width:16px;height:16px}
-      .eq{display:none;align-items:flex-end;gap:2px;height:16px;flex:0 0 auto}
-      .eq span{width:3.5px;background:var(--accent);border-radius:2px;animation:eq 0.9s ease-in-out infinite}
+      /* v1.0.25：EQ 條常駐預留位（visibility 隱形），唔再
+         display:none 出現先佔位——之前播緊嗰行 EQ 一出，
+         專輯欄同右邊格式／時長俾推左移位，同其他行對唔齊。
+         闊度釘死 3 條 × 3.5px + 2 個 gap × 2px，唔播嗰陣
+         動畫暫停，唔白做嘢。主清單同接下來清單共用。 */
+      .eq{display:inline-flex;visibility:hidden;align-items:flex-end;gap:2px;
+        width:14.5px;height:16px;flex:0 0 14.5px}
+      .eq span{width:3.5px;background:var(--accent);border-radius:2px;animation:eq 0.9s ease-in-out infinite;animation-play-state:paused}
       .eq span:nth-child(2){animation-delay:.25s}.eq span:nth-child(3){animation-delay:.5s}
       @keyframes eq{0%,100%{height:5px}50%{height:15px}}
-      .track-item.active.playing .eq{display:inline-flex}
+      .track-item.active.playing .eq{visibility:visible}
+      .track-item.active.playing .eq span{animation-play-state:running}
       .empty{padding:34px 14px;text-align:center;color:var(--text-faint);font-size:14.5px;line-height:1.7}
       .empty svg{width:44px;height:44px;opacity:.55;margin-bottom:8px}
 
@@ -442,6 +449,15 @@
       /* Whole-row drag: the grabbed row follows the pointer while the other
          rows glide out of the way (transforms + transition = FLIP feel). */
       .track-list li.drag-row{z-index:6;will-change:transform}
+      /* v1.0.25：行本身有 content-visibility:auto，佢帶 paint
+         containment，會將超出 li 框嘅後代裁走——多選疊層卡
+         向下錯開 26px 露出嗰截正好喺 li 框外面，成層俾裁走，
+         淨返頂卡一舊加下面預留畀疊層嘅空位（補位其實有做，
+         但疊層睇唔到就變成一大段空白）。拖緊嗰行（同 ui_V2
+         拖緊嘅專輯組）暫時關 content-visibility，疊層先出得返；
+         淨係拖緊嗰一行，唔影響清單效能。 */
+      body .track-list li.drag-row,
+      body.ui-v2 .track-list>li.album-group.drag-collapsed{content-visibility:visible}
       .track-list li.drag-row .track-item{
         background:var(--surface-3);border-color:var(--accent);
         box-shadow:0 16px 34px rgba(0,0,0,.45);cursor:grabbing;
@@ -787,7 +803,15 @@
          ——contained scroller 之後佢哋永遠唔捲，root gutter 只會
          喺視窗右邊留一條黑 bar（見上面 v1.0.6 補修註解）。 */
       .np-body,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
-      .lyric-box{overscroll-behavior:contain}
+      /* v1.0.25 純文字歌詞切歌繼承上一首捲動位置：歌詞盒冇關
+         scroll anchoring，換內容之後瀏覽器會按錨點將 scrollTop
+         推返舊視覺位置，renderLyrics 歸零都俾佢覆寫。同步歌詞
+         有跟隨捲動接手遮住，純文字冇自動捲動就原形畢露。關走
+         anchoring，歸零先至企得穩（主清單 .main-col 一早已經咁做）。
+         純文字歌詞亦唔使同步歌詞嗰 34vh 頂 padding（嗰個係俾
+         第一句置中用），由最頂開始顯示。 */
+      .lyric-box{overscroll-behavior:contain;overflow-anchor:none}
+      .lyric-box.plain{padding-top:24px}
       .np-body:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
       .np-body:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
       body.light .np-body:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover{scrollbar-color:rgba(36,27,58,.5) transparent}
@@ -1956,9 +1980,10 @@
             <div class="set-pane" id="pane-changelog">
               <div class="set-subhead">更新日誌</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.25</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>隨機播放改為真正隨機洗牌：歌曲數目較多的歌手不再佔據佇列前段的大部分位置，各歌手的歌曲會按比例散佈於整條佇列，並盡量避免連續播放同一歌手。開啟隨機播放而循環關閉時，每輪佇列播完會自動重新洗牌生成新佇列，持續隨機播放，不會停下。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>多選拖動的層疊標題卡重新顯示：拖起多首歌曲時，下方半透明卡逐層露出其餘歌曲的歌名與歌手，下方歌曲上移補回的位置不再留下一段空白。ui_V2 多張專輯拖動的疊層亦一併修復。</li><li>沒有同步時間的純文字歌詞，切換歌曲後一律由最開頭顯示，不再停留在上一首歌曲捲動到的位置。</li><li>正在播放歌曲的專輯名稱不再移位：播放指示條的位置會預先保留，專輯欄與右邊的格式、時長與其他歌曲保持對齊。</li></ul></div></div></div>
               <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.24</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>全面檢查與優化：收起或展開側邊欄時，歌曲右邊的格式、時長與按鈕不再抖動；大歌庫查歌與播放清單封面拼圖改用快取，拖放落點計算改為每幀最多一次，啟動與背景工作減少重複讀取。</li><li>多選拖動改為層疊標題卡：拖起多首歌曲時，下方以半透明卡逐層露出其餘歌曲的歌名與歌手；下方歌曲即時上移補回摺疊留空的位置，不再留下一大段空白，放下時再展開還原。ui_V2 多選拖動時，下方專輯亦會即時上移補位；多張專輯拖動的疊層不會遮住下方專輯。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>設定視窗不再被底部播放器遮住底部：設定視窗完整顯示於播放器上方，左邊選單與右邊內容捲動到底部都看得見，播放器在設定開啟期間仍可使用。</li><li>雙擊頂部標題列可最大化視窗，最大化時雙擊可還原；拖動標題列移動視窗照常，最大化時拖動會先還原再移動。</li><li>視窗最大化後還原縮小，指標位置與畫面重新對齊，點按不再偏移。</li><li>全面檢查修復：更新下載失敗後可再次檢查更新；播放失敗後備不會在未要求播放時自動出聲，快速切歌的舊錯誤不會誤判新歌；切換輸出裝置、匯入播放清單、歌詞編輯與手動載入歌詞的競態已修復；拖入大資料夾改在背景掃描，視窗不再凍結；檔案路徑只改大小寫時保留歌詞、偏移、排序與釘選封面。</li></ul></div></div></div>
                 <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.23</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>使用頂部返回／前進按鈕（或滑鼠側鍵）在頁面之間移動時，會回到離開該頁時的位置：歌曲清單回到當時畫面頂部的歌曲，設定回到當時的分頁與捲動位置，「接下來播放」清單亦會回到當時的捲動位置，不再回到最頂。</li><li>「接下來播放」清單捲軸改為與主清單相同的自訂捲軸：滑塊加長加粗、容易拖動，沒有軌道黑底與上下箭嘴。主清單捲軸亦不再有黑色槽位，滑塊直接浮在清單右邊緣。</li><li>音樂庫面板捲動到中間時，四角仍保持圓角，與側欄一致。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，被拖起的歌曲或專輯不會再超出清單範圍無限向下或向上移動；將指標停留在清單頂部或底部邊緣時仍會自動捲動，可拖到清單最前或最後。</li><li>在 ui_V1 與 ui_V2 之間切換介面版本時，清單會停留在切換前的位置，畫面頂部的歌曲保持在同一位置，不再向下移。</li><li>全屏播放頁背景會跟隨目前歌曲封面更新，不再停留在上一首歌的背景。</li></ul></div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.22</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>效能改善：設定頁沒有開啟時不再輪詢診斷與資源讀數，Discord 預覽只在該設定頁開啟時更新，背景與閒置時更省電。</li><li>封面快取改為相同封面只存一份，並以縮圖顯示列表；全屏封面仍使用原圖。封面快取上限 200 MB，超過時自動清除最舊的快取。</li><li>解碼快取設上限 512 MB，超過時自動清除最舊的檔案，播放中的檔案會保留；被清除的歌曲下次播放時會重新解碼。</li><li>ui_V2 選取多張專輯後可拖動標題將整批專輯一併換位；拖動時其他專輯會摺疊成標題卡疊起，放下後整批展開。</li><li>ui_V2「歌手」分類的組別封面改為拼圖顯示，與播放清單封面相同：以首四張不同封面拼合，只有一張不同封面時全幅顯示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>Windows 音量混音程式正確顯示「Music Player」名稱與程式圖示，只顯示一項；切歌、暫停再播或切換輸出裝置後亦不會變回其他名稱。</li><li>迷你播放器關閉或展開返回主視窗後，底部迷你播放器按鈕與設定開關會正確回復未開啟狀態，不再保持亮起。</li><li>歌曲行封面上的播放按鈕改為跟隨封面定位，介面調整後不再偏移。</li><li>拖動歌曲時保持原本歌曲行外觀，不再縮小；多選拖動的下層只露出卡片邊緣，不再重疊文字。拖動單張專輯時只顯示標題卡，不再出現重疊標題。</li><li>按住 Shift 點按第三首歌曲或第三張專輯時，中間的歌曲與專輯會一併選取；點按封面後選取起點不會被清除。</li><li>將檔案或資料夾拖入音樂庫時，歌曲會插入放下位置，不再一律排到最底；ui_V2 以整張專輯為單位對齊插入位置，插入線橫跨專輯組並顯示於組與組之間。拖放提示框邊界改為貼合清單可見範圍，上下不再超出畫面。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.22</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>效能改善：設定頁沒有開啟時不再輪詢診斷與資源讀數，Discord 預覽只在該設定頁開啟時更新，背景與閒置時更省電。</li><li>封面快取改為相同封面只存一份，並以縮圖顯示列表；全屏封面仍使用原圖。封面快取上限 200 MB，超過時自動清除最舊的快取。</li><li>解碼快取設上限 512 MB，超過時自動清除最舊的檔案，播放中的檔案會保留；被清除的歌曲下次播放時會重新解碼。</li><li>ui_V2 選取多張專輯後可拖動標題將整批專輯一併換位；拖動時其他專輯會摺疊成標題卡疊起，放下後整批展開。</li><li>ui_V2「歌手」分類的組別封面改為拼圖顯示，與播放清單封面相同：以首四張不同封面拼合，只有一張不同封面時全幅顯示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>Windows 音量混音程式正確顯示「Music Player」名稱與程式圖示，只顯示一項；切歌、暫停再播或切換輸出裝置後亦不會變回其他名稱。</li><li>迷你播放器關閉或展開返回主視窗後，底部迷你播放器按鈕與設定開關會正確回復未開啟狀態，不再保持亮起。</li><li>歌曲行封面上的播放按鈕改為跟隨封面定位，介面調整後不再偏移。</li><li>拖動歌曲時保持原本歌曲行外觀，不再縮小；多選拖動的下層只露出卡片邊緣，不再重疊文字。拖動單張專輯時只顯示標題卡，不再出現重疊標題。</li><li>按住 Shift 點按第三首歌曲或第三張專輯時，中間的歌曲與專輯會一併選取；點按封面後選取起點不會被清除。</li><li>將檔案或資料夾拖入音樂庫時，歌曲會插入放下位置，不再一律排到最底；ui_V2 以整張專輯為單位對齊插入位置，插入線橫跨專輯組並顯示於組與組之間。拖放提示框邊界改為貼合清單可見範圍，上下不再超出畫面。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.21</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>媒體鍵改由 Windows 系統按目前播放的工作階段分派，不再全域佔用鍵盤與耳機的媒體鍵；其他程式播放時，媒體鍵會派給該程式。鎖屏與音量彈窗會顯示目前歌曲、歌手、專輯、封面與進度，並可直接控制播放。</li><li>更新安裝完成並重新開啟後，畫面底部會顯示通知，提示已更新至新版本。</li><li>拖動歌曲摺疊改為原本歌曲行疊起並逐層錯開，下層半透明、頂層實心，由下至上摺疊；第二版介面拖動專輯時疊起專輯標題。</li><li>第二版介面可先選取一張專輯，再按住 Shift 點按歌曲或另一張專輯，選取兩者之間全部歌曲。</li><li>拖動摺疊與還原的動畫更順滑，拖動期間畫面跟手更穩定。</li><li>搜尋欄下的按鈕改為分類：全部、歌手、專輯。點按「歌手」會將同一歌手的歌曲排在一起，點按「專輯」會按專輯排列、同一歌手的專輯相連，不同專輯不會合併，沒有歌手或專輯標籤的歌曲排在最後；第二版介面點按「歌手」會以歌手為一組顯示。分類次序跟隨目前的排序設定，搜尋欄仍可使用。</li><li>每次切換排序或分類後，列表會返回頂部，不再跟隨目前歌曲的位置。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.20</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌名或歌手為繁體字時，簡體歌詞會在顯示時自動轉為繁體；歌名為簡體字時維持原文。快取、歌詞檔案與編輯器保留原文。</li><li>主清單捲軸滑塊加長加粗，歌曲多時也容易拖動。</li><li>搜尋欄下新增範圍篩選，可選全部、歌名、歌手或專輯。</li><li>播放清單自動封面改為以首四張不同封面拼圖顯示；同一專輯的相同封面不再重複佔據拼圖位置。</li><li>停用瀏覽器原生尋找快捷鍵，搜尋一律使用播放器內的搜尋欄。</li><li>「設定 → 播放」新增播放清單匯出與匯入，可備份自訂播放清單並在換機或重裝後還原；匯入時同名清單合併，缺失檔案會略過並報告。</li><li>拖動歌曲調整次序時，被拖起的歌曲會摺疊成緊湊卡片，放開後還原；拖動專輯時只保留專輯標題，放開後整張專輯展開還原；多選歌曲可成批拖動，拖動時疊起並顯示首數，放開後成批搬到新位置。第一版介面拖動排序不再顯示插入橫線。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.19</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自訂播放清單可直接加入歌曲：在播放清單頁點按「加入歌曲」，或將檔案、整個資料夾拖放到播放清單頁，歌曲會同時加入音樂庫與該播放清單；每個播放清單分開計算歌曲數目，加入時不會重複。</li><li>頂欄右邊的導航、重新整理、設定及視窗按鈕縮小。</li><li>切換播放裝置移至「設定 → 聲音」，底部播放欄不再顯示裝置按鈕。</li><li>拖放歌曲或資料夾時會顯示插入位置，歌曲會加入放開滑鼠的位置，不再一律排到最後；放在標題或空白位置則加到最後。拖放及拖動排序的插入位置以橫線顯示，並會平滑滑動到新位置。</li><li>「設定 → 播放」新增「自動掃描已加入資料夾」開關，預設關閉：關閉時啟動、重新整理及資料夾內容變更都不會自動加入新歌曲，只在點按加入或拖放時加入。</li><li>捲軸滑塊加長加粗，歌曲較多時亦容易拖動；滑鼠停留及拖動時會平滑變闊。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，將指標停留在清單頂部或底部邊緣會持續自動捲動；放開後清單不再閃爍。</li><li>搜尋欄及文字輸入欄不再顯示建議詞或先前輸入的內容。</li><li>清除單首歌曲不再令整個清單重建而卡頓；「全部歌曲」的移除寫明為「從音樂庫移除」，播放清單內則只從該清單移除。</li><li>播放清單自訂圖片、應用程式圖標、視窗大小與位置會保留；啟動時不再先閃現預設主題。</li><li>舊編碼歌詞檔可正確讀取；拖放同一批檔案不再重複掃描。</li><li>Windows 音量混音程式不再重複顯示本程式，名稱與圖標亦不再變換。</li><li>全面檢查修復：播放清單移除歌曲後重開不再復活；歌詞編輯與搜尋不再套用到切換後的歌曲；隨機播放時新增至佇列的歌曲不再消失；接下來播放清單切歌或暫停時不再跳回頂部；設定還原不再遺失自訂均衡器與 Discord 設定，開機不再自動開啟迷你播放器；重新整理會同步已刪除的歌曲。</li></ul></div></div></div>
@@ -2322,14 +2347,12 @@
          （存 track id，唔存 index——歌單增刪 / 排序令 index 移位都唔會
          亂），之後下一首 / 上一首 / 播完只沿佇列行，唔再每次隨機揀。
          queuePos 係目前歌曲喺佇列入面嘅位置；queueBaseIds 係洗牌前
-         嘅原本次序（目前歌單）；recentlyPlayedIds 記最近播過嘅歌，
-         洗牌時避開佢哋擠喺前面。 */
+         嘅原本次序（目前歌單）。 */
       var playQueueIds = [];
       var queuePos = -1;
       var queueBaseIds = [];
       var queueBasePlaylistId = null;
       var queueDirty = false;   // 接下來清單未顯示嗰陣唔 render，開頁先補
-      var recentlyPlayedIds = [];
       var lyricOffset = 0;
       var activeLine = -1;
       var lyricSyncPending = false; // 歌詞頁唔可見期間跳過繪製，返嚟先一次過定位
@@ -2814,7 +2837,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.24";
+      var MP_UI_VERSION = "1.0.25";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -8499,14 +8522,16 @@
          嗰首。開隨機 + 循環關閉係無限隨機：佇列播到尾（自動切歌
          定手動按下一首都一樣）就自動重新洗牌生成新佇列繼續播，唔會
          停、亦唔會繞返去舊佇列頭；新佇列第一首唔會係啱啱播完嗰首，
-         歌手間隔同最近播過排後照樣生效。閂隨機 + 循環關閉先至播到
+         歌手間隔照樣生效。閂隨機 + 循環關閉先至播到
          歌單尾自動停（手動按下一首繞返去第一首，同舊版一致）。
          上一首：播咗超過 3 秒先重播目前嗰首，否則退返佇列上一個
          位置；開隨機 + 循環關閉去到佇列頭就重播目前嗰首（唔保留
          上一輪佇列歷史，唔跳返去上一輪），其餘情況去到頭繞去尾，
          唔隨機跳。
-         洗牌質素：加權隨機令最近播過嘅歌傾向排後啲，再做幾輪
-         交換修復，盡量唔好連續兩首同一歌手。 */
+         洗牌質素：真隨機排列（v1.0.25 起，舊版逐首揀剩最多歌
+         嘅歌手令頭兩位歌手佔晒前段），唔再將最近播過嘅歌推後
+         （用戶要求試下純隨機），相鄰同一歌手交換修復，盡量唔
+         連續同一歌手。 */
       function trackIndexById(id){
         for(var i = 0; i < tracks.length; i++) if(tracks[i].id === id) return i;
         return -1;
@@ -8535,108 +8560,99 @@
          做新佇列第一首（唔好即刻重播），而且第一首盡量同佢唔同
          歌手，令歌手間隔跨埋兩輪佇列嘅交界都成立。 */
       function shuffleIds(ids, keepFirstId, avoidFirstId){
-        /* 效能（1010 首實測 lag）：舊版逐首砌佇列嗰陣，每一步都
-           重新數一次每位歌手剩幾多首、filter 成個 remaining、再
-           sort 一次，而且 sort 比較入面每次都用 trackById 線性掃描
-           成個歌庫查歌手——總複雜度去到 O(n² log n) 兼每步 O(n)
-           次線性查找，1010 首撳隨機就卡一陣。
-           新版：歌手先一次過建 Map 查表；歌曲按歌手分桶、桶內按
-           加權隨機 key 排一次；之後用 max-heap（剩得最多歌嘅歌手
-           優先、同分睇下一首 key）逐首揀，每首 O(log 歌手數)。
-           整體 O(n log n)，1010 首都係即刻完成，洗牌質素不變：
-           唔連續同一歌手（冇得揀先例外）、最近播過傾向排後。 */
+        /* v1.0.25 修「點洗都淨係得同一歌手」：舊版用 max-heap，
+           每一步揀剩最多歌嗰位歌手（避開上一位），結果唔係隨機
+           ——歌最多嗰兩位歌手會 A B A B 輪住佔晒佇列前段好耐，
+           細歌手嘅歌排到接近尾先出現，聽落就係來來去去同一
+           歌手。新版真隨機：每首歌派一個隨機 key 排序，係均勻
+           隨機排列，各歌手按自己歌數比例散佈成條佇列；之後再
+           做相鄰修復，連續兩首同一歌手就同後面隨機一首交換
+           （交換唔可以喺新位置製造新嘅連續），盡量唔連續同
+           歌手，但唔再為咗分散而犧牲隨機性；最近播過唔再加
+           罰分推後，純隨機。整體 O(n log n)，修復每處衝突最多試
+           96 個隨機位置再線性掃一次，大歌庫都即刻完成。 */
+        function primaryArtist(raw){
+          /* 歌手欄可能係「A feat. B」「A/B」「A & B」：攞主歌手
+             做相鄰判定，唔好 A 唱完即刻又 A feat. B 當唔同人。 */
+          var a = String(raw || "").trim().toLowerCase();
+          a = a.split(/\s+(?:feat\.?|ft\.?|featuring)\s+/)[0];
+          a = a.split(/[\/&、,;+×]/)[0].trim();
+          return a;
+        }
         var artistById = {};
-        tracks.forEach(function(t){ artistById[t.id] = String(t.artist || "").trim().toLowerCase(); });
+        tracks.forEach(function(t){ artistById[t.id] = primaryArtist(t.artist); });
         function artistOf(id){ return artistById[id] || ""; }
-        var recentRank = {};
-        recentlyPlayedIds.forEach(function(id, i){ if(recentRank[id] == null) recentRank[id] = i; });
         var rest = ids.filter(function(id){ return id !== keepFirstId; });
         /* 無限隨機自動重新洗牌：啱啱播完嗰首先抽起，洗完其餘先至
-           插返去近尾、唔同歌手鄰居嘅位置——保證唔做新佇列第一首，
-           亦唔會啱啱播完好快又出現。得一首歌嗰陣冇得避，照播。 */
+           隨機插返去唔同歌手鄰居嘅位置——淨保證唔做新佇列第一首
+           即刻重播，唔再推去近尾。得一首歌嗰陣冇得避，照播。 */
         var insertLaterId = null;
         if(avoidFirstId && rest.length > 1 && rest.indexOf(avoidFirstId) >= 0){
           insertLaterId = avoidFirstId;
           rest = rest.filter(function(id){ return id !== avoidFirstId; });
         }
-        var bucketsByArtist = {};
-        rest.forEach(function(id){
-          var r = recentRank[id];
-          /* 最近播過嘅歌加罰分（越近罰得越重），令佢哋傾向排後，
-             唔好啱啱播完又擠喺佇列前面。 */
-          var penalty = r != null ? 0.45 * (1 - Math.min(r, 40) / 40) : 0;
-          var a = artistOf(id);
-          if(!bucketsByArtist[a]) bucketsByArtist[a] = { artist: a, items: [], pos: 0 };
-          bucketsByArtist[a].items.push({ id: id, key: Math.random() + penalty });
+        var items = rest.map(function(id){
+          return { id: id, key: Math.random() };
         });
-        var heap = Object.keys(bucketsByArtist).map(function(a){
-          var b = bucketsByArtist[a];
-          b.items.sort(function(x, y){ return x.key - y.key; });
-          return b;
-        });
-        function bucketLeft(b){ return b.items.length - b.pos; }
-        function bucketBefore(a, b){
-          var la = bucketLeft(a), lb = bucketLeft(b);
-          if(la !== lb) return la > lb;
-          return a.items[a.pos].key < b.items[b.pos].key;
-        }
-        function heapPush(b){
-          heap.push(b);
-          var i = heap.length - 1;
-          while(i > 0){
-            var parent = (i - 1) >> 1;
-            if(!bucketBefore(heap[i], heap[parent])) break;
-            var tmp = heap[i]; heap[i] = heap[parent]; heap[parent] = tmp;
-            i = parent;
+        items.sort(function(x, y){ return x.key - y.key; });
+        var seq = (keepFirstId ? [keepFirstId] : []).concat(items.map(function(x){ return x.id; }));
+        /* 相鄰修復：連續同一歌手就交換走。成條佇列得一位歌手
+           （例如成個清單都係同一歌手）冇得避，跳過唔白做。 */
+        var distinct = {};
+        seq.forEach(function(id){ var a = artistOf(id); if(a) distinct[a] = 1; });
+        if(Object.keys(distinct).length > 1){
+          var firstMovable = keepFirstId ? 1 : 0;
+          function artistAtAfterSwap(pos, i, j){
+            if(pos === i) return artistOf(seq[j]);
+            if(pos === j) return artistOf(seq[i]);
+            return artistOf(seq[pos]);
           }
-        }
-        function heapPop(){
-          var top = heap[0];
-          var last = heap.pop();
-          if(heap.length){
-            heap[0] = last;
-            var i = 0;
-            for(;;){
-              var l = i * 2 + 1, r = l + 1, best = i;
-              if(l < heap.length && bucketBefore(heap[l], heap[best])) best = l;
-              if(r < heap.length && bucketBefore(heap[r], heap[best])) best = r;
-              if(best === i) break;
-              var tmp = heap[i]; heap[i] = heap[best]; heap[best] = tmp;
-              i = best;
+          function swapKeepsClean(i, j){
+            var spots = [i - 1, i, i + 1, j - 1, j, j + 1];
+            for(var k = 0; k < spots.length; k++){
+              var pos = spots[k];
+              if(pos <= 0 || pos >= seq.length) continue;
+              var a = artistAtAfterSwap(pos, i, j);
+              if(a && a === artistAtAfterSwap(pos - 1, i, j)) return false;
+            }
+            return true;
+          }
+          for(var i = 1; i < seq.length; i++){
+            var cur = artistOf(seq[i]);
+            if(!cur || cur !== artistOf(seq[i - 1])) continue;
+            var found = -1;
+            for(var attempt = 0; attempt < 96 && seq.length - firstMovable > 1; attempt++){
+              var j = firstMovable + Math.floor(Math.random() * (seq.length - firstMovable));
+              if(j === i || artistOf(seq[j]) === cur) continue;
+              if(swapKeepsClean(i, j)){ found = j; break; }
+            }
+            if(found < 0){
+              for(var j2 = firstMovable; j2 < seq.length; j2++){
+                if(j2 === i || artistOf(seq[j2]) === cur) continue;
+                if(swapKeepsClean(i, j2)){ found = j2; break; }
+              }
+            }
+            if(found >= 0){
+              var tmp = seq[i]; seq[i] = seq[found]; seq[found] = tmp;
             }
           }
-          return top;
-        }
-        /* 逐桶入 heap，O(歌手數 log 歌手數)。 */
-        var initial = heap; heap = [];
-        initial.forEach(heapPush);
-        var seq = keepFirstId ? [keepFirstId] : [];
-        var lastArtist = keepFirstId ? artistOf(keepFirstId)
-          : (avoidFirstId ? artistOf(avoidFirstId) : "");
-        var remainingCount = rest.length;
-        while(remainingCount > 0){
-          var bucket = heapPop();
-          var held = null;
-          if(lastArtist && bucket.artist === lastArtist && heap.length){
-            /* 唔連續同一歌手：拎第二多嗰桶，呢桶放返入 heap。
-               未知歌手（""）唔受限制，同舊版一致。 */
-            held = bucket;
-            bucket = heapPop();
-          }
-          var pick = bucket.items[bucket.pos++];
-          seq.push(pick.id);
-          lastArtist = bucket.artist;
-          remainingCount--;
-          if(bucketLeft(bucket) > 0) heapPush(bucket);
-          if(held) heapPush(held);
         }
         if(insertLaterId){
           var avoidArtist = artistOf(insertLaterId);
+          function cleanInsertAt(pos){
+            var prevArtist = artistOf(seq[pos - 1]);
+            var nextArtist = pos < seq.length ? artistOf(seq[pos]) : null;
+            return prevArtist !== avoidArtist && nextArtist !== avoidArtist;
+          }
           var insertAt = seq.length;
-          for(var i = seq.length; i >= 1; i--){
-            var prevArtist = artistOf(seq[i - 1]);
-            var nextArtist = i < seq.length ? artistOf(seq[i]) : null;
-            if(prevArtist !== avoidArtist && nextArtist !== avoidArtist){ insertAt = i; break; }
+          for(var attempt2 = 0; attempt2 < 96; attempt2++){
+            var pos2 = 1 + Math.floor(Math.random() * seq.length);
+            if(cleanInsertAt(pos2)){ insertAt = pos2; break; }
+          }
+          if(insertAt === seq.length && !cleanInsertAt(insertAt)){
+            for(var i2 = 1; i2 <= seq.length; i2++){
+              if(cleanInsertAt(i2)){ insertAt = i2; break; }
+            }
           }
           seq.splice(insertAt, 0, insertLaterId);
         }
@@ -8655,9 +8671,8 @@
       }
       /* 開隨機 + 循環關閉 = 無限隨機：佇列播到尾就用同一批歌
          重新洗牌生成新佇列繼續播，唔停、唔繞返去舊佇列頭。
-         新佇列第一首避開啱啱播完嗰首（avoidFirstId），最近播過
-         排後同歌手間隔照樣生效——recentlyPlayedIds 喺呢一刻頭位
-         就係啱啱播完嗰首，罰分最重，本身已經傾向將佢排後。
+         新佇列第一首避開啱啱播完嗰首（avoidFirstId），歌手間隔
+         照樣生效；最近播過唔再推後，純隨機。
          歌單得一首歌嗰陣冇得避，新佇列就係嗰首，重播落去。 */
       function reshuffleQueueForNextCycle(){
         syncShuffleQueue();
@@ -8830,11 +8845,10 @@
            之後再單擊另一首就兩行同時有框。 */
         selectTrack(i);
         var tr = tracks[i];
-        /* 記低最近播過（洗牌避開佢哋擠前面）；開咗隨機就將佇列位置
+        /* 開咗隨機就將佇列位置
            對準呢首——經下一首 / 上一首嚟嘅，位置自然跟住行；用戶
            自己雙擊揀另一首嘅，就由嗰首喺佇列嘅位置繼續行；揀嘅歌
            唔喺佇列入面（例如第二個清單），就以佢做起點重新洗牌。 */
-        recentlyPlayedIds = [tr.id].concat(recentlyPlayedIds.filter(function(x){ return x !== tr.id; })).slice(0, 50);
         if(shuffle){
           syncShuffleQueue();
           var qp = playQueueIds.indexOf(tr.id);
@@ -9495,15 +9509,46 @@
          載入 / 中途先入歌詞頁嗰陣，先閃一下最頂，之後 snap 去
          唱緊嗰句（跟隨開住先會；關住就停喺最頂俾用戶自己捲）。
          純文字歌詞冇自動捲動，就停喺最頂。 */
+      var lyricResetGen = 0;
       function resetLyricsScrollToTop(){
         if(lyricScrollRaf){ cancelAnimationFrame(lyricScrollRaf); lyricScrollRaf = null; }
         var box = $("lyricBox");
         if(box) box.scrollTop = 0;
+        /* 外層 .np-body 本身都可以捲（內容高過可見範圍嗰陣），
+           佢停留喺上一首位置一樣會令新歌詞唔喺最頂；歌詞頁
+           顯示緊嗰陣一併歸零。唔喺歌詞頁就唔郁，免得影響
+           「接下來播放」嗰邊嘅導航位置還原。 */
+        var pane = $("paneLyrics");
+        if(pane && pane.classList.contains("active")){
+          var nb = document.querySelector(".np-body");
+          if(nb) nb.scrollTop = 0;
+        }
         activeLine = -1;
         lyricSyncPending = false;
+        /* 版面計完之後再歸零一次保險：換內容嗰刻同步歸零，
+           之後封面載入 / 字體 / 高度變化觸發嘅版面調整仍可能
+           將捲動推返去。下一幀（用戶未及自己捲）再歸零，
+           generation guard 防快速切歌俾舊嗰次覆寫新歌位置；
+           同步歌詞跟隨捲動喺呢之後先接手，唔受影響。 */
+        var gen = ++lyricResetGen;
+        requestAnimationFrame(function(){
+          if(gen !== lyricResetGen) return;
+          var b = $("lyricBox");
+          /* 同步歌詞跟隨捲動可能已經接手定位，唔好再拉返去頂；
+             淨係純文字 / 未有歌詞嗰陣先需要呢下保險歸零。 */
+          var tr = tracks[current];
+          if(tr && tr.lyrics && tr.lyrics.type === "synced") return;
+          if(b) b.scrollTop = 0;
+          var pn = $("paneLyrics");
+          if(pn && pn.classList.contains("active")){
+            var n = document.querySelector(".np-body");
+            if(n) n.scrollTop = 0;
+          }
+        });
       }
       function clearLyricsView(statusMsg){
         resetLyricsScrollToTop();
+        $("lyricBox").classList.remove("plain");
         $("lyricBox").innerHTML = "";
         var d = document.createElement("div");
         d.className = "empty";
@@ -9526,6 +9571,7 @@
         /* 新歌 / 歌詞遲載入：先去返最一開頭（取消舊捲動動畫 +
            scrollTop 歸零），同步歌詞之後先由跟隨捲動接手。 */
         resetLyricsScrollToTop();
+        box.classList.toggle("plain", lyr.type !== "synced");
         box.innerHTML = "";
         $("lyricStatus").textContent = "";
         $("offsetRow").style.display = lyr.type === "synced" ? "flex" : "none";
@@ -11025,7 +11071,7 @@
         tracks.forEach(function(tr){ if(tr.url && tr.url.indexOf("blob:") === 0) URL.revokeObjectURL(tr.url); if(tr.cover && !tr.coverIsFolder && tr.cover.indexOf("blob:") === 0) URL.revokeObjectURL(tr.cover); });
         lyricFetchSeq++;
         tracks = []; current = -1; selected = -1; lastTapIdx = -1; multiSelIds.clear(); setMultiAnchor(null); manualQueueIds = [];
-        playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1; recentlyPlayedIds = [];
+        playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1;
         playlists.forEach(function(p){ p.trackIds = []; });
         audio.pause(); audio.removeAttribute("src"); audio.load();
         updateNowPlaying(); clearLyricsView("");
