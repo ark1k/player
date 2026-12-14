@@ -88,8 +88,8 @@
       body.ui-v2 .album-head{cursor:grab;touch-action:none}
       .track-list li.album-group.drag-row{position:relative;z-index:6}
       .track-list li.album-group.drag-row .album-head{background:var(--surface-3);box-shadow:0 14px 34px rgba(0,0,0,.4);border-radius:12px}
-      .track-list li.album-group.drag-shift{transition:transform .3s var(--ease-out)}
-      .track-list li.album-group.drag-settle{transition:transform .22s var(--ease-out)}
+      .track-list li.album-group.drag-shift{transition:transform calc(.28s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.album-group.drag-settle{transition:transform calc(.22s/var(--anim-f,1)) var(--ease-out)}
       .album-head-title{font-size:15.5px;font-weight:800;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
       .album-head-count{font-size:12px;color:var(--text-faint);flex:0 0 auto}
       .album-body{display:flex;gap:16px;align-items:flex-start;padding:12px 8px 4px}
@@ -314,7 +314,7 @@
       }
       .search-input::placeholder{color:var(--text-faint)}
       .search-input:focus{border-color:var(--accent)}
-      /* v1.0.20 搜尋篩選：全部 / 歌名 / 歌手 / 專輯 */
+      /* v1.0.20 搜尋篩選，v1.0.21 改分類掣：全部 / 歌手 / 專輯 */
       .search-filters{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 10px}
       .search-chip{height:30px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:600;background:var(--surface-2);border:1px solid var(--border);color:var(--text-dim);cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
       .search-chip:hover{background:var(--surface-3);color:var(--text)}
@@ -419,13 +419,13 @@
       .drag-handle svg{width:15px;height:22px;pointer-events:none}
       /* Whole-row drag: the grabbed row follows the pointer while the other
          rows glide out of the way (transforms + transition = FLIP feel). */
-      .track-list li.drag-row{z-index:6}
+      .track-list li.drag-row{z-index:6;will-change:transform}
       .track-list li.drag-row .track-item{
         background:var(--surface-3);border-color:var(--accent);
         box-shadow:0 16px 34px rgba(0,0,0,.45);cursor:grabbing;
       }
-      .track-list li.drag-shift{transition:transform .3s var(--ease-out)}
-      .track-list li.drag-settle{transition:transform .22s var(--ease-out)}
+      .track-list li.drag-shift{transition:transform calc(.28s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.drag-settle{transition:transform calc(.22s/var(--anim-f,1)) var(--ease-out)}
       /* v1.0.20 拖起摺疊：拉起嗰陣單曲成行摺埋做一張實心
          緊湊卡，多選下面露出兩層虛線邊（疊起嚟嘅樣）加首數
          徽章；ui_V2 專輯就淨係拉住標題嗰舊（冇疊邊、冇徽章，
@@ -433,12 +433,13 @@
          摺疊同還原都有 motion。原位槽位高度由 JS 鎖住，
          落點計算按摺疊後嘅標題高度讓開。 */
       .track-list li .track-item{position:relative;z-index:0;
-        transition:background .12s ease,border-color .12s ease,box-shadow .12s ease,
-          min-height calc(.22s/var(--anim-f,1)) var(--ease-out),padding calc(.22s/var(--anim-f,1)) var(--ease-out)}
-      .track-list li .t-thumb,.track-list li .t-thumb-fallback{
-        transition:width calc(.22s/var(--anim-f,1)) var(--ease-out),height calc(.22s/var(--anim-f,1)) var(--ease-out)}
+        transition:background .12s ease,border-color .12s ease,
+          transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
       .track-list li .t-artist{max-height:22px;
-        transition:opacity calc(.18s/var(--anim-f,1)) ease,max-height calc(.22s/var(--anim-f,1)) var(--ease-out)}
+        transition:opacity calc(.18s/var(--anim-f,1)) ease}
+      .track-list li .t-thumb,.track-list li .t-thumb-fallback{
+        transform-origin:0 50%;transition:transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li .t-meta{transition:transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
       .track-list li .t-album,.track-list li .t-fmt,.track-list li .t-dur,.track-list li .eq{
         transition:opacity calc(.18s/var(--anim-f,1)) ease}
       .track-list li>.t-icon-btn,.track-list li>.row-play-btn{
@@ -450,31 +451,37 @@
       .track-list li.drag-collapsed .t-dur,.track-list li.drag-collapsed .eq{opacity:0}
       .track-list li.drag-collapsed>.t-icon-btn,.track-list li.drag-collapsed>.row-play-btn{
         opacity:0 !important;pointer-events:none;transform:scale(.7)}
-      /* 疊邊：頂卡實心（.track-item 本身），下面兩張虛線邊卡
-         逐層收窄、向下露出少少。偽元素常駐但透明，摺疊嗰陣
-         先淡入滑出，還原嗰陣收返。 */
-      .track-list li .track-item::before,.track-list li .track-item::after{
-        content:"";position:absolute;left:7px;right:7px;top:0;height:100%;z-index:-1;
-        border:1.5px dashed var(--text-faint);border-radius:14px;opacity:0;pointer-events:none;
+      /* 疊起（v1.0.21 再調整）：唔再用虛線，改用原本歌曲行
+         嘅複製行半透明疊喺頂卡下面（頂卡實心），逐層向下錯開露出
+         封面同歌名，唔會疊到太埋睇唔到。摺疊由下至上：
+         最底嗰層先滑入疊，逐層向上收；還原就反方向收返。
+         複製行由 JS 砌（collapseDragEl），純視覺、唔可撳。 */
+      .drag-stack-clone{
+        position:absolute;top:0;z-index:-1;pointer-events:none;overflow:hidden;
+        background:var(--surface-3);border:1px solid var(--border);border-radius:14px;
+        box-shadow:0 12px 26px rgba(0,0,0,.38);
+        transform-origin:50% 100%;contain:layout paint style;will-change:transform,opacity;
         transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
-      .track-list li .track-item::after{left:14px;right:14px}
-      .track-list li.drag-stack .track-item::before{opacity:.75;transform:translateY(5px)}
-      .track-list li.drag-stack .track-item::after{opacity:.45;transform:translateY(10px)}
+      .drag-stack-clone .track-item{width:100%;height:100%;min-height:0;pointer-events:none}
+      .track-list li.drag-collapsed .track-item{transform-origin:50% 100%}
+      /* ui_V2 專輯疊起淨係疊標題：標題複製層半透明錯開露出（頂層實心）。 */
+      .album-title-stack-clone{
+        position:absolute;left:0;top:0;z-index:-1;pointer-events:none;overflow:hidden;
+        background:var(--surface-3);border-radius:12px;box-shadow:0 12px 26px rgba(0,0,0,.38);
+        transform-origin:50% 100%;contain:layout paint style;will-change:transform,opacity;
+        transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
       .drag-count-badge{
         position:absolute;top:0;right:0;z-index:8;min-width:24px;height:24px;padding:0 7px;
         display:flex;align-items:center;justify-content:center;border-radius:999px;
         background:var(--surface-3);color:var(--text);border:1px solid var(--border);
         font-size:12.5px;font-weight:800;line-height:1;
-        box-shadow:0 6px 16px rgba(0,0,0,.4);pointer-events:none;
+        box-shadow:0 6px 16px rgba(0,0,0,.4);pointer-events:none;will-change:transform,opacity;
         animation:dragBadgeIn calc(.24s/var(--anim-f,1)) var(--ease-out) both}
       @keyframes dragBadgeIn{from{opacity:0;transform:scale(.5) translateY(4px)}to{opacity:1;transform:scale(1)}}
       /* 多選入面其他歌：摺入疊入面，淡出縮細，放低搬到新位先還原。 */
-      .track-list li.drag-folded-away{opacity:0;pointer-events:none;
+      .track-list li.drag-folded-away{opacity:0;pointer-events:none;transform-origin:50% 0;
         transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
-      .track-list li.drag-folded-away .track-item{transform:scale(.96)}
-      .track-list li .track-item{transition:background .12s ease,border-color .12s ease,box-shadow .12s ease,
-          min-height calc(.22s/var(--anim-f,1)) var(--ease-out),padding calc(.22s/var(--anim-f,1)) var(--ease-out),
-          transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.drag-folded-away .track-item{transform:scale(.97)}
       /* 專輯成組摺疊：畀個 motion 之後淨係拉住標題嗰舊——
          封面同逐首歌成個 body 高度收埋到 0（JS 量度實際高度
          再過渡，唔係淨淡出留住成個空位），標題卡跟住指標行，
@@ -482,16 +489,18 @@
          展開返曬出嚟，其他專輯同步滑去展開後嘅位置，
          摺疊同還原都跟動畫速度，關動畫即時到位。 */
       .track-list li.album-group .album-head{position:relative;z-index:0;
-        transition:background .15s ease,box-shadow .2s ease,border-radius .2s ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
-      .track-list li.album-group .album-body{box-sizing:border-box;
-        transition:height calc(.24s/var(--anim-f,1)) var(--ease-out),padding calc(.24s/var(--anim-f,1)) var(--ease-out),
-          opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out),visibility 0s}
+        transition:transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      /* 專輯 body 摺疊唔再過渡 height（成組逐幀排版係 v2 lag
+         主因）：JS 將 body 轉 absolute 疊喺標題下面，淨用
+         transform scaleY + opacity 摺入標題，合成器處理，
+         唔使逐幀 layout / paint 成張專輯。 */
+      .track-list li.album-group .album-body{box-sizing:border-box;transform-origin:50% 0;
+        transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out),visibility 0s}
       .track-list li.album-group.drag-collapsed .album-head{transform:scale(.995)}
       .track-list li.album-group.drag-collapsed .album-body{
-        opacity:0;visibility:hidden;padding-top:0;padding-bottom:0;
-        transform:translateY(-8px) scale(.985);pointer-events:none;
-        transition:height calc(.24s/var(--anim-f,1)) var(--ease-out),padding calc(.24s/var(--anim-f,1)) var(--ease-out),
-          opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out),
+        opacity:0;visibility:hidden;will-change:transform,opacity;
+        transform:translateY(-6px) scaleY(.02);pointer-events:none;
+        transition:opacity calc(.18s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out),
           visibility 0s linear calc(.2s/var(--anim-f,1))}
       body.reordering{user-select:none;-webkit-user-select:none}
       body.reordering *{cursor:grabbing !important}
@@ -1124,10 +1133,10 @@
         background:linear-gradient(90deg,var(--accent),#fff 50%,var(--accent));
         box-shadow:0 0 0 1px rgba(255,255,255,.75),0 0 14px var(--accent),0 3px 12px rgba(0,0,0,.5);
         pointer-events:none;opacity:0;visibility:hidden;
-        transition:transform calc(.16s/var(--anim-f,1)) var(--ease-out),width calc(.16s/var(--anim-f,1)) var(--ease-out),opacity calc(.14s/var(--anim-f,1)) ease,visibility 0s linear calc(.14s/var(--anim-f,1));
-        will-change:transform,width;
+        transition:transform calc(.16s/var(--anim-f,1)) var(--ease-out),opacity calc(.14s/var(--anim-f,1)) ease,visibility 0s linear calc(.14s/var(--anim-f,1));
+        will-change:transform,opacity;
       }
-      #dropInsertLine.show{opacity:1;visibility:visible;transition:transform calc(.16s/var(--anim-f,1)) var(--ease-out),width calc(.16s/var(--anim-f,1)) var(--ease-out),opacity calc(.14s/var(--anim-f,1)) ease}
+      #dropInsertLine.show{opacity:1;visibility:visible;transition:transform calc(.16s/var(--anim-f,1)) var(--ease-out),opacity calc(.14s/var(--anim-f,1)) ease}
       #dropInsertLine.snap{transition:none !important}
       #dropInsertLine.same{opacity:.35}
       #dropInsertLine::before,#dropInsertLine::after{
@@ -1832,9 +1841,10 @@
               <div class="set-pane" id="pane-changelog">
                 <div class="set-subhead">更新日誌</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
+                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.21</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>媒體鍵改由 Windows 系統按目前播放的工作階段分派，不再全域佔用鍵盤與耳機的媒體鍵；其他程式播放時，媒體鍵會派給該程式。鎖屏與音量彈窗會顯示目前歌曲、歌手、專輯、封面與進度，並可直接控制播放。</li><li>更新安裝完成並重新開啟後，畫面底部會顯示通知，提示已更新至新版本。</li><li>拖動歌曲摺疊改為原本歌曲行疊起並逐層錯開，下層半透明、頂層實心，由下至上摺疊；第二版介面拖動專輯時疊起專輯標題。</li><li>第二版介面可先選取一張專輯，再按住 Shift 點按歌曲或另一張專輯，選取兩者之間全部歌曲。</li><li>拖動摺疊與還原的動畫更順滑，拖動期間畫面跟手更穩定。</li><li>搜尋欄下的按鈕改為分類：全部、歌手、專輯。點按「歌手」會將同一歌手的歌曲排在一起，點按「專輯」會按專輯排列、同一歌手的專輯相連，不同專輯不會合併，沒有歌手或專輯標籤的歌曲排在最後；第二版介面點按「歌手」會以歌手為一組顯示。分類次序跟隨目前的排序設定，搜尋欄仍可使用。</li><li>每次切換排序或分類後，列表會返回頂部，不再跟隨目前歌曲的位置。</li></ul></div></div></div>
                 <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.20</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌名或歌手為繁體字時，簡體歌詞會在顯示時自動轉為繁體；歌名為簡體字時維持原文。快取、歌詞檔案與編輯器保留原文。</li><li>主清單捲軸滑塊加長加粗，歌曲多時也容易拖動。</li><li>搜尋欄下新增範圍篩選，可選全部、歌名、歌手或專輯。</li><li>播放清單自動封面改為以首四張不同封面拼圖顯示；同一專輯的相同封面不再重複佔據拼圖位置。</li><li>停用瀏覽器原生尋找快捷鍵，搜尋一律使用播放器內的搜尋欄。</li><li>「設定 → 播放」新增播放清單匯出與匯入，可備份自訂播放清單並在換機或重裝後還原；匯入時同名清單合併，缺失檔案會略過並報告。</li><li>拖動歌曲調整次序時，被拖起的歌曲會摺疊成緊湊卡片，放開後還原；拖動專輯時只保留專輯標題，放開後整張專輯展開還原；多選歌曲可成批拖動，拖動時疊起並顯示首數，放開後成批搬到新位置。第一版介面拖動排序不再顯示插入橫線。</li></ul></div></div></div>
                 <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.19</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自訂播放清單可直接加入歌曲：在播放清單頁點按「加入歌曲」，或將檔案、整個資料夾拖放到播放清單頁，歌曲會同時加入音樂庫與該播放清單；每個播放清單分開計算歌曲數目，加入時不會重複。</li><li>頂欄右邊的導航、重新整理、設定及視窗按鈕縮小。</li><li>切換播放裝置移至「設定 → 聲音」，底部播放欄不再顯示裝置按鈕。</li><li>拖放歌曲或資料夾時會顯示插入位置，歌曲會加入放開滑鼠的位置，不再一律排到最後；放在標題或空白位置則加到最後。拖放及拖動排序的插入位置以橫線顯示，並會平滑滑動到新位置。</li><li>「設定 → 播放」新增「自動掃描已加入資料夾」開關，預設關閉：關閉時啟動、重新整理及資料夾內容變更都不會自動加入新歌曲，只在點按加入或拖放時加入。</li><li>捲軸滑塊加長加粗，歌曲較多時亦容易拖動；滑鼠停留及拖動時會平滑變闊。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，將指標停留在清單頂部或底部邊緣會持續自動捲動；放開後清單不再閃爍。</li><li>搜尋欄及文字輸入欄不再顯示建議詞或先前輸入的內容。</li><li>清除單首歌曲不再令整個清單重建而卡頓；「全部歌曲」的移除寫明為「從音樂庫移除」，播放清單內則只從該清單移除。</li><li>播放清單自訂圖片、應用程式圖標、視窗大小與位置會保留；啟動時不再先閃現預設主題。</li><li>舊編碼歌詞檔可正確讀取；拖放同一批檔案不再重複掃描。</li><li>Windows 音量混音程式不再重複顯示本程式，名稱與圖標亦不再變換。</li><li>全面檢查修復：播放清單移除歌曲後重開不再復活；歌詞編輯與搜尋不再套用到切換後的歌曲；隨機播放時新增至佇列的歌曲不再消失；接下來播放清單切歌或暫停時不再跳回頂部；設定還原不再遺失自訂均衡器與 Discord 設定，開機不再自動開啟迷你播放器；重新整理會同步已刪除的歌曲。</li></ul></div></div></div>
-                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.18</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞光暈「光暈長度」改名為「光暈擴散範圍」（即光暈向外擴散的半徑），並新增「光暈持續時間」調整（0.2–3.0 秒，預設 0.9 秒），可設定新歌詞亮起時光暈維持多久才淡出；設定頁預覽會即時重播效果。</li><li>設定頁每條調整拉桿前面新增重設按鈕（↺ 圖示），一按即回復該項預設值；均衡器每個頻段亦有重設按鈕。</li><li>歌曲列表新增單擊播放按鈕：第一版介面在歌曲封面圖上、第二版介面在歌曲序號左邊，滑鼠移到該行時浮現，點按一下即播放該首；播放中的歌曲顯示暫停圖示，點按即暫停。列表其他位置維持點按一下選取、點按兩下播放。</li><li>「設定 → 診斷」的「檢查更新」移至診斷簡介下方、播放診斷上方。</li><li>點按「在線搜尋歌詞」會先清除該首歌曲的在線歌詞快取再重新搜尋；本地歌詞檔案與逐首時間偏移保留，自動搜尋維持不變。</li><li>頂部標題列縮小；Windows 音量混音程式會顯示「Music Player」名稱與程式圖示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>切換播放裝置失敗（無法建立裝置切換介面）已修復；裝置清單只在目前使用中的裝置顯示一個剔號。</li></ul></div></div></div>
+                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.18</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞光暈「光暈長度」改名為「光暈擴散範圍」（即光暈向外擴散的半徑），並新增「光暈持續時間」調整（0.2–3.0 秒，預設 0.9 秒），可設定新歌詞亮起時光暈維持多久才淡出；設定頁預覽會即時重播效果。</li><li>設定頁每條調整拉桿前面新增重設按鈕（↺ 圖示），一按即回復該項預設值；均衡器每個頻段亦有重設按鈕。</li><li>歌曲列表新增單擊播放按鈕：第一版介面在歌曲封面圖上、第二版介面在歌曲序號左邊，滑鼠移到該行時浮現，點按一下即播放該首；播放中的歌曲顯示暫停圖示，點按即暫停。列表其他位置維持點按一下選取、點按兩下播放。</li><li>「設定 → 診斷」的「檢查更新」移至診斷簡介下方、播放診斷上方。</li><li>點按「在線搜尋歌詞」會先清除該首歌曲的在線歌詞快取再重新搜尋；本地歌詞檔案與逐首時間偏移保留，自動搜尋維持不變。</li><li>頂部標題列縮小；Windows 音量混音程式會顯示「Music Player」名稱與程式圖示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>切換播放裝置失敗（無法建立裝置切換介面）已修復；裝置清單只在目前使用中的裝置顯示一個剔號。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.17</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新安裝更穩陣：安裝程式複製檔案前會等舊程式完全關閉，並先將舊程式檔案移開，避免更新期間彈出「Error opening file for writing」；安裝期間亦請勿手動重新開啟程式，完成後會自動重新開啟。</li><li>「設定 → 診斷 → 檢查更新」會一併檢查安裝完整性（程式檔案大小、必要檔案、版本一致性）；發現異常會顯示警告並提供「下載最新安裝程式」按鈕，重新安裝不會影響音樂庫與設定。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.16</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞亮起光暈強度上限提高至 200%，並新增「光暈長度」（擴散範圍）與「光暈亮度」調整，設定頁附即時預覽。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>全屏歌詞顯示範圍延伸至視窗最右邊，滑鼠移到歌詞區浮現工具的範圍亦一併延伸；較長的歌詞行不再被右邊裁走。</li><li>切換播放裝置清單恢復三項顯示（Windows 預設加各裝置）；切換後會驗證系統預設並將播放串流遷移到新裝置，失敗原因會寫入「設定 → 診斷 → 播放裝置診斷」。</li><li>日文、中文或韓文歌曲搜尋到整首英文歌詞（與原曲不符）時不再顯示，會繼續嘗試其他來源；夾雜原文、英文段落或只有幾句人聲的歌詞照常接受。</li><li>標籤全為英文的日文歌曲（例如 Kien Romance）搜尋到整首羅馬拼音歌詞時，會先繼續搜尋原文歌詞，找到原文版便優先採用；真的找不到原文版，才用回羅馬拼音版作後備。舊快取的羅馬拼音版亦會重新搜尋。</li><li>歌詞編輯器按「設為目前播放時間」後儲存，未設定時間的歌詞行不再消失；[ti:]/[ar:]/[al:] 等標籤不再當作歌詞行重複寫入，已有時間戳的行會正確保留時間。</li><li>日文、中文、韓文或英文歌曲搜尋到整首其他文字（例如泰米爾文）的歌詞時不再顯示，會繼續嘗試其他來源；舊快取入錯的歌詞亦會重新搜尋。夾雜原文或只有幾句的歌詞照常接受。</li><li>同名歌曲會再核對歌手、專輯與時長是否對得上（例如 Triple Threat），同名但歌手明顯不符的歌詞不再誤入；翻唱歌曲尋找原版歌詞的後備搜尋照常運作。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.15</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>設定加入「更新日誌」，列出每個版本的改動；最近三個版本直接展開，較舊版本點按展開。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>歌手名稱含有假名時，自動以羅馬拼音再搜尋歌詞。</li><li>在線歌詞快取改為預設開啟；之前自行關閉的會保持關閉。</li><li>羅馬拼音歌詞只在整首基本上都是拼音時才不採用，部分拼音、夾雜原文或英文段落照常接受。</li><li>歌詞時間偏移範圍由 ±10 秒放寬至 ±30 秒（每次調整 0.5 秒）。</li><li>M4A 原生解碼載入時不再顯示提示，播放失敗才提示，並在「設定 → 診斷」顯示原因。切換播放裝置不再需要授權，點選裝置即可切換（同時改 Windows 預設輸出）。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>封面圖損壞或顯示為灰色時，重新整理會自動重新讀取，或改用同一資料夾內的 cover.jpg。</li><li>清除列表中間的歌曲時，畫面不再跳動（兩個介面版本都適用）。</li><li>人聲稀疏的歌曲（例如 Galaxy Collapse）歌詞不再被誤擋。</li></ul></div></div></div>
@@ -1909,9 +1919,8 @@
           </div>
         </div>
         <input class="search-input" id="playlistSearch" type="search" placeholder="搜尋歌名、歌手或專輯…" aria-label="搜尋歌曲" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
-        <div class="search-filters" id="searchFilters" role="group" aria-label="搜尋範圍">
+        <div class="search-filters" id="searchFilters" role="group" aria-label="分類">
           <button class="search-chip active" type="button" data-search-field="all" aria-pressed="true">全部</button>
-          <button class="search-chip" type="button" data-search-field="title" aria-pressed="false">歌名</button>
           <button class="search-chip" type="button" data-search-field="artist" aria-pressed="false">歌手</button>
           <button class="search-chip" type="button" data-search-field="album" aria-pressed="false">專輯</button>
         </div>
@@ -2252,6 +2261,7 @@
          會先播佢哋，先至跟返原本次序 / 隨機佇列。 */
       var multiSelIds = new Set();
       var multiAnchorId = null;
+      var multiAnchorSpanIds = []; /* 錨點可以係成張專輯（v1.0.21） */
       var lastShownOrder = [];
       var manualQueueIds = [];
       var manualShuffleIds = new Set();
@@ -2648,7 +2658,36 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.20";
+      var MP_UI_VERSION = "1.0.21";
+      /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
+         上次版本（player.last_version）同目前版本對照。舊版本
+         細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
+         「已更新至 vX.X.X」。呢個功能推出之前嘅版本未存過
+         last_version：有其他設定存喺度即係舊用戶更新上嚟，一樣
+         彈；完全冇設定先係首次安裝，唔彈。降級唔彈。無論彈
+         唔彈都寫返目前版本，下次開唔會重複彈。 */
+      function compareMpVersion(a, b){
+        var pa = String(a || "").split("."), pb = String(b || "").split(".");
+        for(var i = 0; i < 3; i++){
+          var na = parseInt(pa[i], 10) || 0, nb = parseInt(pb[i], 10) || 0;
+          if(na !== nb) return na < nb ? -1 : 1;
+        }
+        return 0;
+      }
+      function shouldShowUpdatedToast(storedVersion, hasStoredSettings){
+        if(storedVersion == null || storedVersion === "") return !!hasStoredSettings;
+        return compareMpVersion(storedVersion, MP_UI_VERSION) < 0;
+      }
+      function checkUpdatedToast(settings){
+        if(isMiniWindow || !isNativeMode()) return;
+        settings = settings || {};
+        var stored = settings["player.last_version"];
+        var show = shouldShowUpdatedToast(stored, Object.keys(settings).length > 0);
+        if(String(stored || "") !== MP_UI_VERSION)
+          saveNativeSetting("player.last_version", MP_UI_VERSION);
+        if(show)
+          setTimeout(function(){ toast("已更新至 v" + MP_UI_VERSION, 6000); }, 900);
+      }
       /* 安裝完整性評估（純函數，方便模擬測試）：只捉截斷 / 半套
          安裝嘅硬傷。exe 正常有幾十 MB，細過 1MB 一定唔完整；
          版本對唔上即前端同後端唔係同一套；缺 uninstall.exe 可能
@@ -2767,6 +2806,7 @@
              安裝程式自己會喺完成後重開程式（/R），前端唔使插手。 */
           if(d && d.then) d.then(function(){ __updateInFlight = false;
             say("更新 " + v + " 已下載，安裝程式將會啟動，程式會關閉並在安裝完成後自動重新開啟。安裝期間請勿手動重新開啟程式。");
+            toast("更新已下載，正在安裝…", 6000);
           }).catch(function(e){ __updateInFlight = false; say("下載更新失敗：" + (e && e.message ? e.message : e)); });
           if(!(d && d.then)) __updateInFlight = false;
         }).catch(function(e){
@@ -2973,6 +3013,10 @@
             __mpSettingsRestored = true;
             try{ var __w = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow(); if(__w && __w.label === "main"){ __w.show(); __w.setFocus(); } }catch(e){}
           }
+          /* 更新完成通知：還原完成（__restoringSettings 已解除，
+             saveNativeSetting 寫得入）先對照版本，啱啱更新完
+             重開就喺底部彈 toast。 */
+          checkUpdatedToast(settings);
           var last = settings && settings["player.last_track"];
           if(last){ window.__mpPendingLastTrack = String(last); tryRestoreLastTrack(); }
         }).catch(function(){
@@ -3112,15 +3156,17 @@
       function showInsertLine(top, left, width, same){
         var line = $("dropInsertLine");
         if(!line) return;
+        var tf = "translate3d(" + left + "px," + top + "px,0)";
+        var w = Math.max(40, width) + "px";
         if(!line.classList.contains("show")){
           line.classList.add("snap");
-          line.style.transform = "translate(" + left + "px," + top + "px)";
-          line.style.width = Math.max(40, width) + "px";
+          line.style.transform = tf; line._tf = tf;
+          line.style.width = w; line._w = w;
           void line.offsetHeight;
           line.classList.remove("snap");
         } else {
-          line.style.transform = "translate(" + left + "px," + top + "px)";
-          line.style.width = Math.max(40, width) + "px";
+          if(line._tf !== tf){ line.style.transform = tf; line._tf = tf; }
+          if(line._w !== w){ line.style.width = w; line._w = w; }
         }
         line.classList.toggle("same", !!same);
         line.classList.add("show");
@@ -3428,9 +3474,8 @@
             updateDiscordDiagLine(dmsg);
             if(discordConnected !== (ds === '"connected"')){ discordConnected = (ds === '"connected"'); updateDiscordConnUI(); }
           }
-          var mreg = (d.media_key_reg || []).map(function(r){ return r[0] + "：" + r[1]; }).join("；");
-          var mlast = d.media_key_last ? ("最後收到 " + d.media_key_last[0] + "（" + fmtDiagTime(d.media_key_last[1]) + "）") : "未收到任何媒體鍵";
-          updateMediaDiagLine((mreg ? "註冊：" + mreg + "。" : "媒體鍵註冊狀態未回報。") + mlast + "。Wooting Fn+K 是標準媒體鍵（VK_MEDIA_PLAY_PAUSE），Windows 經 SMTC / 全域快捷鍵派發；前端 mediaSession 亦已註冊播放 / 暫停 / 上一首 / 下一首 / 停止。");
+          var mlast = d.media_key_last ? ("最後收到系統按鈕 " + d.media_key_last[0] + "（" + fmtDiagTime(d.media_key_last[1]) + "）") : "未收到任何系統媒體按鈕";
+          updateMediaDiagLine((d.smtc_status || "SMTC 狀態未回報。") + mlast + "。媒體鍵由 Windows 按目前播放工作階段分派，本程式不再全域佔用；其他程式播放時媒體鍵會派給該程式。");
         }).catch(function(){});
       }
       setInterval(pollAppDiag, 3000);
@@ -4297,10 +4342,10 @@
         }catch(e){}
         return null;
       }
-      function toast(msg){
+      function toast(msg, ms){
         var t = $("toast"); t.textContent = msg; t.classList.add("show");
         if(toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3200);
+        toastTimer = setTimeout(function(){ t.classList.remove("show"); }, ms || 3200);
       }
       function esc(s){
         return String(s==null?"":s).replace(/[&<>"']/g, function(c){
@@ -5330,10 +5375,45 @@
           if(btn && tracks[idx]) btn.classList.toggle("multi-selected", multiSelIds.has(tracks[idx].id));
         });
       }
+      function setMultiAnchor(id, spanIds){
+        multiAnchorId = id || null;
+        multiAnchorSpanIds = (spanIds && spanIds.length) ? spanIds.slice()
+          : (id ? [id] : []);
+      }
+      /* 錨點喺顯示次序入面嘅範圍：錨點係單歌就一個位，
+         係成張專輯就成段（v1.0.21：撳專輯再 Shift 撳歌，
+         成張專輯連中間嘅歌一齊揀，向上揀都唔漏專輯尾）。 */
+      function multiAnchorRange(){
+        var lo = -1, hi = -1;
+        var span = multiAnchorSpanIds.length ? multiAnchorSpanIds
+          : (multiAnchorId ? [multiAnchorId] : []);
+        if(!span.length) return null;
+        var spanSet = new Set(span);
+        lastShownOrder.forEach(function(i, pos){
+          var id = tracks[i] && tracks[i].id;
+          if(id && spanSet.has(id)){ if(lo < 0) lo = pos; hi = pos; }
+        });
+        return lo < 0 ? null : { lo: lo, hi: hi };
+      }
+      /* Shift 範圍選取共用：由錨點範圍到目標範圍（目標可以
+         係單歌或者成張專輯）之間全部揀中；Ctrl+Shift 就加
+         入現有多選唔清走。成功回傳 true。 */
+      function shiftSelectRange(targetLo, targetHi, ev){
+        var a = multiAnchorRange();
+        if(!a || targetLo < 0) return false;
+        if(!(ev && (ev.ctrlKey || ev.metaKey))) multiSelIds.clear();
+        var lo = Math.min(a.lo, targetLo), hi = Math.max(a.hi, targetHi);
+        for(var r = lo; r <= hi; r++){
+          var rt = tracks[lastShownOrder[r]];
+          if(rt) multiSelIds.add(rt.id);
+        }
+        refreshAllMultiRows();
+        return true;
+      }
       function clearMultiSel(){
-        if(!multiSelIds.size){ multiAnchorId = null; return; }
+        if(!multiSelIds.size){ setMultiAnchor(null); return; }
         multiSelIds.clear();
-        multiAnchorId = null;
+        setMultiAnchor(null);
         refreshAllMultiRows();
       }
       /* 多選目標 id，按主列表顯示次序排；唔喺顯示範圍入面嘅
@@ -5363,36 +5443,21 @@
           var id = tracks[i] && tracks[i].id;
           if(!id) return;
           if(multiSelIds.has(id)) multiSelIds.delete(id); else multiSelIds.add(id);
-          multiAnchorId = id;
+          setMultiAnchor(id);
           selectTrack(i);
           refreshMultiRow(i);
           return;
         }
         if(allowMulti && ev && ev.shiftKey){
           lastTapIdx = -1; lastTapTime = 0;
-          var anchorPos = -1, curPos = lastShownOrder.indexOf(i);
-          if(multiAnchorId){
-            for(var k = 0; k < lastShownOrder.length; k++){
-              var at = tracks[lastShownOrder[k]];
-              if(at && at.id === multiAnchorId){ anchorPos = k; break; }
-            }
-          }
-          if(curPos < 0 || anchorPos < 0){
-            /* 冇錨點（例如未 Ctrl 揀過）：當普通揀呢首做錨點。 */
+          var curPos = lastShownOrder.indexOf(i);
+          if(curPos < 0 || !shiftSelectRange(curPos, curPos, ev)){
+            /* 冇錨點（例如未揀過）：當普通揀呢首做錨點。 */
             multiSelIds.clear();
-            if(tracks[i]){ multiSelIds.add(tracks[i].id); multiAnchorId = tracks[i].id; }
-            selectTrack(i);
+            if(tracks[i]){ multiSelIds.add(tracks[i].id); setMultiAnchor(tracks[i].id); }
             refreshAllMultiRows();
-            return;
-          }
-          if(!(ev.ctrlKey || ev.metaKey)) multiSelIds.clear();
-          var lo = Math.min(anchorPos, curPos), hi = Math.max(anchorPos, curPos);
-          for(var r = lo; r <= hi; r++){
-            var rt = tracks[lastShownOrder[r]];
-            if(rt) multiSelIds.add(rt.id);
           }
           selectTrack(i);
-          refreshAllMultiRows();
           return;
         }
         var now = Date.now();
@@ -5405,7 +5470,7 @@
         }
         lastTapIdx = i; lastTapTime = now;
         clearMultiSel();
-        if(tracks[i]) multiAnchorId = tracks[i].id;
+        if(tracks[i]) setMultiAnchor(tracks[i].id);
         selectTrack(i);
       }
 
@@ -5426,6 +5491,56 @@
         { id: "album",  label: "專輯" }
       ];
       var sortMode = "custom";
+      /* v1.0.21 分類掣（搜尋欄下 全部 / 歌手 / 專輯）：撳落去直接
+         按分類排，唔使搜尋。全部 = 原本顯示（跟排序設定）；
+         歌手 = 同一歌手嘅歌 group 埋順住排；專輯 = 按專輯
+         group，同一歌手嘅專輯排埋一齊順落去，唔同專輯唔合併，
+         分唔到類（冇歌手 / 冇專輯標籤）放最下面。分類次序跟返
+         排序設定排好嘅次序（首次出現位置定組次序、組內照舊），
+         所以轉排序設定分類一樣跟住。ui_V2 歌手分類當一張
+         「歌手專輯」咁分組顯示（標題 + 大封面 + 逐首歌），
+         分唔到類逐首分開；專輯分類照專輯分組。搜尋欄照用：
+         全部搜三欄，歌手 / 專輯分類下搜嗰欄。 */
+      var classifyMode = "all";
+      var __forceScrollTop = false;
+      function classifiedOrder(order){
+        if(classifyMode === "all" || order.length < 2) return order;
+        var groups = [], byKey = {}, unknown = [];
+        var artistFirstPos = {};
+        order.forEach(function(i, pos){
+          var tr = tracks[i]; if(!tr) return;
+          var artist = String(tr.artist || "").trim();
+          var aKey = artist.toLowerCase();
+          if(aKey && artistFirstPos[aKey] == null) artistFirstPos[aKey] = pos;
+          var key = null;
+          if(classifyMode === "artist"){
+            if(aKey) key = "a\u0000" + aKey;
+          } else { /* album：同名專輯唔同資料夾/歌手唔合併 */
+            var album = String(tr.album || "").trim();
+            if(album) key = "l\u0000" + album.toLowerCase() + "|" + (tr.folder || aKey);
+          }
+          if(!key){ unknown.push(i); return; }
+          var g = byKey[key];
+          if(!g){
+            g = { idxs: [], firstPos: pos, artistKey: aKey };
+            byKey[key] = g; groups.push(g);
+          }
+          g.idxs.push(i);
+        });
+        if(classifyMode === "album"){
+          /* 同一歌手嘅專輯排埋一齊：先按歌手首次出現、再按專輯
+             首次出現（穩定排序，冇歌手標籤嘅專輯用自己位置）。 */
+          groups.sort(function(x, y){
+            var xp = x.artistKey && artistFirstPos[x.artistKey] != null ? artistFirstPos[x.artistKey] : x.firstPos;
+            var yp = y.artistKey && artistFirstPos[y.artistKey] != null ? artistFirstPos[y.artistKey] : y.firstPos;
+            return (xp - yp) || (x.firstPos - y.firstPos);
+          });
+        }
+        var out = [];
+        groups.forEach(function(g){ g.idxs.forEach(function(i){ out.push(i); }); });
+        unknown.forEach(function(i){ out.push(i); });
+        return out;
+      }
       function sortLabelOf(id){
         for(var i = 0; i < SORT_MODES.length; i++) if(SORT_MODES[i].id === id) return SORT_MODES[i].label;
         return SORT_MODES[0].label;
@@ -5475,7 +5590,11 @@
         var valid = SORT_MODES.some(function(m){ return m.id === mode; });
         sortMode = valid ? mode : "custom";
         syncSortBtn();
-        if(save) saveNativeSetting("player.sort_mode", sortMode);
+        if(save){
+          saveNativeSetting("player.sort_mode", sortMode);
+          /* v1.0.21：每次揀完順序都返最頂，唔跟住目前首歌走。 */
+          __forceScrollTop = true;
+        }
         renderPlaylist();
       }
       function closeSortMenu(){ var m = $("sortMenu"); if(m) m.hidden = true; }
@@ -5492,7 +5611,7 @@
           b.innerHTML = "<span>" + esc(m.label) + '</span><span class="sort-check" aria-hidden="true">✓</span>';
           b.addEventListener("click", function(){
             closeSortMenu();
-            if(sortMode !== m.id) setSortMode(m.id, true);
+            setSortMode(m.id, true); /* 撳同一順序都返最頂 */
           });
           menu.appendChild(b);
         });
@@ -5529,7 +5648,7 @@
         } else {
           for(var j = 0; j < tracks.length; j++) order.push(j);
         }
-        return sortedIndices(order);
+        return classifiedOrder(sortedIndices(order));
       }
       function reorderTracks(srcIdx, dstIdx, after, skipRender){
         if(srcIdx === dstIdx) return;
@@ -5626,6 +5745,51 @@
          更新各行 data-tidx 同專輯組索引，handler 一律即時讀
          data-tidx，唔用砌行時捕捉嘅舊索引。 */
       var dragScrollRaf = 0;
+      /* 拖動 motion 優化（v1.0.21）：pointermove 可以密過畫面
+         更新率，舊版每個事件即刻全清單寫 transform、再讀
+         getBoundingClientRect 強制 reflow，係 lag 主因。而家：
+         (1) pointermove / 邊緣捲動合併入 rAF，一幀最多 apply
+         一次；(2) 幾何（行中心、槽位前綴和、scroller / 落點線
+         座標）啟動嗰陣一次過量度快取，apply 期間零 layout 讀取；
+         (3) 落點用二分搜尋，淨係寫 shift 有變嗰幾行（通常一
+         行），唔再逐幀寫成個清單；(4) 摺疊淨用 transform /
+         opacity（FLIP scaleY + absolute body），唔過渡 height /
+         padding / width 等 layout 屬性，合成器直接處理。 */
+      function dragAnimMs(base){
+        return document.documentElement.classList.contains("no-anim") ? 0
+          : Math.round(base * 100 / Math.max(25, animSpeedPct || 100));
+      }
+      function scheduleDragApply(st){
+        if(st.applyRaf || !st.active) return;
+        st.applyRaf = requestAnimationFrame(function(){
+          st.applyRaf = 0;
+          if(st.active && st.apply) st.apply();
+        });
+      }
+      function cancelDragApply(st){
+        if(st.applyRaf) cancelAnimationFrame(st.applyRaf);
+        st.applyRaf = 0;
+      }
+      function flushDragApply(st){
+        cancelDragApply(st);
+        if(st.active && st.apply) st.apply();
+      }
+      function dragPosForCenter(centers, center){
+        var lo = 0, hi = centers.length;
+        while(lo < hi){
+          var mid = (lo + hi) >> 1;
+          if(centers[mid] < center) lo = mid + 1; else hi = mid;
+        }
+        return lo;
+      }
+      function setRowShift(r, shift){
+        if(r._shift === shift) return;
+        r._shift = shift;
+        if(shift){
+          if(!r._shifted){ r._shifted = true; r.el.classList.add("drag-shift"); }
+          r.el.style.transform = "translate3d(0," + shift + "px,0)";
+        } else r.el.style.transform = "";
+      }
       function dragEdgeScrollLoop(st){
         if(dragScrollRaf) return;
         var last = performance.now();
@@ -5635,7 +5799,7 @@
           var dt = Math.min(50, now - last); last = now;
           var sc = st.scroller;
           if(sc && st.lastClientY != null){
-            var rect = sc.getBoundingClientRect();
+            var rect = st.scrollerRect || (st.scrollerRect = sc.getBoundingClientRect());
             var edge = 80, v = 0;
             if(st.lastClientY < rect.top + edge){
               v = -Math.min(1.6, (rect.top + edge - st.lastClientY) / edge);
@@ -5645,7 +5809,10 @@
             if(v){
               var before = sc.scrollTop;
               sc.scrollTop += v * v * Math.sign(v) * 950 * dt / 1000;
-              if(sc.scrollTop !== before && st.apply) st.apply();
+              if(sc.scrollTop !== before && st.apply){
+                cancelDragApply(st); /* 同一幀直接 apply，唔等下一幀 */
+                st.apply();
+              }
             }
           }
           if(st.active) dragScrollRaf = requestAnimationFrame(frame);
@@ -5661,69 +5828,257 @@
         return (st.lastClientY - st.startY) + scrollDy;
       }
       function clearDragStyles(st, el){
+        cancelDragApply(st);
+        el._stackGen = (el._stackGen || 0) + 1; /* 作廢未行嘅摺疊 rAF */
         var els = [el];
-        (st.rows || []).forEach(function(r){ if(r.el !== el) els.push(r.el); });
         (st.foldedEls || []).forEach(function(e){ if(els.indexOf(e) < 0) els.push(e); });
         els.forEach(function(e){
-          var folded = e.classList.contains("drag-folded-away");
-          if(!folded) e.style.transition = "none";
+          e.style.transition = "none";
           e.style.transform = "";
           e.style.height = "";
+          e.style.position = "";
+          e.style.transitionDelay = "";
+          e.style.willChange = "";
           e.classList.remove("drag-row"); e.classList.remove("drag-shift"); e.classList.remove("drag-settle");
           e.classList.remove("drag-collapsed"); e.classList.remove("drag-stack");
           e.classList.remove("drag-folded-away");
+          var item = e.querySelector(":scope > .track-item");
+          if(item){
+            item.style.transform = ""; item.style.transition = ""; item.style.willChange = "";
+            Array.prototype.forEach.call(item.querySelectorAll(".t-thumb,.t-thumb-fallback,.t-meta"),
+              function(n){ n.style.transform = ""; n.style.transition = ""; });
+          }
           var dragBody = e.querySelector(":scope > .album-body");
-          if(dragBody){ dragBody.style.height = ""; dragBody.style.overflow = ""; }
+          if(dragBody){
+            dragBody.style.height = ""; dragBody.style.overflow = "";
+            dragBody.style.position = ""; dragBody.style.top = "";
+            dragBody.style.left = ""; dragBody.style.right = "";
+            dragBody.style.zIndex = ""; dragBody.style.willChange = "";
+            dragBody.style.transform = ""; dragBody.style.opacity = "";
+          }
           var badge = e.querySelector(":scope > .drag-count-badge");
           if(badge) badge.remove();
+          Array.prototype.forEach.call(
+            e.querySelectorAll(":scope > .drag-stack-clone,:scope > .album-title-stack-clone"),
+            function(c){ c.remove(); });
         });
-        void el.offsetHeight;
-        els.forEach(function(e){ e.style.transition = ""; });
+        /* 其他行淨清真係 shift 過嗰啲（class 一除 transform 即
+           刻返自然位，唔使逐行 querySelector / 強制 reflow）。 */
+        (st.rows || []).forEach(function(r){
+          if(!r._shifted) return;
+          r._shifted = false; r._shift = 0;
+          r.el.classList.remove("drag-shift"); r.el.classList.remove("drag-settle");
+          r.el.style.transform = "";
+        });
+        /* 還原 transition 用雙 rAF，唔喺放手嗰幀強制 reflow。 */
+        requestAnimationFrame(function(){
+          requestAnimationFrame(function(){
+            els.forEach(function(e){ e.style.transition = ""; });
+          });
+        });
       }
-      /* 摺疊視覺（v1.0.20）：鎖住原位高度免版面跳，內容摺做
-         緊湊卡；count > 1 加虛線疊邊同首數徽章。放低嗰陣
-         uncollapseDrag 先還原內容，clearDragStyles 再清乾淨。 */
-      function collapseDragEl(el, count, origH){
+      /* 摺疊視覺（v1.0.20，v1.0.21 再調整 + motion 優化）：
+         鎖住原位高度免版面跳，版面一次過 snap 去緊湊卡，
+         高度差用 FLIP scaleY 過渡（transform，唔逐幀排版）；
+         多選將跟住嗰幾首原本嘅歌曲行複製做半透明層疊喺頂卡
+         下面（頂卡實心），逐層向下錯開 18px，摺疊由下至上。
+         複製層一次過砌入 fragment、量度只讀一次、rAF 先開始
+         過渡，唔逐層 void offsetHeight 強制 reflow。 */
+      function flipDragParts(el, gen, parts){
+        if(!parts.length || !dragAnimMs(1)) return;
+        parts.forEach(function(pt){
+          pt.node.style.transition = "none";
+          pt.node.style.transform = pt.from;
+        });
+        requestAnimationFrame(function(){
+          if(el._stackGen !== gen) return;
+          parts.forEach(function(pt){
+            pt.node.style.transition = "";
+            pt.node.style.transform = pt.to;
+          });
+          setTimeout(function(){
+            if(el._stackGen !== gen) return;
+            parts.forEach(function(pt){ pt.node.style.transform = ""; });
+          }, dragAnimMs(270));
+        });
+      }
+      function collapseDragEl(el, count, origH, stackEls){
+        var topItem = el.querySelector(":scope > .track-item");
+        var h0 = topItem ? topItem.offsetHeight : 0;
+        var thumb = topItem ? topItem.querySelector(".t-thumb,.t-thumb-fallback") : null;
+        var meta = topItem ? topItem.querySelector(".t-meta") : null;
+        var thumbW0 = thumb ? thumb.offsetWidth : 0;
+        var metaX0 = meta ? meta.offsetLeft : 0;
         if(origH) el.style.height = origH + "px";
         el.classList.add("drag-collapsed");
+        var gen = (el._stackGen = (el._stackGen || 0) + 1);
+        /* 封面闊度 / 歌名位置版面 snap 咗，用 FLIP transform
+           補返滑動，唔好橫向跳位。 */
+        var parts = [];
+        if(thumb && thumbW0 && thumb.offsetWidth && thumb.offsetWidth !== thumbW0)
+          parts.push({ node: thumb, from: "scaleX(" + (thumbW0 / thumb.offsetWidth) + ")", to: "scaleX(1)" });
+        if(meta && meta.offsetLeft !== metaX0)
+          parts.push({ node: meta, from: "translate3d(" + (metaX0 - meta.offsetLeft) + "px,0,0)", to: "translate3d(0,0,0)" });
+        flipDragParts(el, gen, parts);
+        var flip = null;
+        if(topItem && h0 && dragAnimMs(1)){
+          var hc = topItem.offsetHeight;
+          if(hc && hc !== h0){
+            flip = topItem;
+            topItem.style.willChange = "transform";
+            topItem.style.transition = "none";
+            topItem.style.transform = "scaleY(" + (h0 / hc) + ")";
+          }
+        }
+        var clones = [];
         if(count > 1){
           el.classList.add("drag-stack");
+          var layers = (stackEls || []).filter(function(e){ return e !== el; }).slice(0, 3);
+          var cLeft = topItem ? topItem.offsetLeft : 0;
+          var cWidth = topItem ? topItem.offsetWidth : 0;
+          var cHeight = topItem ? topItem.offsetHeight : 0;
+          var frag = document.createDocumentFragment();
+          layers.forEach(function(srcEl, li2){
+            var srcItem = srcEl.querySelector(":scope > .track-item");
+            if(!srcItem || !topItem) return;
+            var clone = document.createElement("div");
+            clone.className = "drag-stack-clone";
+            clone.setAttribute("aria-hidden", "true");
+            var inner = srcItem.cloneNode(true);
+            inner.removeAttribute("data-tidx");
+            inner.removeAttribute("aria-label");
+            inner.setAttribute("tabindex", "-1");
+            inner.classList.remove("selected");
+            clone.appendChild(inner);
+            clone.style.left = cLeft + "px";
+            clone.style.width = cWidth + "px";
+            clone.style.height = cHeight + "px";
+            clone.style.zIndex = String(-1 - li2);
+            clone.style.opacity = "0";
+            clone.style.transform = "translate3d(0,26px,0) scale(.985)";
+            /* 由下至上：最底嗰層 delay 最短，先摺入嚟。 */
+            clone.style.transitionDelay = ((layers.length - 1 - li2) * 40) + "ms";
+            clone._finalOpacity = String(0.68 - li2 * 0.06); /* 下層半透明，頂卡實心 */
+            clone._finalTransform = "translate3d(0," + ((li2 + 1) * 18) + "px,0) scale(" + (1 - (li2 + 1) * 0.014) + ")";
+            clones.push(clone);
+            frag.appendChild(clone);
+          });
           var badge = document.createElement("span");
           badge.className = "drag-count-badge";
           badge.textContent = count;
-          el.appendChild(badge);
+          frag.appendChild(badge);
+          el.appendChild(frag);
+        }
+        if(flip || clones.length){
+          requestAnimationFrame(function(){
+            if(el._stackGen !== gen) return;
+            if(flip){ flip.style.transition = ""; flip.style.transform = "scale(.995)"; }
+            clones.forEach(function(c){
+              c.style.opacity = c._finalOpacity;
+              c.style.transform = c._finalTransform;
+            });
+          });
         }
       }
       function uncollapseDragEl(el){
+        var topItem = el.querySelector(":scope > .track-item");
+        var hc = topItem ? topItem.offsetHeight : 0;
+        var thumb = topItem ? topItem.querySelector(".t-thumb,.t-thumb-fallback") : null;
+        var meta = topItem ? topItem.querySelector(".t-meta") : null;
+        var thumbWc = thumb ? thumb.offsetWidth : 0;
+        var metaXc = meta ? meta.offsetLeft : 0;
+        var gen = (el._stackGen = (el._stackGen || 0) + 1);
         el.classList.remove("drag-collapsed");
+        var parts = [];
+        if(thumb && thumbWc && thumb.offsetWidth && thumb.offsetWidth !== thumbWc)
+          parts.push({ node: thumb, from: "scaleX(" + (thumbWc / thumb.offsetWidth) + ")", to: "scaleX(1)" });
+        if(meta && meta.offsetLeft !== metaXc)
+          parts.push({ node: meta, from: "translate3d(" + (metaXc - meta.offsetLeft) + "px,0,0)", to: "translate3d(0,0,0)" });
+        flipDragParts(el, gen, parts);
         el.classList.remove("drag-stack");
         var badge = el.querySelector(":scope > .drag-count-badge");
         if(badge) badge.remove();
-      }
-      /* ui_V2 專輯摺疊（v1.0.20 再調整）：畀個 motion 之後淨係
-         拉住標題嗰舊——body 實際高度過渡收到 0，唔加虛線疊邊、
-         唔加首數徽章（標題本身已有首數）。原位槽位高度照鎖
-         住免版面跳，其他專輯嘅讓開距離按標題高度計（見
-         albumDragApply）。放低嗰陣 restoreAlbumDrag 將 body
-         高度一次過展開返曬出嚟，連同其他專輯滑去展開後位置，
-         還原一樣有 motion。 */
-      function collapseAlbumDrag(st, origH){
-        if(origH) st.gli.style.height = origH + "px";
-        st.titleH = st.head.offsetHeight;
-        st.bodyEl = st.gli.querySelector(":scope > .album-body");
-        if(st.bodyEl){
-          st.bodyH = st.bodyEl.offsetHeight;
-          st.bodyEl.style.height = st.bodyH + "px";
-          st.bodyEl.style.overflow = "hidden";
-          void st.bodyEl.offsetHeight;
+        /* 還原由上至下收返：最接近頂卡嗰層先收。 */
+        Array.prototype.forEach.call(el.querySelectorAll(":scope > .drag-stack-clone"),
+          function(c, ci){
+            c.style.transitionDelay = (ci * 30) + "ms";
+            c.style.opacity = "0";
+            c.style.transform = "translate3d(0,26px,0) scale(.985)";
+          });
+        if(topItem && hc && dragAnimMs(1)){
+          var h0 = topItem.offsetHeight;
+          if(h0 && h0 !== hc){
+            topItem.style.willChange = "transform";
+            topItem.style.transition = "none";
+            topItem.style.transform = "scaleY(" + (hc / h0) + ")";
+            requestAnimationFrame(function(){
+              if(el._stackGen !== gen) return;
+              topItem.style.transition = "";
+              topItem.style.transform = "scale(1)";
+              setTimeout(function(){
+                if(el._stackGen !== gen) return;
+                topItem.style.transform = ""; topItem.style.willChange = "";
+              }, dragAnimMs(260));
+            });
+          }
         }
-        st.gli.classList.add("drag-collapsed");
-        if(st.bodyEl) st.bodyEl.style.height = "0px";
+      }
+      /* ui_V2 專輯摺疊：淨係拉住標題嗰舊。body 轉 absolute
+         疊喺標題下面（原位槽位高度照鎖、版面唔跳），淨用
+         transform scaleY + opacity 摺入標題，唔再過渡 height
+         逐幀排版成張專輯（v2 lag 主因）。放低嗰陣 body 同步
+         展開，其他專輯滑去展開後位置，clearDragStyles 先將
+         body 放返入流（位置同 absolute 時一樣，唔跳）。 */
+      function collapseAlbumDrag(st, origH){
+        var gli = st.gli;
+        var titleH = st.head.offsetHeight;
+        var headW = st.head.offsetWidth;
+        st.bodyEl = gli.querySelector(":scope > .album-body");
+        st.bodyH = st.bodyEl ? st.bodyEl.offsetHeight : 0;
+        if(origH) gli.style.height = origH + "px";
+        st.titleH = titleH;
+        var gen = (gli._stackGen = (gli._stackGen || 0) + 1);
+        var tClone = null;
+        if(!gli.querySelector(":scope > .album-title-stack-clone")){
+          tClone = document.createElement("div");
+          tClone.className = "album-title-stack-clone";
+          tClone.setAttribute("aria-hidden", "true");
+          var tInner = st.head.cloneNode(true);
+          tInner.removeAttribute("aria-label");
+          tInner.setAttribute("tabindex", "-1");
+          tClone.appendChild(tInner);
+          tClone.style.width = headW + "px";
+          tClone.style.height = titleH + "px";
+          tClone.style.opacity = "0";
+          tClone.style.transform = "translate3d(0,20px,0) scale(.99)";
+          gli.appendChild(tClone);
+        }
+        if(st.bodyEl){
+          st.bodyEl.style.position = "absolute";
+          st.bodyEl.style.top = titleH + "px";
+          st.bodyEl.style.left = "0";
+          st.bodyEl.style.right = "0";
+          st.bodyEl.style.zIndex = "-1";
+          st.bodyEl.style.overflow = "hidden";
+          st.bodyEl.style.willChange = "transform,opacity";
+        }
+        gli.classList.add("drag-collapsed");
+        if(tClone){
+          requestAnimationFrame(function(){
+            if(gli._stackGen !== gen) return;
+            tClone.style.opacity = ".62"; /* 標題下層半透明，頂層實心 */
+            tClone.style.transform = "translate3d(0,16px,0) scale(.992)";
+          });
+        }
       }
       function restoreAlbumDrag(st){
+        st.gli._stackGen = (st.gli._stackGen || 0) + 1;
         st.gli.classList.remove("drag-collapsed");
         st.gli.classList.remove("drag-stack");
-        if(st.bodyEl && st.bodyH != null) st.bodyEl.style.height = st.bodyH + "px";
+        var tClone = st.gli.querySelector(":scope > .album-title-stack-clone");
+        if(tClone){ tClone.style.opacity = "0"; tClone.style.transform = "translate3d(0,20px,0) scale(.99)"; }
+        /* body 仲係 absolute，class 一除就用 transform/opacity
+           展開返；settle 完 clearDragStyles 先放返入流。 */
       }
       function refreshRowIndicesAfterReorder(){
         var indexById = {};
@@ -5762,7 +6117,7 @@
       var albumDragCtx = null;
       function attachAlbumDrag(head, gli, idxs){
         head.addEventListener("pointerdown", function(e){
-          if(sortMode !== "custom") return;
+          if(sortMode !== "custom" || classifyMode !== "all") return;
           if(albumDragCtx || dragCtx) return;
           if(e.button !== undefined && e.button > 0) return;
           albumDragCtx = {
@@ -5798,49 +6153,59 @@
           });
           st.rows = rows;
           st.targetPos = st.srcPos;
+          st.applyRaf = 0; st.appliedPos = null; st.lastDy = null;
+          st.scrollerRect = st.scroller ? st.scroller.getBoundingClientRect() : null;
+          var gliRect = st.gli.getBoundingClientRect();
+          st.lineTop0 = gliRect.top; st.lineLeft = gliRect.left; st.lineWidth = gliRect.width;
           document.body.classList.add("reordering");
           st.gli.classList.add("drag-row");
           collapseAlbumDrag(st, rows[st.srcPos] ? rows[st.srcPos].h : 0);
-          rows.forEach(function(r){ if(r.el !== st.gli) r.el.classList.add("drag-shift"); });
+          /* 快取落點幾何：剩低專輯嘅判定中心 + 高度前綴和，
+             apply 期間唔再讀 layout、唔逐幀掃全部專輯寫樣式。 */
+          var srcRow = rows[st.srcPos];
+          st.gap = rows.length > 1
+            ? Math.max(0, rows[1].top - (rows[0].top + rows[0].h)) : 18;
+          st.remaining = []; st.remainCenters = []; st.remainPrefix = [0];
+          rows.forEach(function(r, idx){
+            r._shift = 0; r._shifted = false;
+            if(idx === st.srcPos) return;
+            var baseTop = r.top - (idx > st.srcPos ? srcRow.h + st.gap : 0);
+            st.remaining.push(r);
+            st.remainCenters.push(baseTop + Math.min(r.h, 120) / 2);
+            st.remainPrefix.push(st.remainPrefix[st.remainPrefix.length - 1] + r.h + st.gap);
+          });
           try{ st.head.setPointerCapture(st.pid); }catch(err){}
           dragEdgeScrollLoop(st);
         }
         e.preventDefault();
-        albumDragApply(st);
+        scheduleDragApply(st);
       }
       function albumDragApply(st){
         var dy = dragEffectiveDy(st);
-        st.gli.style.transform = "translateY(" + dy + "px)";
+        if(dy !== st.lastDy){
+          st.lastDy = dy;
+          st.gli.style.transform = "translate3d(0," + dy + "px,0)";
+        }
         var src = st.rows[st.srcPos];
-        var gap = st.rows.length > 1
-          ? Math.max(0, st.rows[1].top - (st.rows[0].top + st.rows[0].h)) : 18;
-        st.gap = gap;
+        var gap = st.gap != null ? st.gap : 18;
         /* 摺疊後淨係拉住標題嗰舊：落點槽位只佔標題高度，
-           其他專輯即刻滑埋嚟收窄空位，唔再留成張專輯咁大
-           嘅窿。比較中心用「拎走被拖專輯之後」嘅基準位置，
-           標題中心過咗邊張專輯嘅基準中心就排去佢後面。 */
+           其他專輯滑埋嚟收窄空位。落點二分搜尋快取中心；
+           shift 淨寫跨過落點嗰幾張（首次先寫全部）。 */
         var titleH = st.titleH || src.h;
         var center = src.top + titleH / 2 + dy;
-        var pos = 0;
-        st.rows.forEach(function(r, idx){
-          if(idx === st.srcPos) return;
-          var baseTop = r.top - (idx > st.srcPos ? src.h + gap : 0);
-          if(baseTop + Math.min(r.h, 120) / 2 < center) pos++;
-        });
+        var pos = dragPosForCenter(st.remainCenters, center);
         st.targetPos = pos;
-        /* 摺疊佈局：剩低嘅專輯順序排，喺落點插入一個標題
-           高度嘅槽位；每張專輯滑去嗰個佈局嘅位置。 */
-        var cursor = st.rows[0].top, ci = -1, slotTop = null;
-        st.rows.forEach(function(r, idx){
-          if(idx === st.srcPos) return;
-          ci++;
-          if(ci === pos){ slotTop = cursor; cursor += titleH + gap; }
-          var shift = cursor - r.top;
-          r.el.style.transform = shift ? "translateY(" + shift + "px)" : "";
-          cursor += r.h + gap;
-        });
-        if(slotTop == null) slotTop = cursor;
-        st.slotDy = slotTop - src.top;
+        if(pos !== st.appliedPos){
+          var top0 = st.rows[0].top;
+          var lo = st.appliedPos == null ? 0 : Math.min(st.appliedPos, pos);
+          var hi = st.appliedPos == null ? st.remaining.length : Math.max(st.appliedPos, pos);
+          for(var ci = lo; ci < hi; ci++){
+            var r = st.remaining[ci];
+            setRowShift(r, top0 + st.remainPrefix[ci] + (ci >= pos ? titleH + gap : 0) - r.top);
+          }
+          st.appliedPos = pos;
+        }
+        st.slotDy = st.rows[0].top + st.remainPrefix[pos] - src.top;
         showDragInsertLine(st, st.gli, dy);
       }
       /* 清單內拖動落點橫線：貼喺目標槽位頂邊，跟住落點滑動；
@@ -5850,9 +6215,9 @@
         /* ui_V1 唔加落點橫線（用戶覺得冇線好睇啲），淨靠行讓開
            嘅空位示意；ui_V2 照舊有線。檔案拖放落點線不受影響。 */
         if(currentUiVersion !== "ui_V2"){ hideInsertLine(); return; }
-        var r = el.getBoundingClientRect();
-        var slotTop = r.top - dy + st.slotDy;
-        showInsertLine(slotTop - 2, r.left, r.width,
+        var scrollDy = st.scroller ? (st.scroller.scrollTop - st.startScrollTop) : 0;
+        var slotTop = st.lineTop0 + st.slotDy - scrollDy;
+        showInsertLine(slotTop - 2, st.lineLeft, st.lineWidth,
           st.origPos != null ? (st.targetPos === st.origPos && st.contiguous) : st.targetPos === st.srcPos);
       }
       function finishAlbumDrag(commit){
@@ -5861,6 +6226,7 @@
         albumDragCtx = null;
         detachAlbumDrag(st.head);
         if(!st.active) return;
+        flushDragApply(st); /* 用最後指標位置計落點，唔漏最後一幀 */
         st.active = false; stopDragEdgeScroll(); hideInsertLine();
         lastDragEnd = Date.now();
         document.body.classList.remove("reordering");
@@ -5880,15 +6246,13 @@
           if(idx === st.srcPos) return;
           ci++;
           if(ci === finalPos) cursor += src.h + gap;
-          var shift = cursor - r.top;
-          r.el.style.transform = shift ? "translateY(" + shift + "px)" : "";
+          setRowShift(r, cursor - r.top);
           cursor += r.h + gap;
         });
         restoreAlbumDrag(st);
         st.gli.classList.add("drag-settle");
-        st.gli.style.transform = "translateY(" + (moved ? st.slotDy : 0) + "px)";
-        var settleMs = document.documentElement.classList.contains("no-anim") ? 0
-          : Math.round(320 * 100 / Math.max(25, animSpeedPct || 100));
+        st.gli.style.transform = "translate3d(0," + (moved ? st.slotDy : 0) + "px,0)";
+        var settleMs = dragAnimMs(320);
         setTimeout(function(){
           if(moved && dstRow){
             reorderAlbumGroup(st.idxs, dstRow.idxs, st.targetPos > st.srcPos, true);
@@ -5911,7 +6275,7 @@
         li.addEventListener("pointerdown", function(e){
           /* 非自訂順序唔俾拖動改次序：顯示次序由排序決定，拖咗
              都唔會跟住變，只會令人以為壞咗。返去自訂順序先拖得。 */
-          if(sortMode !== "custom") return;
+          if(sortMode !== "custom" || classifyMode !== "all") return;
           if(dragCtx) return;
           if(e.button !== undefined && e.button > 0) return;
           var t = e.target;
@@ -5973,13 +6337,47 @@
         st.origPos = srcPositions[0] - 0; /* remaining 入面排喺第一首被拖歌前面嘅行數 */
         st.contiguous = srcPositions.every(function(v, k){ return v === srcPositions[0] + k; });
         st.targetPos = st.origPos;
+        st.applyRaf = 0; st.appliedPos = null; st.lastDy = null;
+        st.scrollerRect = st.scroller ? st.scroller.getBoundingClientRect() : null;
+        var liRect = st.li.getBoundingClientRect();
+        st.lineTop0 = liRect.top; st.lineLeft = liRect.left; st.lineWidth = liRect.width;
+        /* 快取落點幾何：剩低行嘅中心、槽位前綴和、每行之前
+           被拖走嘅高度。apply 二分搜尋 + 淨寫有變嘅行。 */
+        st.remaining = []; st.remainCenters = []; st.remainPrefix = [0];
+        var removedBefore = 0, srcIdx0 = 0;
+        rows.forEach(function(r, idx){
+          r._shift = 0; r._shifted = false;
+          if(st.srcPosSet.has(idx)) return;
+          while(srcIdx0 < srcPositions.length && srcPositions[srcIdx0] < idx){
+            removedBefore += rows[srcPositions[srcIdx0]].slotH; srcIdx0++;
+          }
+          r.removedBefore = removedBefore;
+          st.remaining.push(r);
+          st.remainCenters.push(r.top + r.h / 2);
+          st.remainPrefix.push(st.remainPrefix[st.remainPrefix.length - 1] + r.slotH);
+        });
         document.body.classList.add("reordering");
         st.li.classList.add("drag-row");
         st.li.style.position = "relative";
-        collapseDragEl(st.li, st.dragIds.length, rows[st.srcPos] ? rows[st.srcPos].h : 0);
+        collapseDragEl(st.li, st.dragIds.length, rows[st.srcPos] ? rows[st.srcPos].h : 0, st.dragEls);
         st.foldedEls = [];
         st.dragEls.forEach(function(el){
           if(el !== st.li){ el.classList.add("drag-folded-away"); st.foldedEls.push(el); }
+        });
+        /* 摺疊由下至上：揀中嘅行由最底嗰首開始，逐首向上
+           飛入頂卡疊入面淡出，唔係成批同一時間消失。 */
+        var grabbedTop = rows[st.srcPos] ? rows[st.srcPos].top : 0;
+        var topByEl = new Map();
+        rows.forEach(function(r){ topByEl.set(r.el, r.top); });
+        var foldOrder = st.foldedEls.slice().sort(function(a, b){
+          return (topByEl.get(b) || 0) - (topByEl.get(a) || 0);
+        });
+        var foldWillChange = foldOrder.length <= 16;
+        foldOrder.forEach(function(el, fi){
+          el.style.transitionDelay = (Math.min(fi, 8) * 35) + "ms";
+          if(foldWillChange) el.style.willChange = "transform,opacity";
+          var dyUp = grabbedTop - (topByEl.get(el) || grabbedTop);
+          el.style.transform = "translate3d(0," + Math.round(dyUp * 0.88) + "px,0) scale(.97)";
         });
         if(st.needsRender){
           /* 跨容器揀中嘅行一樣摺入疊入面。 */
@@ -5991,7 +6389,6 @@
             }
           });
         }
-        rows.forEach(function(r, idx){ if(!st.srcPosSet.has(idx)) r.el.classList.add("drag-shift"); });
         try{ st.li.setPointerCapture(st.pid); }catch(err){}
         dragEdgeScrollLoop(st);
       }
@@ -6004,43 +6401,31 @@
           activateRowDrag(st);
         }
         e.preventDefault();
-        rowDragApply(st);
+        scheduleDragApply(st);
       }
       function rowDragApply(st){
         var dy = dragEffectiveDy(st);
-        st.li.style.transform = "translateY(" + dy + "px)";
+        if(dy !== st.lastDy){
+          st.lastDy = dy;
+          st.li.style.transform = "translate3d(0," + dy + "px,0)";
+        }
         var src = st.rows[st.srcPos];
         var center = src.top + src.h / 2 + dy;
-        var pos = 0;
-        st.rows.forEach(function(r, idx){
-          if(st.srcPosSet.has(idx)) return;
-          if(r.top + r.h / 2 < center) pos++;
-        });
+        var pos = dragPosForCenter(st.remainCenters, center);
         st.targetPos = pos;
-        // Glide the other rows to the layout they would have with the
-        // dragged block (one song or the whole multi-selection)
-        // removed and re-inserted at the target slot: rows below the
-        // removed block close up by its total height, rows at/after
-        // the target open up by the same amount.
-        var ci = -1, removedBefore = 0, srcIdx = 0;
-        var srcPositions = Array.from(st.srcPosSet).sort(function(a, b){ return a - b; });
-        st.rows.forEach(function(r, idx){
-          if(st.srcPosSet.has(idx)) return;
-          ci++;
-          while(srcIdx < srcPositions.length && srcPositions[srcIdx] < idx){
-            removedBefore += st.rows[srcPositions[srcIdx]].slotH; srcIdx++;
+        /* 其他行滑去「拎走被拖嗰批、喺落點插入」嘅佈局：
+           落點之後嘅行讓開成批高度，之前嘅行收窄。淨寫
+           跨過落點嗰幾行（首次先寫全部有 shift 嘅行）。 */
+        if(pos !== st.appliedPos){
+          var lo = st.appliedPos == null ? 0 : Math.min(st.appliedPos, pos);
+          var hi = st.appliedPos == null ? st.remaining.length : Math.max(st.appliedPos, pos);
+          for(var ci = lo; ci < hi; ci++){
+            var r = st.remaining[ci];
+            setRowShift(r, (ci >= pos ? st.removedH : 0) - r.removedBefore);
           }
-          var shift = (ci >= pos ? st.removedH : 0) - removedBefore;
-          r.el.style.transform = shift ? "translateY(" + shift + "px)" : "";
-        });
-        /* 落點頂部 = 剩低嘅行入面排喺落點前面嗰啲槽位高度總和。 */
-        var finalTop = st.rows[0].top, cj = -1;
-        st.rows.forEach(function(r, idx){
-          if(st.srcPosSet.has(idx)) return;
-          cj++;
-          if(cj < pos) finalTop += r.slotH;
-        });
-        st.slotDy = finalTop - src.top;
+          st.appliedPos = pos;
+        }
+        st.slotDy = st.rows[0].top + st.remainPrefix[pos] - src.top;
         showDragInsertLine(st, st.li, dy);
       }
       function finishRowDrag(commit){
@@ -6049,6 +6434,7 @@
         dragCtx = null;
         detachRowDrag(st.li);
         if(!st.active) return;
+        flushDragApply(st);
         st.active = false; stopDragEdgeScroll(); hideInsertLine();
         lastDragEnd = Date.now();
         document.body.classList.remove("reordering");
@@ -6060,7 +6446,7 @@
         // 放低先還原摺疊，再 settle 入槽位，然後先提交次序。
         uncollapseDragEl(st.li);
         st.li.classList.add("drag-settle");
-        st.li.style.transform = "translateY(" + (moved ? st.slotDy : 0) + "px)";
+        st.li.style.transform = "translate3d(0," + (moved ? st.slotDy : 0) + "px,0)";
         setTimeout(function(){
           if(moved && dstRow){
             var dragIdxs = st.dragIds.map(function(id){
@@ -6077,7 +6463,7 @@
               refreshRowIndicesAfterReorder();
             }
           } else clearDragStyles(st, st.li);
-        }, 210);
+        }, dragAnimMs(270));
       }
       function rowDragUp(e){ if(dragCtx && e.pointerId === dragCtx.pid) finishRowDrag(true); }
       function rowDragCancel(e){ if(dragCtx && e.pointerId === dragCtx.pid) finishRowDrag(false); }
@@ -6471,7 +6857,7 @@
                就保留成批，選單操作成批（同「…」掣一致）。 */
             if(!(multiSelIds.size > 1 && multiSelIds.has(tracks[idx].id))){
               clearMultiSel();
-              multiAnchorId = tracks[idx].id;
+              setMultiAnchor(tracks[idx].id);
             }
             selectTrack(idx);
             openRowMenu(idx, null, { x: e.clientX, y: e.clientY });
@@ -6710,7 +7096,7 @@
       function renderPlaylist(){
         var pl = viewPlaylist();
         var q = $("playlistSearch").value.trim().toLowerCase();
-        var searchField = window.__mpSearchField || "all";
+        var searchField = classifyMode;
         /* 清除單歌（行尾 X / 選單移除 / 讚好清單撳心）後版面跳去
            其他位嘅根因：renderPlaylist 將成個列表 innerHTML 清空
            重建，.main-col 內容高度一瞬間塌落，瀏覽器即刻將
@@ -6720,9 +7106,10 @@
            落返同一位置嗰行嘅同款掣，清除嗰首冇咗就係下一首頂上，
            preventScroll 唔俾瀏覽器自己捲去焦點）；切換檢視 / 改
            搜尋字先至照舊由頂開始。 */
-        var renderKey = view.type + ":" + (view.id || "") + "|" + searchField + "|" + q;
+        var renderKey = view.type + ":" + (view.id || "") + "|" + searchField + "|" + sortMode + "|" + q;
         var scroller = document.querySelector(".main-col");
-        var keepScroll = (scroller && __lastRenderKey === renderKey) ? scroller.scrollTop : null;
+        var forceTop = __forceScrollTop; __forceScrollTop = false;
+        var keepScroll = (!forceTop && scroller && __lastRenderKey === renderKey) ? scroller.scrollTop : null;
         var list = $("trackList");
         var focusInfo = null;
         var ae = document.activeElement;
@@ -6776,8 +7163,7 @@
           var tr = tracks[i];
           if(!tr) return;
           if(q){
-            var src = searchField === "title" ? tr.title
-              : searchField === "artist" ? (tr.artist || "")
+            var src = searchField === "artist" ? (tr.artist || "")
               : searchField === "album" ? (tr.album || "")
               : tr.title + " " + tr.artist + " " + (tr.album || "");
             var cacheKey = searchField + "\u0000" + src;
@@ -6864,12 +7250,27 @@
           shownIdx.forEach(function(i){
             var tr = tracks[i];
             var album = (tr.album || "").trim();
-            var key = album
-              ? album.toLowerCase() + "|" + (tr.folder || (tr.artist || "").toLowerCase())
-              : "__no_album__";
+            var artist = (tr.artist || "").trim();
+            var key, headTitle;
+            if(classifyMode === "artist"){
+              /* 歌手當一張專輯咁分組；冇歌手標籤逐首分開（已排最底）。 */
+              key = artist ? "a\u0000" + artist.toLowerCase() : "__no_artist__" + i;
+              headTitle = artist || "未知歌手";
+            } else if(classifyMode === "album"){
+              /* 唔同專輯唔合併；冇專輯標籤逐首分開（已排最底）。 */
+              key = album
+                ? album.toLowerCase() + "|" + (tr.folder || artist.toLowerCase())
+                : "__no_album__" + i;
+              headTitle = album ? ((artist ? artist + " – " : "") + album) : "未知專輯";
+            } else {
+              key = album
+                ? album.toLowerCase() + "|" + (tr.folder || artist.toLowerCase())
+                : "__no_album__";
+              headTitle = album ? ((artist ? artist + " – " : "") + album) : "未知專輯";
+            }
             var g = groupByKey[key];
             if(!g){
-              g = { album: album, artist: tr.artist || "", idxs: [] };
+              g = { album: album, artist: artist, headTitle: headTitle, idxs: [] };
               groupByKey[key] = g;
               groups.push(g);
             }
@@ -6881,22 +7282,32 @@
             var head = document.createElement("button");
             head.type = "button";
             head.className = "album-head";
-            var headTitle = g.album
-              ? ((g.artist ? g.artist + " – " : "") + g.album)
-              : "未知專輯";
-            head.title = "選取整張專輯：" + headTitle + "（自訂順序時可拖動標題成張專輯換位）";
+            var headTitle = g.headTitle;
+            head.title = (classifyMode === "artist" ? "選取這位歌手的全部歌曲：" : "選取整張專輯：") + headTitle + "（自訂順序時可拖動標題成張專輯換位）";
             head.setAttribute("aria-label", head.title);
             head.innerHTML = '<span class="album-head-title"></span>' +
               '<span class="album-head-count">' + g.idxs.length + ' 首</span>';
             head.querySelector(".album-head-title").textContent = headTitle;
             gli._albumIdxs = g.idxs.slice();
             attachAlbumDrag(head, gli, g.idxs);
-            head.addEventListener("click", function(){
+            head.addEventListener("click", function(ev){
               if(Date.now() - lastDragEnd < 300) return; // 拖完嗰下 click 唔當全選
               var idxsNow = gli._albumIdxs || g.idxs;
+              /* Shift 撳專輯標題：由錨點（單歌或另一張專輯）
+                 到呢張專輯之間全部揀中（v1.0.21）。 */
+              if(ev && ev.shiftKey){
+                var positions = idxsNow.map(function(i){ return lastShownOrder.indexOf(i); })
+                  .filter(function(pos){ return pos >= 0; });
+                if(positions.length && shiftSelectRange(
+                    Math.min.apply(null, positions), Math.max.apply(null, positions), ev)){
+                  selectTrack(idxsNow[0]);
+                  return;
+                }
+              }
               multiSelIds.clear();
               idxsNow.forEach(function(i){ if(tracks[i]) multiSelIds.add(tracks[i].id); });
-              multiAnchorId = tracks[idxsNow[0]] ? tracks[idxsNow[0]].id : null;
+              setMultiAnchor(tracks[idxsNow[0]] ? tracks[idxsNow[0]].id : null,
+                idxsNow.map(function(i){ return tracks[i] && tracks[i].id; }).filter(Boolean));
               selectTrack(idxsNow[0]);
               refreshAllMultiRows();
             });
@@ -7376,7 +7787,7 @@
              播放次序同顯示次序一致。 */
           var all = [];
           for(var j = 0; j < tracks.length; j++) all.push(j);
-          ids = sortedIndices(all).map(function(i){ return tracks[i].id; });
+          ids = classifiedOrder(sortedIndices(all)).map(function(i){ return tracks[i].id; });
         }
         return ids;
       }
@@ -7865,12 +8276,7 @@
         cw.classList.add("pop");
         document.title = tr.title + (tr.artist ? " — " + tr.artist : "") + " · Music Player";
         updateMiniPlayer();
-        if("mediaSession" in navigator){
-          try{
-            var art = tr.cover ? [{ src: tr.cover, sizes: "512x512" }] : [];
-            navigator.mediaSession.metadata = new MediaMetadata({ title: tr.title, artist: tr.artist || "", album: tr.album || "", artwork: art });
-          }catch(e){}
-        }
+        syncSmtc(true);
       }
       function playAudio(){
         // Play directly through the audio element by default. Routing local
@@ -7997,6 +8403,7 @@
         updatePlayingRows(current, current);
         updateMiniPlayer();
         emitMpState(true);
+        syncSmtc(true);
         handleWakeLock();
         startVizIfNeeded();
       });
@@ -8006,6 +8413,7 @@
         updatePlayingRows(current, current);
         updateMiniPlayer();
         emitMpState(true);
+        syncSmtc(true);
         handleWakeLock();
         stopVizLoop(); // a paused song draws no spectrum at all
       });
@@ -8015,6 +8423,7 @@
         $("timeDur").textContent = fmtTime(audio.duration);
         var tr = tracks[current];
         if(tr && isFinite(audio.duration)){ tr.duration = audio.duration; refreshFmtBadge(); updateRowDuration(current); }
+        syncSmtc(true);
       });
       audio.addEventListener("timeupdate", function(){
         if(isFinite(audio.duration) && audio.duration > 0){
@@ -8028,6 +8437,7 @@
           if(!__seekScrubbing){ seek.value = pct; setFill(seek, audio.currentTime / audio.duration * 100); }
         }
         $("timeCur").textContent = fmtTime(audio.currentTime);
+        syncSmtc(false);
         emitMpState();
         syncLyrics();
         playbackFx();
@@ -8050,7 +8460,7 @@
       });
       seek.addEventListener("change", function(){
         __seekScrubbing = false;
-        if(isFinite(audio.duration) && audio.duration > 0) audio.currentTime = (seek.value/1000) * audio.duration;
+        if(isFinite(audio.duration) && audio.duration > 0){ audio.currentTime = (seek.value/1000) * audio.duration; syncSmtc(true); }
       });
       /* 拖動旗標（見 timeupdate 註解）：pointerdown / keydown 開始，
          pointerup / keyup / change / blur / pointercancel 結束。blur
@@ -9865,7 +10275,7 @@
         persistPlaylists();
         tracks.forEach(function(tr){ if(tr.url && tr.url.indexOf("blob:") === 0) URL.revokeObjectURL(tr.url); if(tr.cover && !tr.coverIsFolder && tr.cover.indexOf("blob:") === 0) URL.revokeObjectURL(tr.cover); });
         lyricFetchSeq++;
-        tracks = []; current = -1; selected = -1; lastTapIdx = -1; multiSelIds.clear(); multiAnchorId = null; manualQueueIds = [];
+        tracks = []; current = -1; selected = -1; lastTapIdx = -1; multiSelIds.clear(); setMultiAnchor(null); manualQueueIds = [];
         playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1; recentlyPlayedIds = [];
         playlists.forEach(function(p){ p.trackIds = []; });
         audio.pause(); audio.removeAttribute("src"); audio.load();
@@ -9880,22 +10290,24 @@
         if(__searchDebounce) clearTimeout(__searchDebounce);
         __searchDebounce = setTimeout(function(){ __searchDebounce = null; renderPlaylist(); }, 120);
       });
-      /* v1.0.20 搜尋範圍篩選（預設全部，兩個介面共用） */
-      window.__mpSearchField = "all";
+      /* v1.0.21 分類掣：全部 / 歌手 / 專輯（預設全部，兩個介面
+         共用）。撳落去直接分類排（見 classifiedOrder），每次撳完
+         返最頂唔跟住目前首歌；搜尋欄照用。 */
       (function(){
         var wrap = $("searchFilters");
         if(!wrap) return;
-        var placeholders = { all: "搜尋歌名、歌手或專輯…", title: "搜尋歌名…", artist: "搜尋歌手…", album: "搜尋專輯…" };
+        var placeholders = { all: "搜尋歌名、歌手或專輯…", artist: "搜尋歌手…", album: "搜尋專輯…" };
         wrap.addEventListener("click", function(ev){
           var btn = ev.target.closest ? ev.target.closest("[data-search-field]") : null;
           if(!btn) return;
-          window.__mpSearchField = btn.getAttribute("data-search-field") || "all";
+          classifyMode = btn.getAttribute("data-search-field") || "all";
           Array.prototype.forEach.call(wrap.querySelectorAll(".search-chip"), function(c){
             var on = c === btn;
             c.classList.toggle("active", on);
             c.setAttribute("aria-pressed", on ? "true" : "false");
           });
-          $("playlistSearch").placeholder = placeholders[window.__mpSearchField] || placeholders.all;
+          $("playlistSearch").placeholder = placeholders[classifyMode] || placeholders.all;
+          __forceScrollTop = true;
           renderPlaylist();
         });
       })();
@@ -11774,26 +12186,52 @@
         else if(e.key === "ArrowDown"){ e.preventDefault(); vol.value = Math.max(0, +vol.value - 5); applyVol(); }
       });
 
-      /* Media session handlers（Windows SMTC 路徑：Wooting Fn+K 等標準
-         媒體鍵經 Windows 的 System Media Transport Controls 派發，
-         WebView2 轉發去 mediaSession。舊版從來冇設 playbackState，
-         Windows 可能唔當呢個 app 係使用中嘅媒體工作階段，鍵就派去
-         別處；亦冇 stop handler。而家播停時同步 playbackState，
-         再加 stop。呢條路同 Rust 全域快捷鍵並行，邊路收到都播到，
-         背景 / 最小化時一樣。 */
+      /* SMTC 同步（v1.0.21）：媒體鍵改由 Windows 系統按目前播放
+         工作階段分派，Rust 原生 SMTC 收系統按鈕、顯示 metadata。
+         前端 navigator.mediaSession 要停用，否則 WebView2 會另外
+         開一個 Chromium 媒體工作階段，同原生 SMTC 重複顯示、
+         按鈕亦可能兩邊一齊嚟。程式內快捷鍵（空白、方向鍵）不變。 */
       if("mediaSession" in navigator){
         try{
-          /* v1.0.5：SMTC 路徑——同 Rust 全域快捷鍵係兩條獨立路徑，
-             一個掣會兩邊一齊嚟，所以一定要經 handleMediaKey 去重，
-             唔可以直接叫播放控制（見下面 __mpMediaKey 嘅註解）。 */
-          navigator.mediaSession.setActionHandler("play", function(){ handleMediaKey("play"); });
-          navigator.mediaSession.setActionHandler("pause", function(){ handleMediaKey("pause"); });
-          navigator.mediaSession.setActionHandler("previoustrack", function(){ handleMediaKey("previous"); });
-          navigator.mediaSession.setActionHandler("nexttrack", function(){ handleMediaKey("next"); });
-          navigator.mediaSession.setActionHandler("stop", function(){ handleMediaKey("stop"); });
+          ["play","pause","previoustrack","nexttrack","stop","seekto","seekbackward","seekforward"].forEach(function(a){
+            try{ navigator.mediaSession.setActionHandler(a, null); }catch(e){}
+          });
+          navigator.mediaSession.metadata = null;
+          navigator.mediaSession.playbackState = "none";
         }catch(e){}
-        audio.addEventListener("play", function(){ try{ navigator.mediaSession.playbackState = "playing"; }catch(e){} });
-        audio.addEventListener("pause", function(){ try{ navigator.mediaSession.playbackState = "paused"; }catch(e){} });
+      }
+      var __lastSmtcAt = 0, __lastSmtcKey = "";
+      function smtcCoverPath(tr){
+        if(!tr) return null;
+        if(tr._pinnedCoverPath) return tr._pinnedCoverPath;
+        if(tr._coverPath) return tr._coverPath;
+        /* 資料夾封面得 asset URL：解返本地路徑俾 SMTC 縮圖用。 */
+        var u = String(tr.cover || "");
+        var m = u.match(/asset\.localhost\/(.+)$/);
+        if(m){ try{ return decodeURIComponent(m[1]); }catch(e){ return null; } }
+        return null;
+      }
+      function syncSmtc(force){
+        if(isMiniWindow || !isNativeMode()) return;
+        var N = window.MusicPlayerNative;
+        if(!N || !N.updateSmtc) return;
+        var tr = tracks[current];
+        var now = Date.now();
+        var key = tr ? (tr.path || tr.title) + "|" + (audio.paused ? "p" : "▶") : "none";
+        /* timeupdate 每秒幾次：非強制同步最多每秒一次，timeline
+           本身會由系統按播放狀態推算，唔使密密送。 */
+        if(!force && key === __lastSmtcKey && now - __lastSmtcAt < 1000) return;
+        __lastSmtcAt = now; __lastSmtcKey = key;
+        N.updateSmtc({
+          title: tr ? (tr.title || "") : "",
+          artist: tr ? (tr.artist || "") : "",
+          album: tr ? (tr.album || "") : "",
+          cover_path: smtcCoverPath(tr),
+          playing: !!tr && !audio.paused,
+          has_track: !!tr,
+          position_secs: isFinite(audio.currentTime) ? audio.currentTime : 0,
+          duration_secs: isFinite(audio.duration) ? audio.duration : (tr && tr.duration ? tr.duration : 0)
+        }).catch(function(){});
       }
 
       /* ---------- Windows 版：無邊框標題列 / 迷你視窗接線 ----------
@@ -12047,6 +12485,11 @@
             else if(c === "expand"){ var w = currentTauriWindow(); if(w){ w.show(); w.setFocus(); } openNow("cover"); }
           });
           tauriListen("mp-request-state", function(){ emitMpState(true); });
+          tauriListen("smtc-seek", function(e){
+            if(isMiniWindow) return;
+            var t = Number(e && e.payload);
+            if(isFinite(t) && t >= 0){ audio.currentTime = t; syncSmtc(true); }
+          });
         }catch(e){ return false; }
         __mpListenersDone = true;
         if(isMiniWindow) tauriEmit("mp-request-state", null);
@@ -12083,8 +12526,7 @@
          e.code === "Space" 判斷，所以從來沒有生效；現直接呼叫播放控制。 */
       /* v1.0.5：媒體鍵唯一入口 + 去重。根因（撳一下媒體鍵彈
          「無法播放此檔案格式」）：一個掣會經三條路徑一齊嚟——
-           (1) Rust 全域快捷鍵 → media-key 事件 → __mpMediaKey；
-           (2) Windows SMTC → mediaSession handler；
+           (1) Windows SMTC 系統按鈕 → Rust → media-key 事件 → __mpMediaKey；
            (3) 迷你視窗開住嗰陣，迷你嘅 __mpMediaKey 再發 mp-command
                返主視窗。結果 next() 被叫兩至三次：連續兩次 loadTrack
                令第二個 audio.src 中斷第一個 play()，AbortError 之後

@@ -1,6 +1,6 @@
 [package]
 name = "music-player"
-version = "1.0.20"
+version = "1.0.21"
 description = "Music Player — Windows 桌面版 (Tauri v2 + WebView2)。介面沿用網頁版 v18，後端為原生 Rust：參考式音樂庫、Discord Rich Presence、系統匣、省電背景模式。"
 authors = ["Music Player"]
 edition = "2021"
@@ -14,7 +14,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
 tauri-plugin-single-instance = "2"
-tauri-plugin-global-shortcut = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
@@ -34,3 +33,15 @@ symphonia = { version = "0.6", default-features = false, features = ["isomp4", "
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Windows SMTC（系統媒體傳輸控制）：媒體鍵由 Windows 按目前
+# 播放工作階段分派，唔再全域搶鍵。只喺 Windows 編譯。
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Media",
+  "Media_Control",
+  "Storage_Streams",
+  "Win32_Foundation",
+  "Win32_System_WinRT",
+] }

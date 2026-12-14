@@ -102,8 +102,8 @@
       updateReadout();
     });
     window.__TAURI__.event.listen('media-key', function (e) {
-      // 全域媒體鍵（Rust 以 tauri-plugin-global-shortcut 系統級註冊，
-      // 背景 / 最小化時一樣收到）→ 直接呼叫主程式的媒體鍵入口。
+      // SMTC 媒體鍵（v1.0.21 起 Windows 按目前播放工作階段分派，
+      // Rust 收到系統按鈕事件後轉發）→ 直接呼叫主程式的媒體鍵入口。
       // 舊版轉發合成 KeyboardEvent 只填 key 不填 code，主程式的
       // keydown 以 e.code === "Space" 判斷，所以播放/暫停從來沒有
       // 生效，下一首 / 上一首亦沒有對應的 key 處理；現已改為直接呼叫。

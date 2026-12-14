@@ -4,7 +4,7 @@
 //!   * 參考式音樂庫掃描 + SQLite 索引（不複製音訊）
 //!   * 播放清單 / 設定持久化（%APPDATA%/Music Player/）
 //!   * Discord Rich Presence 原生 RPC
-//!   * 系統匣 + 迷你播放器視窗 + 全域媒體鍵
+//!   * 系統匣 + 迷你播放器視窗 + SMTC 媒體鍵
 //!   * 背景省電模式（見 perf.rs 與 src/performance.js）
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -16,6 +16,7 @@ mod discord;
 mod library;
 mod lyrics;
 mod perf;
+mod smtc;
 mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
@@ -46,11 +47,8 @@ struct AppState {
     /// 一次，顯示喺 Settings → 說明，兼彈 toast；invoke 唔依賴
     /// 任何前端事件監聽，就算監聽器註冊失敗都仲睇到。
     drop_diag: Mutex<Option<DropDiag>>,
-    /// 全域媒體鍵註冊結果：(按鍵名, "已註冊" / 失敗原因）。舊版
-    /// 用 let _ = 吞咗註冊錯誤，註冊失敗都完全唔知。
-    media_key_reg: Mutex<Vec<(String, String)>>,
-    /// Rust 側最後一次收到媒體鍵：(動作名, unix 秒）。
-    media_key_last: Mutex<Option<(String, u64)>>,
+    /// SMTC 狀態（v1.0.21 起媒體鍵經 Windows 系統分派，唔再全域搶鍵）。
+    smtc: smtc::SmtcState,
     window_save_last: Mutex<Option<Instant>>,
     drop_last: Mutex<Option<(String, Instant, library::ScanResult)>>,
 }
@@ -75,7 +73,7 @@ struct DropDiag {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct AppDiag {
     drop: Option<DropDiag>,
-    media_key_reg: Vec<(String, String)>,
+    smtc_status: String,
     media_key_last: Option<(String, u64)>,
     /// Discord 連接狀態（connected / discord_not_running / no_client_id / error）。
     discord_status: String,
@@ -375,18 +373,29 @@ fn add_dropped_paths_cmd(paths: Vec<String>, state: State<AppState>) -> Result<S
 /// 拖放 / 媒體鍵診斷：前端每 3 秒讀一次，顯示喺 Settings → 說明。
 /// 呢條路經 invoke，唔依賴任何前端事件監聽——就算 tauri://drag-drop
 /// 或 mp-drop-done 監聽器註冊失敗，Rust 側收到嘅拖放一樣睇到。
+/// 前端同步 SMTC metadata / 播放狀態 / timeline（v1.0.21）。
+#[tauri::command]
+fn update_smtc_cmd(update: smtc::SmtcUpdate, state: State<AppState>) -> String {
+    smtc::update(&state.smtc, &update)
+}
+
 #[tauri::command]
 fn get_app_diag_cmd(state: State<AppState>) -> AppDiag {
     let (ds, dd) = state.discord.status_detail();
     AppDiag {
         drop: state.drop_diag.lock().ok().and_then(|g| g.clone()),
-        media_key_reg: state
-            .media_key_reg
+        smtc_status: state
+            .smtc
+            .diag
+            .lock()
+            .map(|g| g.status.clone())
+            .unwrap_or_default(),
+        media_key_last: state
+            .smtc
+            .diag
             .lock()
             .ok()
-            .map(|g| g.clone())
-            .unwrap_or_default(),
-        media_key_last: state.media_key_last.lock().ok().and_then(|g| g.clone()),
+            .and_then(|g| g.last_button.clone()),
         discord_status: serde_json::to_string(&ds).unwrap_or_else(|_| "\"unknown\"".to_string()),
         discord_detail: dd,
     }
@@ -1181,8 +1190,7 @@ fn main() {
         last_fs_change: std::sync::Arc::new(Mutex::new(None)),
         thumb_cache_cap: 200 * 1024 * 1024,
         drop_diag: Mutex::new(None),
-        media_key_reg: Mutex::new(Vec::new()),
-        media_key_last: Mutex::new(None),
+        smtc: smtc::SmtcState::new(),
         window_save_last: Mutex::new(None),
         drop_last: Mutex::new(None),
     };
@@ -1197,7 +1205,6 @@ fn main() {
                 let _ = win.set_focus();
             }
         }))
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // 自動更新（v1.0.1 起）：端點與公開鑰匙見 tauri.conf.json。
         // 端點仲係 <OWNER> 佔位符嗰陣更新檢查會失敗，前端會如實顯示
         // 「尚未設定更新伺服器」，唔會 crash。
@@ -1254,6 +1261,7 @@ fn main() {
             toggle_maximize_window_cmd,
             start_drag_cmd,
             get_app_diag_cmd,
+            update_smtc_cmd,
             note_html5_drop_cmd,
             save_background_image_cmd,
             save_playlist_cover_cmd,
@@ -1332,80 +1340,23 @@ fn main() {
                 })
                 .build(app)?;
 
-            // ---- 全域媒體鍵（播放/暫停、上一首、下一首）----
-            // 由前端 performance.js / bridge.js 經 Tauri 事件接收，
-            // 再轉發為現有播放控制；此處只註冊快捷鍵，實際播放邏輯在前端。
-            // 注意：舊版用 let _ = 吞咗註冊結果——RegisterHotKey 失敗
-            // （例如已被其他程式佔用）都完全唔知，鍵盤撳落去就「冇反應」。
-            // 而家每個鍵的註冊結果都記入 AppState，經 get_app_diag_cmd
-            // 喺 Settings → 說明睇到。另外 Wooting Fn+K 發出的是標準
-            // HID 媒體鍵（VK_MEDIA_PLAY_PAUSE），Windows 會經 SMTC 派發；
-            // 前端 navigator.mediaSession（playbackState + action handlers）
-            // 係另一條獨立路徑，兩路並行，邊路收到都播到。
-            #[cfg(desktop)]
+            // ---- SMTC 媒體鍵（v1.0.21）----
+            // 舊版全域註冊媒體鍵，程式一開就搶住成部機啲鍵，其他
+            // 程式撳都俾佢截走。改用 Windows SMTC：系統按目前播放
+            // 工作階段分派，邊個播緊派俾邊個。初始化要主視窗 hwnd；
+            // 失敗只寫診斷（設定 → 診斷 → 媒體鍵診斷），唔阻啟動。
             {
-                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-                // on_shortcut 的 handler 第一個參數就是 AppHandle，直接用它
-                // 發事件，不要再 capture 外面的 app_handle（會借用衝突）。
-                let gs = app.handle().global_shortcut();
-                let record_reg = |app_handle: &AppHandle, name: &str, r: &Result<(), tauri_plugin_global_shortcut::Error>| {
-                    if let Some(state) = app_handle.try_state::<AppState>() {
-                        if let Ok(mut g) = state.media_key_reg.lock() {
-                            g.push((
-                                name.to_string(),
-                                match r {
-                                    Ok(()) => "已註冊".to_string(),
-                                    Err(e) => format!("註冊失敗：{e}"),
-                                },
-                            ));
-                        }
-                    }
-                };
-                let record_hit = |app_handle: &AppHandle, action: &str| {
-                    if let Some(state) = app_handle.try_state::<AppState>() {
-                        if let Ok(mut g) = state.media_key_last.lock() {
-                            *g = Some((action.to_string(), now_secs()));
-                        }
-                    }
-                };
-                let r1 = gs.on_shortcut(
-                    Shortcut::new(Some(Modifiers::empty()), Code::MediaPlayPause),
-                    move |app, _shortcut, event| {
-                        if event.state != ShortcutState::Pressed { return; }
-                        record_hit(app, "play-pause");
-                        let _ = app.emit("media-key", "play-pause");
-                    },
-                );
-                record_reg(app.handle(), "MediaPlayPause", &r1);
-                let r2 = gs.on_shortcut(
-                    Shortcut::new(Some(Modifiers::empty()), Code::MediaTrackNext),
-                    move |app, _shortcut, event| {
-                        if event.state != ShortcutState::Pressed { return; }
-                        record_hit(app, "next");
-                        let _ = app.emit("media-key", "next");
-                    },
-                );
-                record_reg(app.handle(), "MediaTrackNext", &r2);
-                let r3 = gs.on_shortcut(
-                    Shortcut::new(Some(Modifiers::empty()), Code::MediaTrackPrevious),
-                    move |app, _shortcut, event| {
-                        if event.state != ShortcutState::Pressed { return; }
-                        record_hit(app, "previous");
-                        let _ = app.emit("media-key", "previous");
-                    },
-                );
-                record_reg(app.handle(), "MediaTrackPrevious", &r3);
-                // 停止鍵：暫停並回到開頭。global-shortcut 是系統級註冊，
-                // 鍵盤 / 耳機媒體鍵在程式背景、最小化時一樣收到。
-                let r4 = gs.on_shortcut(
-                    Shortcut::new(Some(Modifiers::empty()), Code::MediaStop),
-                    move |app, _shortcut, event| {
-                        if event.state != ShortcutState::Pressed { return; }
-                        record_hit(app, "stop");
-                        let _ = app.emit("media-key", "stop");
-                    },
-                );
-                record_reg(app.handle(), "MediaStop", &r4);
+                #[cfg(windows)]
+                let hwnd = app
+                    .get_webview_window("main")
+                    .and_then(|w| w.hwnd().ok())
+                    .map(|h| h.0 as isize)
+                    .unwrap_or(0);
+                #[cfg(not(windows))]
+                let hwnd = 0isize;
+                if let Some(state) = app.try_state::<AppState>() {
+                    smtc::init(app.handle(), &state.smtc, hwnd);
+                }
             }
 
             // ---- 背景低頻計時器：每 5 秒一次，只做兩件事 ----
