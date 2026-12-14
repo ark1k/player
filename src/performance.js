@@ -12,8 +12,8 @@
  *    pause 時呼叫 window.__perf.suspendAudio()，見下方）。
  * 3. 歌詞同步 / 進度更新：背景時降頻至 1 秒一次（由 Rust
  *    get_update_interval_cmd 回傳的間隔為準）；沒有歌詞頁可見時不更新。
- * 4. 沒有每秒輪詢：前景時資源讀數每 1 秒由 Rust 主動推送
- *    （resource-usage 事件）；背景時改為每 5 秒推送一次。
+ * 4. 資源讀數淨喺「設定 → 效能」頁可見嗰陣每秒問 Rust 一次，
+ *    設定冇開完全唔輪詢（v1.0.22 起 Rust 唔再主動推送）。
  * 5. 封面縮圖快取有上限（200 MB）與「清除快取」按鈕，只刪縮圖，不刪歌。
  */
 (function () {
@@ -165,17 +165,39 @@
   ensureTauriListeners();
   document.addEventListener('mp-native-ready', ensureTauriListeners);
 
-  // 資源讀數：前景 1 秒、背景 5 秒；背景時不主動輪詢，等 Rust 推送。
+  // 資源讀數（v1.0.22 效能 1）：淨喺「設定 → 效能」頁可見
+  // 嗰陣每秒問 Rust 一次；設定冇開 / 唔喺效能頁就完全唔行
+  // 計時器，唔 invoke。Rust 嗰邊亦唔再每 5 秒主動刷新推送，
+  // 兩邊唔再重複。背景模式一樣照問（讀數就係俾人睇背景
+  // 省唔省電），但淨限效能頁開住嗰陣。
+  function perfPaneVisible() {
+    var modal = document.getElementById('settingsModal');
+    if (!modal || modal.hidden) return false;
+    var pane = document.getElementById('pane-perf');
+    return !!pane && (pane.classList.contains('active') || pane.classList.contains('searching'));
+  }
   function restartResourceTimer() {
     if (resourceTimer) { clearInterval(resourceTimer); resourceTimer = null; }
-    if (!state.powerSaving) return;
-    var interval = isBackground ? 5000 : 1000;
-    resourceTimer = setInterval(function () {
-      if (isBackground) return; // 背景時只等 Rust 每 5 秒推送，不主動問。
+    if (!perfPaneVisible()) return;
+    var tick = function () {
+      if (!perfPaneVisible()) { restartResourceTimer(); return; }
       tauriInvoke('get_resource_usage_cmd').then(function (u) {
         lastResource = u; updateReadout();
       }).catch(function () {});
-    }, interval);
+    };
+    tick();
+    resourceTimer = setInterval(tick, 1000);
+  }
+  // 設定開關 / 切頁 / 搜尋令效能頁可見度變嗰陣，開停計時器。
+  // 用 MutationObserver 睇 modal hidden 同 pane class，
+  // 唔使喺 index.html 每個入口逐個加 hook。
+  function watchPerfVisibility() {
+    var modal = document.getElementById('settingsModal');
+    var pane = document.getElementById('pane-perf');
+    if (!modal || !pane || typeof MutationObserver === 'undefined') return;
+    var obs = new MutationObserver(function () { restartResourceTimer(); });
+    obs.observe(modal, { attributes: true, attributeFilter: ['hidden'] });
+    obs.observe(pane, { attributes: true, attributeFilter: ['class'] });
   }
 
   function fmtMB(mb) { return (Math.round(mb * 10) / 10) + ' MB'; }
@@ -214,7 +236,7 @@
   function refreshDecodeCacheSize(prefix) {
     tauriInvoke('decode_cache_size_cmd').then(function (stats) {
       var el = document.getElementById('mp-perf-decode-cache');
-      if (el) el.textContent = (prefix || '') + '解碼快取：' + fmtMB((stats.bytes || 0) / 1024 / 1024) + '（' + (stats.files || 0) + ' 個檔案）';
+      if (el) el.textContent = (prefix || '') + '解碼快取：' + fmtMB((stats.bytes || 0) / 1024 / 1024) + ' / 上限 512 MB（' + (stats.files || 0) + ' 個檔案，超過自動清除最舊，播放中的檔案保留）';
     }).catch(function () {});
   }
   function refreshCacheSize() {
@@ -277,6 +299,8 @@
     updateReadout();
     refreshCacheSize();
     refreshDecodeCacheSize();
+    watchPerfVisibility();
+    restartResourceTimer();
   }
   // index.html 主 script 先行、performance.js 後行，正式頁 DOM
   // 應該已經喺度；保險起見 DOMContentLoaded / mp-native-ready 再綁一次。

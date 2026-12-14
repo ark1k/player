@@ -420,6 +420,16 @@ pub fn decode_to_wav(path: &Path) -> Result<DecodeResult, String> {
         && std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0) > 44
         && std::fs::File::open(&out_path).and_then(|mut f| { let mut h=[0u8;4]; f.read_exact(&mut h).map(|_| h) }).map(|h| &h == b"RIFF").unwrap_or(false)
     {
+        // 用緊嘅快取更新 mtime（超過一日先寫），上限清理唔會
+        // 將最近播開嗰啲當最舊刪走；順手清走超上限嘅最舊檔。
+        if let Ok(m) = std::fs::metadata(&out_path) {
+            if m.modified().map(|t| t.elapsed().map(|d| d.as_secs() > 86400).unwrap_or(false)).unwrap_or(false) {
+                if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&out_path) {
+                    let _ = f.set_modified(std::time::SystemTime::now());
+                }
+            }
+        }
+        prune_decode_cache_in(&dir, Some(&out_path), DECODE_CACHE_CAP_BYTES);
         return Ok(DecodeResult {
             path: out_path.to_string_lossy().to_string(),
             codec: codec_info.codec.clone(),
@@ -585,6 +595,9 @@ fn decode_to_wav_fresh(
     // 原子換名：中途失敗唔會留低半個快取檔俾下次誤用。
     let _ = std::fs::remove_file(out_path);
     std::fs::rename(&tmp_path, out_path).map_err(|e| e.to_string())?;
+    if let Some(dir) = out_path.parent() {
+        prune_decode_cache_in(dir, Some(out_path), DECODE_CACHE_CAP_BYTES);
+    }
 
     Ok(DecodeResult {
         path: out_path.to_string_lossy().to_string(),
@@ -610,6 +623,36 @@ pub struct DecodeCacheClearResult {
     pub removed: usize,
     /// 使用中跳過冇刪嘅檔案數（播緊嗰首正用緊嗰個）。
     pub skipped: usize,
+}
+
+/// 解碼快取上限（bytes）：一首 4 分鐘 24-bit WAV 約 60MB，
+/// 512MB 大約留到最近 8 首；超過刪最舊，播緊嗰首（keep）唔刪。
+/// 被刪嗰首下次播要重新解碼一次，之後再入返快取。
+pub const DECODE_CACHE_CAP_BYTES: u64 = 512 * 1024 * 1024;
+
+fn prune_decode_cache_in(dir: &Path, keep: Option<&Path>, cap: u64) -> u64 {
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total: u64 = 0;
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            let path = entry.path();
+            if !path.extension().map(|e| e == "wav").unwrap_or(false) {
+                continue;
+            }
+            let meta = match entry.metadata() { Ok(m) => m, Err(_) => continue };
+            total += meta.len();
+            files.push((path, meta.len(), meta.modified().unwrap_or(std::time::UNIX_EPOCH)));
+        }
+    }
+    if total <= cap { return 0; }
+    files.sort_by(|a, b| a.2.cmp(&b.2));
+    let mut freed: u64 = 0;
+    for (path, len, _) in files {
+        if total - freed <= cap { break; }
+        if keep.map(|k| k == path.as_path()).unwrap_or(false) { continue; }
+        if std::fs::remove_file(&path).is_ok() { freed += len; }
+    }
+    freed
 }
 
 fn decode_cache_stats_in(dir: &Path) -> DecodeCacheStats {
@@ -728,6 +771,24 @@ mod tests {
         assert_eq!(res.skipped, 1);
         assert!(keep.is_file());
         assert!(!dir.join("c.wav.part").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prune_decode_cache_deletes_oldest_keeps_playing() {
+        let dir = std::env::temp_dir().join("mp-test-decode-prune");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["a.wav", "b.wav", "c.wav"] {
+            std::fs::write(dir.join(name), vec![0u8; 100]).unwrap();
+        }
+        // cap 150、keep a.wav：刪最舊嘅非 keep 檔到唔超上限。
+        let keep = dir.join("a.wav");
+        let freed = prune_decode_cache_in(&dir, Some(&keep), 150);
+        assert!(freed >= 100);
+        assert!(keep.is_file());
+        let stats = decode_cache_stats_in(&dir);
+        assert!(stats.bytes <= 200, "{}", stats.bytes);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

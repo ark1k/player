@@ -514,12 +514,28 @@ mod win {
         data1: 0x4D50_4C41, data2: 0x5945, data3: 0x525F,
         data4: [0x53, 0x45, 0x53, 0x53, 0x49, 0x4F, 0x4E, 0x01],
     };
-    /// 已設定身份嘅工作階段（instance identifier）。每個階段
-    /// 只設一次：之前每 10 秒對全部階段重設名同圖示，混音
-    /// 程式會不停刷新，新開階段喺下一次重設之前又顯示
-    /// WebView2 通用圖示，睇落就係圖示變嚟變去。
-    static SESSION_IDENTITY_DONE: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
-        std::sync::Mutex::new(None);
+    /// 音量混音身份診斷（設定 → 診斷 → 音量混音診斷）：最近一輪
+    /// 核對結果。用戶截圖嗰行就知係搵唔到自家工作階段、定係
+    /// SetDisplayName 俾人覆寫、定係 HRESULT 失敗，唔使估。
+    static SESSION_DIAG: std::sync::Mutex<String> =
+        std::sync::Mutex::new(String::new());
+    /// 累計修復次數：Chromium 開新串流覆寫名／圖示／分組嗰陣
+    /// 會再修，呢個數一路升就證明覆寫真係發生緊。
+    static SESSION_REPAIRS: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0);
+
+    pub fn session_diag() -> String {
+        SESSION_DIAG
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_session_diag(text: String) {
+        if let Ok(mut g) = SESSION_DIAG.lock() {
+            *g = text;
+        }
+    }
 
     #[repr(C)]
     struct ProcessEntry32W {
@@ -544,13 +560,12 @@ mod win {
         fn GetCurrentProcessId() -> u32;
     }
 
-    /// 本程式同其子程序（WebView2 程序樹）嘅 pid 集合。聲音係
-    /// WebView2 子程序出嘅，Windows 音量混音程式預設顯示嗰個
-    /// 程序嘅通用圖示，唔係本程式 exe 圖示，所以要逐個工作
-    /// 階段 SetDisplayName / SetIconPath 先會顯示 Music Player。
-    unsafe fn own_process_ids() -> Vec<u32> {
-        let me = GetCurrentProcessId();
-        let mut parents: Vec<(u32, u32)> = Vec::new();
+    /// 程序表：pid -> (父 pid, exe 檔名小寫)。聲音係 WebView2
+    /// 子程序出嘅，Windows 音量混音程式預設顯示嗰個程序嘅名
+    /// （WebView2）同通用圖示，唔係本程式，所以要逐個工作階段
+    /// SetDisplayName / SetIconPath 先會顯示 Music Player。
+    unsafe fn process_map() -> std::collections::HashMap<u32, (u32, String)> {
+        let mut map = std::collections::HashMap::new();
         let snap = CreateToolhelp32Snapshot(0x2, 0); // TH32CS_SNAPPROCESS
         if !snap.is_null() && snap as isize != -1 {
             let mut entry = ProcessEntry32W {
@@ -561,25 +576,57 @@ mod win {
             };
             if Process32FirstW(snap, &mut entry) != 0 {
                 loop {
-                    parents.push((entry.process_id, entry.parent_process_id));
+                    let name_len = entry
+                        .exe_file
+                        .iter()
+                        .position(|c| *c == 0)
+                        .unwrap_or(entry.exe_file.len());
+                    let name = String::from_utf16_lossy(&entry.exe_file[..name_len])
+                        .to_lowercase();
+                    map.insert(entry.process_id, (entry.parent_process_id, name));
                     if Process32NextW(snap, &mut entry) == 0 { break; }
                 }
             }
             CloseHandle(snap);
         }
-        let mut ids = vec![me];
+        map
+    }
+
+    /// 本程式同其全部後代（WebView2 程序樹）嘅 pid 集合。
+    fn own_process_ids(
+        map: &std::collections::HashMap<u32, (u32, String)>,
+        me: u32,
+    ) -> std::collections::HashSet<u32> {
+        let mut ids = std::collections::HashSet::new();
+        ids.insert(me);
         // WebView2 程序樹最多幾層，掃幾輪收齊後代。
-        for _ in 0..6 {
+        for _ in 0..8 {
             let mut added = false;
-            for (pid, parent) in &parents {
+            for (pid, (parent, _)) in map {
                 if ids.contains(parent) && !ids.contains(pid) {
-                    ids.push(*pid);
+                    ids.insert(*pid);
                     added = true;
                 }
             }
             if !added { break; }
         }
         ids
+    }
+
+    /// 讀工作階段字串屬性（GetDisplayName vtable 4 /
+    /// GetIconPath vtable 6），讀唔到回空字串。
+    unsafe fn session_string(control: &ComPtr, index: usize) -> String {
+        let get: unsafe extern "system" fn(*mut c_void, *mut *mut u16) -> HResult =
+            std::mem::transmute(control.vtbl_fn(index));
+        let mut ptr: *mut u16 = null_mut();
+        if get(control.as_ptr(), &mut ptr) != S_OK || ptr.is_null() {
+            return String::new();
+        }
+        let mut len = 0usize;
+        while *ptr.add(len) != 0 && len < 1024 { len += 1; }
+        let text = String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len));
+        CoTaskMemFree(ptr as *mut c_void);
+        text
     }
 
     pub fn set_audio_session_identity() {
@@ -593,15 +640,26 @@ mod win {
 
     unsafe fn session_identity_inner() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let icon_path: Vec<u16> = format!("{},0", exe.display())
+        let icon_path_text = format!("{},0", exe.display());
+        let icon_path: Vec<u16> = icon_path_text
             .encode_utf16().chain(std::iter::once(0)).collect();
         let display_name: Vec<u16> = "Music Player"
             .encode_utf16().chain(std::iter::once(0)).collect();
-        let own = own_process_ids();
+        let map = process_map();
+        let me = GetCurrentProcessId();
+        let own = own_process_ids(&map, me);
+        let mut total_sessions = 0usize;
+        let mut matched = 0usize;
+        let mut repaired_this_round = 0usize;
+        let mut last_name = String::new();
+        let mut last_pid = 0u32;
+        let mut last_exe = String::new();
+        let mut last_hrs = String::new();
 
         let mut enum_ptr: *mut c_void = null_mut();
         if CoCreateInstance(&CLSID_MMDEVICE_ENUMERATOR, null_mut(), CLSCTX_ALL,
             &IID_IMMDEVICE_ENUMERATOR, &mut enum_ptr) != S_OK || enum_ptr.is_null() {
+            set_session_diag("音量混音身份：無法建立裝置列舉器。".to_string());
             return Err("enumerator".into());
         }
         let enumerator = ComPtr(enum_ptr);
@@ -609,7 +667,10 @@ mod win {
             std::mem::transmute(enumerator.vtbl_fn(3));
         let mut coll_ptr: *mut c_void = null_mut();
         if enum_endpoints(enumerator.as_ptr(), E_RENDER, DEVICE_STATE_ACTIVE, &mut coll_ptr) != S_OK
-            || coll_ptr.is_null() { return Err("endpoints".into()); }
+            || coll_ptr.is_null() {
+            set_session_diag("音量混音身份：無法列舉播放裝置。".to_string());
+            return Err("endpoints".into());
+        }
         let collection = ComPtr(coll_ptr);
         let get_count: unsafe extern "system" fn(*mut c_void, *mut u32) -> HResult =
             std::mem::transmute(collection.vtbl_fn(3));
@@ -646,6 +707,7 @@ mod win {
                 if get_session(sess_enum.as_ptr(), i, &mut ctrl_ptr) != S_OK
                     || ctrl_ptr.is_null() { continue; }
                 let control = ComPtr(ctrl_ptr);
+                total_sessions += 1;
                 // QueryInterface IAudioSessionControl2（vtable 0）
                 let qi: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> HResult =
                     std::mem::transmute(control.vtbl_fn(0));
@@ -660,52 +722,96 @@ mod win {
                 if get_pid(control2.as_ptr(), &mut pid) != S_OK || !own.contains(&pid) {
                     continue;
                 }
-                // IAudioSessionControl2::GetSessionInstanceIdentifier
-                // （vtable 13）：每個工作階段唯一，用嚟記住邊啲
-                // 已設定，唔好每輪重設。讀唔到就照設（唔記）。
-                let get_instance: unsafe extern "system" fn(*mut c_void, *mut *mut u16) -> HResult =
-                    std::mem::transmute(control2.vtbl_fn(13));
-                let mut inst_ptr: *mut u16 = null_mut();
-                let mut instance_id = String::new();
-                if get_instance(control2.as_ptr(), &mut inst_ptr) == S_OK && !inst_ptr.is_null() {
-                    let mut len = 0usize;
-                    while *inst_ptr.add(len) != 0 && len < 512 { len += 1; }
-                    instance_id = String::from_utf16_lossy(
-                        std::slice::from_raw_parts(inst_ptr, len));
-                    CoTaskMemFree(inst_ptr as *mut c_void);
-                }
-                if !instance_id.is_empty() {
-                    if let Ok(done) = SESSION_IDENTITY_DONE.lock() {
-                        if let Some(set) = done.as_ref() {
-                            if set.contains(&instance_id) { continue; }
-                        }
+                matched += 1;
+                last_pid = pid;
+                last_exe = map
+                    .get(&pid)
+                    .map(|(_, name)| name.clone())
+                    .unwrap_or_default();
+
+                // 核對先行，唔啱先修（v1.0.22）：v1.0.19 改成每個
+                // 階段只設一次，結果用戶截圖仍然顯示 WebView2——
+                // Chromium 開新音訊串流（切歌／暫停再播／切裝置）
+                // 會將工作階段名、圖示、分組覆寫返做 WebView2，
+                // 階段 instance id 唔變，只設一次就永遠修唔返。
+                // 而家每輪讀返現值（GetDisplayName 4 / GetIconPath
+                // 6 / GetGroupingParam 8），同目標唔同先 Set——
+                // 冇被覆寫嗰陣零寫入，混音程式唔會不停刷新；
+                // 被覆寫就即刻修返，唔會再變嚟變去俾用戶睇到。
+                let cur_name = session_string(&control, 4);
+                let cur_icon = session_string(&control, 6);
+                let get_group: unsafe extern "system" fn(*mut c_void, *mut Guid) -> HResult =
+                    std::mem::transmute(control.vtbl_fn(8));
+                let mut cur_group = Guid {
+                    data1: 0, data2: 0, data3: 0, data4: [0; 8],
+                };
+                let hr_get_group = get_group(control.as_ptr(), &mut cur_group);
+                let group_ok = hr_get_group == S_OK
+                    && cur_group.data1 == SESSION_GROUPING_GUID.data1
+                    && cur_group.data2 == SESSION_GROUPING_GUID.data2
+                    && cur_group.data3 == SESSION_GROUPING_GUID.data3
+                    && cur_group.data4 == SESSION_GROUPING_GUID.data4;
+                let name_ok = cur_name == "Music Player";
+                let icon_ok = cur_icon.eq_ignore_ascii_case(&icon_path_text);
+                let mut hrs: Vec<String> = Vec::new();
+                if !group_ok || !name_ok || !icon_ok {
+                    // SetGroupingParam（9）先行：全部自家階段同一
+                    // 分組，混音程式合併做一項。SetDisplayName
+                    // （5）/ SetIconPath（7）第二參數係事件
+                    // context GUID 指標，NULL 即可。圖示固定指向
+                    // 本程式 exe 第一個圖示資源。
+                    let set_group: unsafe extern "system" fn(*mut c_void, *const Guid, *const Guid) -> HResult =
+                        std::mem::transmute(control.vtbl_fn(9));
+                    let set_name: unsafe extern "system" fn(*mut c_void, *const u16, *const Guid) -> HResult =
+                        std::mem::transmute(control.vtbl_fn(5));
+                    let set_icon: unsafe extern "system" fn(*mut c_void, *const u16, *const Guid) -> HResult =
+                        std::mem::transmute(control.vtbl_fn(7));
+                    if !group_ok {
+                        let hr = set_group(control.as_ptr(), &SESSION_GROUPING_GUID, std::ptr::null());
+                        hrs.push(format!("分組={:#010x}", hr as u32));
                     }
-                }
-                // IAudioSessionControl::SetGroupingParam（9）先行：
-                // 全部自家階段同一分組，混音程式合併做一項。
-                // SetDisplayName（5）/ SetIconPath（7），第二參數
-                // 係事件 context GUID 指標，NULL 即可。圖示路徑
-                // 固定指向本程式 exe 第一個圖示資源，唔會變。
-                let set_group: unsafe extern "system" fn(*mut c_void, *const Guid, *const Guid) -> HResult =
-                    std::mem::transmute(control.vtbl_fn(9));
-                let set_name: unsafe extern "system" fn(*mut c_void, *const u16, *const Guid) -> HResult =
-                    std::mem::transmute(control.vtbl_fn(5));
-                let set_icon: unsafe extern "system" fn(*mut c_void, *const u16, *const Guid) -> HResult =
-                    std::mem::transmute(control.vtbl_fn(7));
-                let hr_group = set_group(control.as_ptr(), &SESSION_GROUPING_GUID, std::ptr::null());
-                let hr_name = set_name(control.as_ptr(), display_name.as_ptr(), std::ptr::null());
-                let hr_icon = set_icon(control.as_ptr(), icon_path.as_ptr(), std::ptr::null());
-                if !instance_id.is_empty()
-                    && hr_group == S_OK && hr_name == S_OK && hr_icon == S_OK {
-                    if let Ok(mut done) = SESSION_IDENTITY_DONE.lock() {
-                        let set = done.get_or_insert_with(std::collections::HashSet::new);
-                        // 階段會隨切歌／裝置增減，集合唔好無限大：
-                        // 滿咗就清，舊階段多數已消失，重設一次無害。
-                        if set.len() >= 512 { set.clear(); }
-                        set.insert(instance_id);
+                    if !name_ok {
+                        let hr = set_name(control.as_ptr(), display_name.as_ptr(), std::ptr::null());
+                        hrs.push(format!("名稱={:#010x}（原「{}」）", hr as u32, cur_name));
                     }
+                    if !icon_ok {
+                        let hr = set_icon(control.as_ptr(), icon_path.as_ptr(), std::ptr::null());
+                        hrs.push(format!("圖示={:#010x}（原「{}」）", hr as u32, cur_icon));
+                    }
+                    repaired_this_round += 1;
+                    SESSION_REPAIRS.fetch_add(
+                        1,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
                 }
+                last_hrs = if hrs.is_empty() {
+                    "本輪無需修復".to_string()
+                } else {
+                    hrs.join("，")
+                };
+                // 讀返修復後嘅名，診斷行顯示真值唔估。
+                last_name = session_string(&control, 4);
             }
+        }
+        let repairs = SESSION_REPAIRS.load(std::sync::atomic::Ordering::Relaxed);
+        if matched == 0 {
+            set_session_diag(format!(
+                "音量混音身份：未找到本程式工作階段（全部裝置共 {} 個階段，自家程序 {} 個；播歌後先會出現）。累計修復 {} 次。",
+                total_sessions,
+                own.len(),
+                repairs
+            ));
+        } else {
+            set_session_diag(format!(
+                "音量混音身份：自家工作階段 {} 個（程序 {} {}），目前顯示名「{}」，{}；累計修復 {} 次（本輪 {} 個）。",
+                matched,
+                last_pid,
+                last_exe,
+                last_name,
+                last_hrs,
+                repairs,
+                repaired_this_round
+            ));
         }
         Ok(())
     }
@@ -739,19 +845,55 @@ pub fn set_default_audio_device(device_id: &str) -> Result<String, String> {
     }
 }
 
-/// 背景定期將本程式（連 WebView2 子程序）嘅音訊工作階段改名
-/// 做 Music Player 並指向 exe 圖示，令 Windows 音量混音程式
-/// 顯示返啱名同 logo。工作階段要播歌先出現，所以定期檢查
-/// 有冇新階段；每個階段只設定一次（分組＋名＋圖示），已設定
-/// 嘅唔再重設，避免混音程式不停刷新、圖示變嚟變去。間隔
-/// 3 秒，等新階段出現後好快就變返啱樣，列舉成本好低。
+/// 音量混音身份診斷文字（設定 → 診斷 → 音量混音診斷）。
+/// 非 Windows 回空字串，前端唔顯示內容。
+pub fn audio_session_diag() -> String {
+    #[cfg(windows)]
+    {
+        win::session_diag()
+    }
+    #[cfg(not(windows))]
+    {
+        String::new()
+    }
+}
+
+/// 設定本程序嘅 AppUserModelID（AUMID），同 tauri.conf.json
+/// identifier 一致。Windows 11 音量混音程式同工作列以 AUMID
+/// 認程式身份；唔設嘅話主程序同 WebView2 子程序身份分開，
+/// 混音程式有機會將聲音歸去 WebView2 嗰邊。必須喺建立任何
+/// 視窗／WebView2 之前叫（main 一開始），設定後唔可以再改。
 /// 非 Windows 唔做嘢。
+pub fn set_app_user_model_id() {
+    #[cfg(windows)]
+    {
+        #[link(name = "shell32")]
+        extern "system" {
+            fn SetCurrentProcessExplicitAppUserModelID(app_id: *const u16) -> i32;
+        }
+        let wide: Vec<u16> = "com.musicplayer.app"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        unsafe {
+            let _ = SetCurrentProcessExplicitAppUserModelID(wide.as_ptr());
+        }
+    }
+}
+
+/// 背景定期核對本程式（連 WebView2 子程序）嘅音訊工作階段
+/// 身份：分組 GUID、顯示名 Music Player、exe 圖示。工作階段
+/// 要播歌先出現；Chromium 開新串流會覆寫返做 WebView2，
+/// 所以唔可以只設一次——每秒核對一次，讀返現值同目標唔同
+/// 先修復，冇被覆寫嗰陣零寫入，混音程式唔會不停刷新，
+/// 被覆寫就即刻修返，用戶唔會再見到 WebView2 名／通用圖示，
+/// 亦唔會重複出幾項。非 Windows 唔做嘢。
 pub fn start_audio_session_identity_thread() {
     #[cfg(windows)]
     {
         std::thread::spawn(|| loop {
             win::set_audio_session_identity();
-            std::thread::sleep(std::time::Duration::from_secs(3));
+            std::thread::sleep(std::time::Duration::from_secs(1));
         });
     }
 }

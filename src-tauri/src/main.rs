@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, DiscordClient, DiscordStatus};
-use library::{list_folder_images, read_track_meta, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta};
+use library::{is_deduped_cover_path, list_folder_images, prune_cover_cache, read_track_meta, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -79,6 +79,8 @@ struct AppDiag {
     discord_status: String,
     /// 同上嘅人話原因，畀 Settings → 說明顯示。
     discord_detail: String,
+    /// 音量混音身份核對結果（設定 → 診斷 → 音量混音診斷）。
+    audio_session_diag: String,
 }
 
 fn now_secs() -> u64 {
@@ -398,6 +400,7 @@ fn get_app_diag_cmd(state: State<AppState>) -> AppDiag {
             .and_then(|g| g.last_button.clone()),
         discord_status: serde_json::to_string(&ds).unwrap_or_else(|_| "\"unknown\"".to_string()),
         discord_detail: dd,
+        audio_session_diag: audio_devices::audio_session_diag(),
     }
 }
 
@@ -874,6 +877,13 @@ fn discord_status_cmd(state: State<AppState>) -> Result<DiscordStatus, String> {
 /// （舊版只係 show / hide 迷你視窗，主視窗繼續開住，兩個視窗一齊
 /// 喺畫面度）。反之，收起迷你播放器嗰陣要返返主視窗，唔可以兩個
 /// 都收起、令程式睇落消失咗。
+/// 迷你視窗可見度改變時通知主視窗前端同步掣嘅 active 狀態
+/// （v1.0.22）：之前喺迷你視窗撳關閉／展開、系統匣開迷你，
+/// 主視窗 miniOn 唔知，底部迷你掣開完熄返仲著住燈。
+fn emit_mini_visibility(app: &AppHandle, visible: bool) {
+    let _ = app.emit("mp-mini-visibility", visible);
+}
+
 #[tauri::command]
 fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
     let win = app
@@ -886,6 +896,7 @@ fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
             let _ = main.show();
             let _ = main.set_focus();
         }
+        emit_mini_visibility(&app, false);
         Ok(false)
     } else {
         win.show().map_err(|e| e.to_string())?;
@@ -893,6 +904,7 @@ fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.hide();
         }
+        emit_mini_visibility(&app, true);
         Ok(true)
     }
 }
@@ -909,6 +921,7 @@ fn show_main_window_cmd(app: AppHandle) -> Result<(), String> {
     if let Some(mini) = app.get_webview_window("mini-player") {
         let _ = mini.hide();
     }
+    emit_mini_visibility(&app, false);
     Ok(())
 }
 
@@ -1005,6 +1018,33 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
         let song = PathBuf::from(&item.song_path);
         if let Some(cp) = item.cover_path.as_deref().filter(|v| !v.is_empty()) {
             match validate_cover_file(std::path::Path::new(cp)) {
+                Ok(info) if !is_deduped_cover_path(std::path::Path::new(cp))
+                    && std::path::Path::new(cp).parent() == Some(library::thumb_cache_dir().as_path()) => {
+                    // v1.0.22 效能 3 遷移：舊格式逐首原圖，重新抽取
+                    // 去內容去重 + 512 縮圖；抽唔到就保留舊封面，
+                    // 唔好因為遷移失敗整到灰格。舊檔之後俾上限
+                    // 清理當無引用刪走。
+                    let meta = read_track_meta(&song);
+                    if let Some(new_cp) = meta.cover_path.clone().filter(|n| n != cp) {
+                        if validate_cover_file(std::path::Path::new(&new_cp)).is_ok() {
+                            let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
+                            out.push(CoverRepairResult {
+                                song_path: item.song_path,
+                                cover_path: Some(new_cp),
+                                status: "reextracted".to_string(),
+                                diag: "封面快取已遷移至內容去重縮圖".to_string(),
+                            });
+                            continue;
+                        }
+                    }
+                    out.push(CoverRepairResult {
+                        song_path: item.song_path,
+                        cover_path: Some(cp.to_string()),
+                        status: "ok".to_string(),
+                        diag: format!("內嵌封面正常（{} {}×{}，{} bytes）", info.ext, info.width, info.height, info.bytes),
+                    });
+                    continue;
+                }
                 Ok(info) => {
                     out.push(CoverRepairResult {
                         song_path: item.song_path,
@@ -1059,6 +1099,16 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
             status: "cleared".to_string(),
             diag: format!("冇可用內嵌封面（{}）", meta.cover_diag.unwrap_or_default()),
         });
+    }
+    // v1.0.22 效能 3：封面快取上限真執行。引用集合由 DB 全部
+    // cover_path / pinned_cover 組成，清理次序見 library.rs。
+    if let Ok(all) = state.store.load_tracks() {
+        let referenced: std::collections::HashSet<String> = all
+            .iter()
+            .flat_map(|t| [t.cover_path.clone(), t.pinned_cover.clone()])
+            .flatten()
+            .collect();
+        prune_cover_cache(&referenced, COVER_CACHE_CAP_BYTES);
     }
     out
 }
@@ -1167,6 +1217,10 @@ fn restore_window_state(app: &tauri::App) {
 }
 
 fn main() {
+    // AUMID 必須喺建立任何視窗／WebView2 之前設定（v1.0.22）：
+    // Windows 11 音量混音程式以 AUMID 認程式身份，唔設嘅話
+    // 聲音有機會歸去 WebView2 子程序嗰邊顯示。
+    audio_devices::set_app_user_model_id();
     let store = Store::open().expect("無法開啟音樂庫資料庫");
     // 還原上次儲存的 Discord Client ID 與效能設定。
     let discord = DiscordClient::new();
@@ -1320,6 +1374,7 @@ fn main() {
                         if let Some(m) = app.get_webview_window("main") {
                             let _ = m.hide();
                         }
+                        emit_mini_visibility(app, true);
                     }
                     _ => {}
                 })
@@ -1383,8 +1438,10 @@ fn main() {
                 if changed {
                     let _ = app_handle.emit("library-changed", ());
                 }
-                let usage = state.perf.resource_usage();
-                let _ = app_handle.emit("resource-usage", usage);
+                // v1.0.22 效能 1：資源讀數唔再喺呢度每 5 秒刷新 +
+                // 推送（同前端前景每秒 invoke 重複咗，設定冇開都
+                // 白做）。改由前端淨喺「設定 → 效能」頁開住嗰陣
+                // 每秒經 get_resource_usage_cmd 問一次。
             });
 
             // ---- 檔案監看：只監看使用者加入過的資料夾，變更時 debounce ----
@@ -1470,6 +1527,7 @@ fn main() {
                         let _ = m.show();
                         let _ = m.set_focus();
                     }
+                    emit_mini_visibility(window.app_handle(), false);
                 }
                 return;
             }

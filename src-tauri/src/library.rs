@@ -392,39 +392,180 @@ pub fn validate_cover_file(path: &Path) -> Result<CoverFileInfo, String> {
     Ok(CoverFileInfo { ext: ext.to_string(), bytes: data.len() as u64, width: w, height: h })
 }
 
-fn write_embedded_cover(song_path: &Path, data: &[u8], mime: &str) -> Option<String> {
-    let ext = image_ext_of(data, mime);
-    if ext.is_empty() || data.len() < 16 {
-        return None;
-    }
-    /* 檔名 = 歌曲路徑雜湊 + 封面內容雜湊：封面換咗（或者舊縮圖
-       爛咗）會寫去新檔名，前端 URL 跟住變，唔會俾瀏覽器快取 /
-       舊檔「大小相同就唔重寫」嘅負快取擋住（舊版同大小唔重寫，
-       爛檔同大小就永遠灰格，撳刷新都唔好返）。 */
-    let mut h = DefaultHasher::new();
-    song_path.to_string_lossy().hash(&mut h);
-    let song_hash = h.finish();
-    let mut h2 = DefaultHasher::new();
-    data.hash(&mut h2);
-    let name = format!("{:016x}-{:016x}.{}", song_hash, h2.finish(), ext);
-    let dir = thumb_cache_dir();
-    if std::fs::create_dir_all(&dir).is_err() {
-        return None;
-    }
+/// 封面快取上限（bytes）：縮圖 + 原圖一齊計，超過就清最舊。
+pub const COVER_CACHE_CAP_BYTES: u64 = 200 * 1024 * 1024;
+/// 縮圖最長邊：清單 42px、專輯組 200px、清單頁 172px，512
+/// 夠高清屏；全屏大封面用返原圖，唔靠縮圖撐。
+const COVER_THUMB_MAX: u32 = 512;
+
+fn write_cache_file(dir: &Path, name: &str, data: &[u8]) -> Option<PathBuf> {
     let out = dir.join(name);
     if let Ok(m) = std::fs::metadata(&out) {
         if m.len() as usize == data.len() {
-            return Some(out.to_string_lossy().to_string());
+            touch_if_old(&out);
+            return Some(out);
         }
     }
-    /* 先寫暫存再改名，寫一半斷電唔會留低半截爛檔扮完整封面。 */
-    let tmp = dir.join(format!(".tmp-{}-{}.{}", song_hash, std::process::id(), ext));
+    /* 先寫暫存再改名，寫一半斷電唔會留低半截爛檔扮完整封面。
+       暫存名帶程序 id + 目標名雜湊，唔同封面並行寫唔撞。 */
+    let mut h = DefaultHasher::new();
+    name.hash(&mut h);
+    let tmp = dir.join(format!(".tmp-{:016x}-{}.part", h.finish(), std::process::id()));
     std::fs::write(&tmp, data).ok()?;
     if std::fs::rename(&tmp, &out).is_err() {
         let _ = std::fs::remove_file(&tmp);
         std::fs::write(&out, data).ok()?;
     }
-    Some(out.to_string_lossy().to_string())
+    Some(out)
+}
+
+/// 用緊嘅快取檔唔好俾上限清理當最舊刪走：重用嗰陣若 mtime
+/// 已經超過一日就更新做而家（唔係每次掃描都寫 metadata）。
+fn touch_if_old(path: &Path) {
+    if let Ok(m) = std::fs::metadata(path) {
+        if let Ok(modified) = m.modified() {
+            if modified.elapsed().map(|d| d.as_secs() > 86400).unwrap_or(false) {
+                if let Ok(f) = std::fs::OpenOptions::new().write(true).open(path) {
+                    let _ = f.set_modified(std::time::SystemTime::now());
+                }
+            }
+        }
+    }
+}
+
+/// 砌 512 縮圖 JPEG。解唔到 / 尺寸誇張（防解壓炸彈食爆記憶體）
+/// 就回 None，呼叫方退返用原圖做封面路徑——寧願大啲，唔好灰格。
+/// 透明圖轉 JPEG 會冇咗透明底（變黑底）：封面本身幾乎都係實心
+/// 方圖，呢個取捨換嚟細好多嘅檔案；全屏仍然用原圖，透明照舊。
+fn make_cover_thumb(data: &[u8]) -> Option<Vec<u8>> {
+    let (w, h) = image_dimensions(data)?;
+    if w == 0 || h == 0 || w > 8000 || h > 8000 || (w as u64) * (h as u64) > 40_000_000 {
+        return None;
+    }
+    if w <= COVER_THUMB_MAX && h <= COVER_THUMB_MAX {
+        return None; // 本身已經夠細，唔使再壓，呼叫方直接用原圖檔
+    }
+    let img = image::load_from_memory(data).ok()?;
+    let thumb = img.thumbnail(COVER_THUMB_MAX, COVER_THUMB_MAX);
+    let mut buf = std::io::Cursor::new(Vec::new());
+    thumb
+        .to_rgb8()
+        .write_to(&mut buf, image::ImageFormat::Jpeg)
+        .ok()?;
+    Some(buf.into_inner())
+}
+
+/// 內嵌封面入快取（v1.0.22 效能 3）：以封面內容雜湊去重，
+/// 同一專輯十首歌同一張封面只存一份原圖 + 一份 512 縮圖，
+/// 唔再逐首存原圖。回傳縮圖路徑俾清單 / 專輯組 / 底部欄用；
+/// 全屏大封面由前端按檔名推返原圖路徑（-t512o{原副檔名} →
+/// -orig.{原副檔名}），質素不變。縮圖整唔到就回傳原圖路徑。
+fn write_embedded_cover(_song_path: &Path, data: &[u8], mime: &str) -> Option<String> {
+    let ext = image_ext_of(data, mime);
+    if ext.is_empty() || data.len() < 16 {
+        return None;
+    }
+    let mut h = DefaultHasher::new();
+    data.hash(&mut h);
+    let content = h.finish();
+    let dir = thumb_cache_dir();
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    let orig = write_cache_file(&dir, &format!("c{content:016x}-orig.{ext}"), data)?;
+    if let Some(thumb_data) = make_cover_thumb(data) {
+        if let Some(thumb) = write_cache_file(
+            &dir,
+            &format!("c{content:016x}-t512o{ext}.jpg"),
+            &thumb_data,
+        ) {
+            return Some(thumb.to_string_lossy().to_string());
+        }
+    }
+    Some(orig.to_string_lossy().to_string())
+}
+
+/// 呢個封面路徑係咪 v1.0.22 新格式（內容去重）。舊格式係
+/// 「歌曲雜湊-內容雜湊.副檔名」逐首一份原圖，repair 嗰陣
+/// 見到就重新抽取遷移去新格式，舊檔之後俾上限清理當無引用刪。
+pub fn is_deduped_cover_path(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    name.len() > 18
+        && name.starts_with('c')
+        && name[1..17].chars().all(|c| c.is_ascii_hexdigit())
+        && name[17..].starts_with('-')
+}
+
+/// 封面快取上限清理：總量超過 cap 就刪最舊，次序係
+/// (1) 無引用嘅檔（舊格式遷移剩低、已刪歌曲嘅封面）；
+/// (2) 有引用嘅原圖（全屏會退返用 512 縮圖，唔灰格）；
+/// (3) 有引用嘅縮圖（清單暫時冇圖，撳重新整理會重新抽取）。
+/// referenced 係 DB 入面全部 cover_path / pinned_cover。
+/// 回傳釋放 bytes。只刪 thumbs 目錄入面嘅檔。
+pub fn prune_cover_cache(referenced: &std::collections::HashSet<String>, cap: u64) -> u64 {
+    prune_cover_cache_in(&thumb_cache_dir(), referenced, cap)
+}
+
+fn prune_cover_cache_in(
+    dir: &Path,
+    referenced: &std::collections::HashSet<String>,
+    cap: u64,
+) -> u64 {
+    // 縮圖檔名推返原圖檔名：原圖俾引用住嘅縮圖保護，唔會當
+    // 無引用第一批刪走（但第二批仍然可刪）。預先砌集合，
+    // 唔好逐檔掃全部引用（1000 檔 × 1000 引用）。
+    let protected_orig_names: std::collections::HashSet<String> = referenced
+        .iter()
+        .filter_map(|r| {
+            let rn = Path::new(r).file_name()?.to_string_lossy().to_string();
+            let pos = rn.find("-t512o")?;
+            let orig_ext = rn[pos + 6..].trim_end_matches(".jpg");
+            Some(format!("{}-orig.{}", &rn[..pos], orig_ext))
+        })
+        .collect();
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime, u8)> = Vec::new();
+    let mut total: u64 = 0;
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let meta = match entry.metadata() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            let len = meta.len();
+            total += len;
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            // 縮圖檔名推返原圖檔名：原圖俾引用住嘅縮圖保護，
+            // 唔會當無引用第一批刪走（但第二批仍然可刪）。
+            let is_referenced = referenced.contains(&path.to_string_lossy().to_string())
+                || protected_orig_names.contains(&name);
+            let bucket = if !is_referenced {
+                0
+            } else if name.contains("-orig.") {
+                1
+            } else {
+                2
+            };
+            files.push((path, len, meta.modified().unwrap_or(std::time::UNIX_EPOCH), bucket));
+        }
+    }
+    if total <= cap {
+        return 0;
+    }
+    files.sort_by(|a, b| a.3.cmp(&b.3).then(a.2.cmp(&b.2)));
+    let mut freed: u64 = 0;
+    for (path, len, _, _) in files {
+        if total - freed <= cap {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            freed += len;
+        }
+    }
+    freed
 }
 
 /// 讀取與歌曲同資料夾、同檔名的歌詞檔內容（.lrc 優先，其次 .txt）。
@@ -659,6 +800,51 @@ mod tests {
         let wrong = dir.join("wrong.png");
         std::fs::write(&wrong, &jpg).unwrap();
         assert!(validate_cover_file(&wrong).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cover_thumb_dedupes_by_content_and_resizes() {
+        // 砌一張真 1024×1024 PNG，兩首唔同歌同一張封面：
+        // 應該回傳同一個 512 縮圖路徑，原圖只存一份。
+        let img = image::RgbImage::from_pixel(1024, 1024, image::Rgb([200, 30, 30]));
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut buf, image::ImageFormat::Png)
+            .unwrap();
+        let png = buf.into_inner();
+        let a = write_embedded_cover(Path::new("D:\\Music\\A\\1.flac"), &png, "image/png").unwrap();
+        let b = write_embedded_cover(Path::new("D:\\Music\\A\\2.flac"), &png, "image/png").unwrap();
+        assert_eq!(a, b, "同一封面內容應該去重到同一縮圖");
+        assert!(a.contains("-t512opng.jpg"), "{a}");
+        let info = validate_cover_file(Path::new(&a)).unwrap();
+        assert_eq!((info.width, info.height), (512, 512));
+        // 原圖推得返、尺寸不變（全屏質素）。
+        let orig = a.replace("-t512opng.jpg", "-orig.png");
+        let oinfo = validate_cover_file(Path::new(&orig)).unwrap();
+        assert_eq!((oinfo.width, oinfo.height), (1024, 1024));
+        assert!(is_deduped_cover_path(Path::new(&a)));
+        let _ = std::fs::remove_file(&a);
+        let _ = std::fs::remove_file(&orig);
+    }
+
+    #[test]
+    fn prune_cover_cache_deletes_unreferenced_then_orig_then_thumb() {
+        let dir = std::env::temp_dir().join("mp-test-cover-prune");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old-format.jpg"), vec![0u8; 100]).unwrap();
+        std::fs::write(dir.join("c0123456789abcdef-orig.png"), vec![0u8; 100]).unwrap();
+        let thumb = dir.join("c0123456789abcdef-t512opng.jpg");
+        std::fs::write(&thumb, vec![0u8; 100]).unwrap();
+        let referenced: std::collections::HashSet<String> =
+            [thumb.to_string_lossy().to_string()].into_iter().collect();
+        // cap 150：先刪無引用舊檔，再刪原圖，縮圖保留。
+        let freed = prune_cover_cache_in(&dir, &referenced, 150);
+        assert_eq!(freed, 200);
+        assert!(thumb.is_file());
+        assert!(!dir.join("c0123456789abcdef-orig.png").is_file());
+        assert!(!dir.join("old-format.jpg").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

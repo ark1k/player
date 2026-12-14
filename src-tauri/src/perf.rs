@@ -114,14 +114,14 @@ pub struct ResourceUsage {
 impl PerfState {
     pub fn resource_usage(&self) -> ResourceUsage {
         let mut sys = self.sys.lock().unwrap_or_else(|e| e.into_inner());
-        sys.refresh_cpu_all();
-        sys.refresh_memory();
         let pid = sysinfo::get_current_pid().unwrap_or(sysinfo::Pid::from_u32(0));
-        // 必須針對本進程刷新，否則 process() 回傳舊快照，記憶體讀數為 0。
+        // v1.0.22 效能 1：淨刷新本進程，唔再 refresh_cpu_all +
+        // 全系統記憶體——讀數淨係顯示本程式 CPU / 記憶體，
+        // 全系統刷新係白做。系統總記憶體啟動時已讀，唔會變。
         sys.refresh_processes_specifics(
             ProcessesToUpdate::Some(&[pid]),
             true,
-            ProcessRefreshKind::everything(),
+            ProcessRefreshKind::new().with_cpu().with_memory(),
         );
         let (cpu, mem_mb) = sys
             .process(pid)
