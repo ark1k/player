@@ -202,7 +202,8 @@
          同程式背景同色，任何未覆蓋嘅邊都係程式色、唔係黑 bar；
          Rust 嗰邊亦加咗啟動後輕推視窗大小令 WebView2 即刻重新
          排版（見 main.rs setup），唔使用戶自己拉一次視窗。 */
-      .main-col{min-height:0;overflow-y:auto;overflow-x:hidden;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
+      .main-col{min-height:0;overflow-y:auto;overflow-x:hidden;overflow-anchor:none;scrollbar-width:none;overscroll-behavior:contain;padding-right:14px}
+      .main-col::-webkit-scrollbar{display:none;width:0;height:0}
       .main-col:hover,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
       body.light .main-col:hover,body.light .main-col:focus-within{scrollbar-color:rgba(36,27,58,.5) transparent}
       .main-col:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
@@ -313,6 +314,12 @@
       }
       .search-input::placeholder{color:var(--text-faint)}
       .search-input:focus{border-color:var(--accent)}
+      /* v1.0.20 搜尋篩選：全部 / 歌名 / 歌手 / 專輯 */
+      .search-filters{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 10px}
+      .search-chip{height:30px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:600;background:var(--surface-2);border:1px solid var(--border);color:var(--text-dim);cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
+      .search-chip:hover{background:var(--surface-3);color:var(--text)}
+      .search-chip.active{background:linear-gradient(120deg,var(--accent),var(--accent-2));border-color:transparent;color:var(--accent-ink)}
+      body.center-search .search-filters{justify-content:center}
 
       .track-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
       .track-item{
@@ -419,6 +426,73 @@
       }
       .track-list li.drag-shift{transition:transform .3s var(--ease-out)}
       .track-list li.drag-settle{transition:transform .22s var(--ease-out)}
+      /* v1.0.20 拖起摺疊：拉起嗰陣單曲成行摺埋做一張實心
+         緊湊卡，多選下面露出兩層虛線邊（疊起嚟嘅樣）加首數
+         徽章；ui_V2 專輯就淨係拉住標題嗰舊（冇疊邊、冇徽章，
+         標題本身已有首數），放低成張專輯一次過展開還原，
+         摺疊同還原都有 motion。原位槽位高度由 JS 鎖住，
+         落點計算按摺疊後嘅標題高度讓開。 */
+      .track-list li .track-item{position:relative;z-index:0;
+        transition:background .12s ease,border-color .12s ease,box-shadow .12s ease,
+          min-height calc(.22s/var(--anim-f,1)) var(--ease-out),padding calc(.22s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li .t-thumb,.track-list li .t-thumb-fallback{
+        transition:width calc(.22s/var(--anim-f,1)) var(--ease-out),height calc(.22s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li .t-artist{max-height:22px;
+        transition:opacity calc(.18s/var(--anim-f,1)) ease,max-height calc(.22s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li .t-album,.track-list li .t-fmt,.track-list li .t-dur,.track-list li .eq{
+        transition:opacity calc(.18s/var(--anim-f,1)) ease}
+      .track-list li>.t-icon-btn,.track-list li>.row-play-btn{
+        transition:opacity calc(.18s/var(--anim-f,1)) ease,transform calc(.22s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.drag-collapsed .track-item{min-height:38px;padding-top:5px;padding-bottom:5px;transform:scale(.995)}
+      .track-list li.drag-collapsed .t-thumb,.track-list li.drag-collapsed .t-thumb-fallback{width:28px;height:28px;border-radius:8px}
+      .track-list li.drag-collapsed .t-artist{opacity:0;max-height:0}
+      .track-list li.drag-collapsed .t-album,.track-list li.drag-collapsed .t-fmt,
+      .track-list li.drag-collapsed .t-dur,.track-list li.drag-collapsed .eq{opacity:0}
+      .track-list li.drag-collapsed>.t-icon-btn,.track-list li.drag-collapsed>.row-play-btn{
+        opacity:0 !important;pointer-events:none;transform:scale(.7)}
+      /* 疊邊：頂卡實心（.track-item 本身），下面兩張虛線邊卡
+         逐層收窄、向下露出少少。偽元素常駐但透明，摺疊嗰陣
+         先淡入滑出，還原嗰陣收返。 */
+      .track-list li .track-item::before,.track-list li .track-item::after{
+        content:"";position:absolute;left:7px;right:7px;top:0;height:100%;z-index:-1;
+        border:1.5px dashed var(--text-faint);border-radius:14px;opacity:0;pointer-events:none;
+        transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li .track-item::after{left:14px;right:14px}
+      .track-list li.drag-stack .track-item::before{opacity:.75;transform:translateY(5px)}
+      .track-list li.drag-stack .track-item::after{opacity:.45;transform:translateY(10px)}
+      .drag-count-badge{
+        position:absolute;top:0;right:0;z-index:8;min-width:24px;height:24px;padding:0 7px;
+        display:flex;align-items:center;justify-content:center;border-radius:999px;
+        background:var(--surface-3);color:var(--text);border:1px solid var(--border);
+        font-size:12.5px;font-weight:800;line-height:1;
+        box-shadow:0 6px 16px rgba(0,0,0,.4);pointer-events:none;
+        animation:dragBadgeIn calc(.24s/var(--anim-f,1)) var(--ease-out) both}
+      @keyframes dragBadgeIn{from{opacity:0;transform:scale(.5) translateY(4px)}to{opacity:1;transform:scale(1)}}
+      /* 多選入面其他歌：摺入疊入面，淡出縮細，放低搬到新位先還原。 */
+      .track-list li.drag-folded-away{opacity:0;pointer-events:none;
+        transition:opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.drag-folded-away .track-item{transform:scale(.96)}
+      .track-list li .track-item{transition:background .12s ease,border-color .12s ease,box-shadow .12s ease,
+          min-height calc(.22s/var(--anim-f,1)) var(--ease-out),padding calc(.22s/var(--anim-f,1)) var(--ease-out),
+          transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      /* 專輯成組摺疊：畀個 motion 之後淨係拉住標題嗰舊——
+         封面同逐首歌成個 body 高度收埋到 0（JS 量度實際高度
+         再過渡，唔係淨淡出留住成個空位），標題卡跟住指標行，
+         其他專輯按標題高度讓開。放低嗰陣 body 高度一次過
+         展開返曬出嚟，其他專輯同步滑去展開後嘅位置，
+         摺疊同還原都跟動畫速度，關動畫即時到位。 */
+      .track-list li.album-group .album-head{position:relative;z-index:0;
+        transition:background .15s ease,box-shadow .2s ease,border-radius .2s ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out)}
+      .track-list li.album-group .album-body{box-sizing:border-box;
+        transition:height calc(.24s/var(--anim-f,1)) var(--ease-out),padding calc(.24s/var(--anim-f,1)) var(--ease-out),
+          opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out),visibility 0s}
+      .track-list li.album-group.drag-collapsed .album-head{transform:scale(.995)}
+      .track-list li.album-group.drag-collapsed .album-body{
+        opacity:0;visibility:hidden;padding-top:0;padding-bottom:0;
+        transform:translateY(-8px) scale(.985);pointer-events:none;
+        transition:height calc(.24s/var(--anim-f,1)) var(--ease-out),padding calc(.24s/var(--anim-f,1)) var(--ease-out),
+          opacity calc(.2s/var(--anim-f,1)) ease,transform calc(.24s/var(--anim-f,1)) var(--ease-out),
+          visibility 0s linear calc(.2s/var(--anim-f,1))}
       body.reordering{user-select:none;-webkit-user-select:none}
       body.reordering *{cursor:grabbing !important}
 
@@ -427,6 +501,8 @@
       .cov-fill{width:100%;height:100%;object-fit:cover;display:block}
       .collage{display:grid;width:100%;height:100%}
       .collage.c4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+      .collage.c3{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+      .collage.c3 img:first-child{grid-row:1 / span 2}
       .collage.c2{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
       .collage img{width:100%;height:100%;object-fit:cover;display:block}
       .liked-cov{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#3d1ed6 0%,#7d68f2 55%,#a794ff 100%)}
@@ -666,10 +742,10 @@
          由透明變可見。注意：html,body 唔喺下面啲 selector 入面
          ——contained scroller 之後佢哋永遠唔捲，root gutter 只會
          喺視窗右邊留一條黑 bar（見上面 v1.0.6 補修註解）。 */
-      .np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar,.main-col{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
+      .np-body,.queue-scroll,.set-side,.set-panes,.pl-sheet-list,.lyric-editor-rows,.sidebar{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable;overscroll-behavior:contain}
       .lyric-box{overscroll-behavior:contain}
-      .np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover,.main-col:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
-      .np-body:focus-within,.queue-scroll:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within,.main-col:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
+      .np-body:hover,.queue-scroll:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
+      .np-body:focus-within,.queue-scroll:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
       body.light .np-body:hover,body.light .queue-scroll:hover,body.light .set-side:hover,body.light .set-panes:hover,body.light .pl-sheet-list:hover,body.light .lyric-editor-rows:hover,body.light .sidebar:hover,body.light .main-col:hover{scrollbar-color:rgba(36,27,58,.5) transparent}
       ::-webkit-scrollbar{width:12px;height:12px;background:transparent}
       ::-webkit-scrollbar-track{background:transparent;border:none;box-shadow:none}
@@ -677,12 +753,20 @@
       ::-webkit-scrollbar-button{display:none;width:0;height:0}
       ::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;border:3px solid transparent;background-clip:padding-box;min-height:56px;min-width:56px;transition:background-color calc(.25s/var(--anim-f,1)) ease,border-width calc(.25s/var(--anim-f,1)) ease}
       html.no-anim ::-webkit-scrollbar-thumb{transition:none !important}
-      .np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb,.main-col:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
+      .np-body:hover::-webkit-scrollbar-thumb,.queue-scroll:hover::-webkit-scrollbar-thumb,.set-side:hover::-webkit-scrollbar-thumb,.set-panes:hover::-webkit-scrollbar-thumb,.pl-sheet-list:hover::-webkit-scrollbar-thumb,.lyric-editor-rows:hover::-webkit-scrollbar-thumb,.sidebar:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.55);border-width:2px}
       body.light .np-body:hover::-webkit-scrollbar-thumb,body.light .queue-scroll:hover::-webkit-scrollbar-thumb,body.light .set-side:hover::-webkit-scrollbar-thumb,body.light .set-panes:hover::-webkit-scrollbar-thumb,body.light .pl-sheet-list:hover::-webkit-scrollbar-thumb,body.light .lyric-editor-rows:hover::-webkit-scrollbar-thumb,body.light .sidebar:hover::-webkit-scrollbar-thumb,body.light .main-col:hover::-webkit-scrollbar-thumb{background:rgba(36,27,58,.5);border-width:2px}
       ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.85);border-width:1px}
       ::-webkit-scrollbar-thumb:active{background:rgba(255,255,255,.95);border-width:1px}
       body.light ::-webkit-scrollbar-thumb:active{background:rgba(36,27,58,.9);border-width:1px}
       body.light ::-webkit-scrollbar-thumb:hover{background:rgba(36,27,58,.75);border-width:1px}
+      /* v1.0.20 主清單自訂捲軸：WebView2 唔跟 thumb min-height，改 JS overlay，滑塊至少 56px */
+      #mainScrollbar{position:fixed;z-index:45;width:14px;opacity:0;pointer-events:none;transition:opacity calc(.25s/var(--anim-f,1)) ease}
+      #mainScrollbar.show{opacity:1;pointer-events:auto}
+      #mainScrollbarThumb{position:absolute;right:2px;width:6px;border-radius:99px;background:rgba(255,255,255,.55);cursor:pointer;transition:width calc(.2s/var(--anim-f,1)) ease,background-color calc(.2s/var(--anim-f,1)) ease;touch-action:none}
+      #mainScrollbar:hover #mainScrollbarThumb,#mainScrollbar.dragging #mainScrollbarThumb{width:10px;background:rgba(255,255,255,.9)}
+      body.light #mainScrollbarThumb{background:rgba(36,27,58,.5)}
+      body.light #mainScrollbar:hover #mainScrollbarThumb,body.light #mainScrollbar.dragging #mainScrollbarThumb{background:rgba(36,27,58,.85)}
+      html.no-anim #mainScrollbar,html.no-anim #mainScrollbarThumb{transition:none !important}
       /* 全屏播放頁開緊嗰陣，背後主畫面鎖住唔可以捲動：滾輪只會捲
          全屏頁自己嘅內容（例如歌詞），唔會郁到背後嘅歌單。 */
       body.np-open{overflow:hidden}
@@ -1523,6 +1607,7 @@
               <div class="set-pane active" id="pane-playback">
                 <div class="set-subhead">音樂庫</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動掃描已加入資料夾</div><div class="set-row-desc">預設關閉。關閉時，啟動、重新整理及資料夾內容變更都不會自動掃描已加入的資料夾，新歌曲只會在你點按加入或拖放時加入；重新整理仍會同步音樂庫並補上封面。開啟後，啟動及重新整理會自動掃描已加入的資料夾，磁碟上新增的歌曲會自動出現。</div></div><button class="switch" id="swAutoScanFolders" type="button" role="switch" aria-checked="false" aria-label="自動掃描已加入資料夾"></button></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放清單匯出與匯入</div><div class="set-row-desc">將自訂播放清單（名稱、歌曲次序與自訂圖片路徑）匯出為檔案，換機或重裝後可匯入還原。匯入時同名清單會合併而不重複；檔案不存在的歌曲會略過並報告數目，音樂檔案本身不會被複製。</div></div><div style="display:flex;gap:8px;flex:0 0 auto"><button class="mini-btn" id="btnExportPlaylists" type="button">匯出播放清單</button><button class="mini-btn" id="btnImportPlaylists" type="button">匯入播放清單</button></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">自動播放</div><div class="set-row-desc">播放清單結束時，自動由第一首繼續播放。</div></div><button class="switch" id="swAutoPlaySimilar" type="button" role="switch" aria-checked="false" aria-label="自動播放"></button></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">無縫播放</div><div class="set-row-desc">歌曲之間不留間隙連續播放，適合本來就接在一起的專輯和現場錄音。</div></div><button class="switch" id="swGapless" type="button" role="switch" aria-checked="true" aria-label="無縫播放"></button></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">淡入淡出歌曲</div><div class="set-row-desc">每首歌曲的開頭與結尾平滑淡入淡出。</div></div><button class="switch" id="swFade" type="button" role="switch" aria-checked="false" aria-label="淡入淡出歌曲"></button></div>
@@ -1736,7 +1821,7 @@
                 <div class="set-subhead">歌詞</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lrc.cx、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調（每首歌各自記住偏移，±10 秒）與清除歌詞的按鈕。在線歌詞預設會存入本機資料庫快取（「設定 → 歌詞 → 快取在線歌詞」，每首數 KB），下次即時顯示、斷網亦可查看，本地歌詞檔案仍然優先，並可在同一頁查看快取大小與清除；關閉該開關後在線歌詞不儲存。</div></div></div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分多步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋，因資料庫多以乾淨歌名登記；歌名後面以空格接翻唱者名稱或 Ver 標記（例如「月に叢雲花に風 森羅万象Ver」）、或翻唱者名稱直接黐住歌名（例如「Help me, ERINNNNNN!!森羅万象Ver」），亦會剝走後綴再搜尋（只在完整歌名找不到時才行此後備步驟，原本已找到正確歌詞的歌曲不受影響）；仍找不到而歌名含有假名時，會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）；歌手名稱含有假名時，亦會將第一位歌手的假名轉為羅馬拼音，配合歌名再搜尋（歌手名稱全為漢字時讀音無法可靠推斷，不會轉寫）。淨歌名、清潔歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。各步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步、歌曲長度是否接近及同步歌詞覆蓋是否完整；只找到純文字歌詞、或同步歌詞版本明顯不符（長度差太遠或覆蓋太短）時不會即時採用，會先留作後備並繼續搜尋同步版本，全部找不到更好版本才用回後備。LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備；查詢會先清潔歌名與歌手，並核對歌名、歌手、語言與歌曲長度是否相符，語言不符的歌詞不會採用），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞基本上整首都是拉丁字母轉寫（羅馬拼音／拼音），或整首都是英文、與原曲語言不符，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；只是部分拼音、夾雜原文、含英文段落、或只有幾句人聲的歌詞會照常接受，英文歌曲的拉丁字母歌詞亦不受影響。若標籤全為拉丁字母、無法判斷原曲語言，而搜尋到的歌詞基本上整首都是羅馬拼音轉寫，會先留作最後後備並繼續搜尋原文歌詞，找到原文版便優先採用，真的找不到才用回拼音版；英文歌詞不會被誤認為拼音轉寫。若搜尋到的歌詞基本上整首都是與歌曲語言不符的其他文字（例如日文歌曲出現泰米爾文歌詞），亦不會採用，會繼續嘗試下一個來源；夾雜原文或只有幾句的歌詞照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
-                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。</div></div></div>
+                <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。歌名或歌手為繁體字時，簡體歌詞會在顯示時轉為繁體；歌名為簡體字時維持原文。快取與歌詞檔案保留原文。</div></div></div>
               </div>
               <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
               <div class="set-pane" id="pane-diag">
@@ -1747,9 +1832,10 @@
               <div class="set-pane" id="pane-changelog">
                 <div class="set-subhead">更新日誌</div>
                 <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
+                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.20</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌名或歌手為繁體字時，簡體歌詞會在顯示時自動轉為繁體；歌名為簡體字時維持原文。快取、歌詞檔案與編輯器保留原文。</li><li>主清單捲軸滑塊加長加粗，歌曲多時也容易拖動。</li><li>搜尋欄下新增範圍篩選，可選全部、歌名、歌手或專輯。</li><li>播放清單自動封面改為以首四張不同封面拼圖顯示；同一專輯的相同封面不再重複佔據拼圖位置。</li><li>停用瀏覽器原生尋找快捷鍵，搜尋一律使用播放器內的搜尋欄。</li><li>「設定 → 播放」新增播放清單匯出與匯入，可備份自訂播放清單並在換機或重裝後還原；匯入時同名清單合併，缺失檔案會略過並報告。</li><li>拖動歌曲調整次序時，被拖起的歌曲會摺疊成緊湊卡片，放開後還原；拖動專輯時只保留專輯標題，放開後整張專輯展開還原；多選歌曲可成批拖動，拖動時疊起並顯示首數，放開後成批搬到新位置。第一版介面拖動排序不再顯示插入橫線。</li></ul></div></div></div>
                 <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.19</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自訂播放清單可直接加入歌曲：在播放清單頁點按「加入歌曲」，或將檔案、整個資料夾拖放到播放清單頁，歌曲會同時加入音樂庫與該播放清單；每個播放清單分開計算歌曲數目，加入時不會重複。</li><li>頂欄右邊的導航、重新整理、設定及視窗按鈕縮小。</li><li>切換播放裝置移至「設定 → 聲音」，底部播放欄不再顯示裝置按鈕。</li><li>拖放歌曲或資料夾時會顯示插入位置，歌曲會加入放開滑鼠的位置，不再一律排到最後；放在標題或空白位置則加到最後。拖放及拖動排序的插入位置以橫線顯示，並會平滑滑動到新位置。</li><li>「設定 → 播放」新增「自動掃描已加入資料夾」開關，預設關閉：關閉時啟動、重新整理及資料夾內容變更都不會自動加入新歌曲，只在點按加入或拖放時加入。</li><li>捲軸滑塊加長加粗，歌曲較多時亦容易拖動；滑鼠停留及拖動時會平滑變闊。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，將指標停留在清單頂部或底部邊緣會持續自動捲動；放開後清單不再閃爍。</li><li>搜尋欄及文字輸入欄不再顯示建議詞或先前輸入的內容。</li><li>清除單首歌曲不再令整個清單重建而卡頓；「全部歌曲」的移除寫明為「從音樂庫移除」，播放清單內則只從該清單移除。</li><li>播放清單自訂圖片、應用程式圖標、視窗大小與位置會保留；啟動時不再先閃現預設主題。</li><li>舊編碼歌詞檔可正確讀取；拖放同一批檔案不再重複掃描。</li><li>Windows 音量混音程式不再重複顯示本程式，名稱與圖標亦不再變換。</li><li>全面檢查修復：播放清單移除歌曲後重開不再復活；歌詞編輯與搜尋不再套用到切換後的歌曲；隨機播放時新增至佇列的歌曲不再消失；接下來播放清單切歌或暫停時不再跳回頂部；設定還原不再遺失自訂均衡器與 Discord 設定，開機不再自動開啟迷你播放器；重新整理會同步已刪除的歌曲。</li></ul></div></div></div>
                 <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.18</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞光暈「光暈長度」改名為「光暈擴散範圍」（即光暈向外擴散的半徑），並新增「光暈持續時間」調整（0.2–3.0 秒，預設 0.9 秒），可設定新歌詞亮起時光暈維持多久才淡出；設定頁預覽會即時重播效果。</li><li>設定頁每條調整拉桿前面新增重設按鈕（↺ 圖示），一按即回復該項預設值；均衡器每個頻段亦有重設按鈕。</li><li>歌曲列表新增單擊播放按鈕：第一版介面在歌曲封面圖上、第二版介面在歌曲序號左邊，滑鼠移到該行時浮現，點按一下即播放該首；播放中的歌曲顯示暫停圖示，點按即暫停。列表其他位置維持點按一下選取、點按兩下播放。</li><li>「設定 → 診斷」的「檢查更新」移至診斷簡介下方、播放診斷上方。</li><li>點按「在線搜尋歌詞」會先清除該首歌曲的在線歌詞快取再重新搜尋；本地歌詞檔案與逐首時間偏移保留，自動搜尋維持不變。</li><li>頂部標題列縮小；Windows 音量混音程式會顯示「Music Player」名稱與程式圖示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>切換播放裝置失敗（無法建立裝置切換介面）已修復；裝置清單只在目前使用中的裝置顯示一個剔號。</li></ul></div></div></div>
-                <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.17</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新安裝更穩陣：安裝程式複製檔案前會等舊程式完全關閉，並先將舊程式檔案移開，避免更新期間彈出「Error opening file for writing」；安裝期間亦請勿手動重新開啟程式，完成後會自動重新開啟。</li><li>「設定 → 診斷 → 檢查更新」會一併檢查安裝完整性（程式檔案大小、必要檔案、版本一致性）；發現異常會顯示警告並提供「下載最新安裝程式」按鈕，重新安裝不會影響音樂庫與設定。</li></ul></div></div></div>
+                <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.17</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>自動更新安裝更穩陣：安裝程式複製檔案前會等舊程式完全關閉，並先將舊程式檔案移開，避免更新期間彈出「Error opening file for writing」；安裝期間亦請勿手動重新開啟程式，完成後會自動重新開啟。</li><li>「設定 → 診斷 → 檢查更新」會一併檢查安裝完整性（程式檔案大小、必要檔案、版本一致性）；發現異常會顯示警告並提供「下載最新安裝程式」按鈕，重新安裝不會影響音樂庫與設定。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.16</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞亮起光暈強度上限提高至 200%，並新增「光暈長度」（擴散範圍）與「光暈亮度」調整，設定頁附即時預覽。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>全屏歌詞顯示範圍延伸至視窗最右邊，滑鼠移到歌詞區浮現工具的範圍亦一併延伸；較長的歌詞行不再被右邊裁走。</li><li>切換播放裝置清單恢復三項顯示（Windows 預設加各裝置）；切換後會驗證系統預設並將播放串流遷移到新裝置，失敗原因會寫入「設定 → 診斷 → 播放裝置診斷」。</li><li>日文、中文或韓文歌曲搜尋到整首英文歌詞（與原曲不符）時不再顯示，會繼續嘗試其他來源；夾雜原文、英文段落或只有幾句人聲的歌詞照常接受。</li><li>標籤全為英文的日文歌曲（例如 Kien Romance）搜尋到整首羅馬拼音歌詞時，會先繼續搜尋原文歌詞，找到原文版便優先採用；真的找不到原文版，才用回羅馬拼音版作後備。舊快取的羅馬拼音版亦會重新搜尋。</li><li>歌詞編輯器按「設為目前播放時間」後儲存，未設定時間的歌詞行不再消失；[ti:]/[ar:]/[al:] 等標籤不再當作歌詞行重複寫入，已有時間戳的行會正確保留時間。</li><li>日文、中文、韓文或英文歌曲搜尋到整首其他文字（例如泰米爾文）的歌詞時不再顯示，會繼續嘗試其他來源；舊快取入錯的歌詞亦會重新搜尋。夾雜原文或只有幾句的歌詞照常接受。</li><li>同名歌曲會再核對歌手、專輯與時長是否對得上（例如 Triple Threat），同名但歌手明顯不符的歌詞不再誤入；翻唱歌曲尋找原版歌詞的後備搜尋照常運作。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.15</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>設定加入「更新日誌」，列出每個版本的改動；最近三個版本直接展開，較舊版本點按展開。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>歌手名稱含有假名時，自動以羅馬拼音再搜尋歌詞。</li><li>在線歌詞快取改為預設開啟；之前自行關閉的會保持關閉。</li><li>羅馬拼音歌詞只在整首基本上都是拼音時才不採用，部分拼音、夾雜原文或英文段落照常接受。</li><li>歌詞時間偏移範圍由 ±10 秒放寬至 ±30 秒（每次調整 0.5 秒）。</li><li>M4A 原生解碼載入時不再顯示提示，播放失敗才提示，並在「設定 → 診斷」顯示原因。切換播放裝置不再需要授權，點選裝置即可切換（同時改 Windows 預設輸出）。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>封面圖損壞或顯示為灰色時，重新整理會自動重新讀取，或改用同一資料夾內的 cover.jpg。</li><li>清除列表中間的歌曲時，畫面不再跳動（兩個介面版本都適用）。</li><li>人聲稀疏的歌曲（例如 Galaxy Collapse）歌詞不再被誤擋。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.14</span><span class="cl-date">2026-12-13</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞工具只在滑鼠移到歌詞區時浮現；每首歌的歌詞由最開頭顯示。</li><li>歌詞搜尋準確度提升：優先採用同步歌詞，減少入錯歌、入錯語言；歌名後接翻唱者名稱或 Ver 標記亦可正確搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>清除單首歌曲時版面跳動。</li><li>內嵌封面與資料夾封面（cover.jpg）讀不到，重新整理後會自動補上；「設定 → 診斷」新增資料夾封面診斷。</li></ul></div></div></div>
@@ -1822,7 +1908,13 @@
             </div>
           </div>
         </div>
-        <input class="search-input" id="playlistSearch" type="search" placeholder="搜尋歌名或歌手…" aria-label="搜尋歌曲" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+        <input class="search-input" id="playlistSearch" type="search" placeholder="搜尋歌名、歌手或專輯…" aria-label="搜尋歌曲" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+        <div class="search-filters" id="searchFilters" role="group" aria-label="搜尋範圍">
+          <button class="search-chip active" type="button" data-search-field="all" aria-pressed="true">全部</button>
+          <button class="search-chip" type="button" data-search-field="title" aria-pressed="false">歌名</button>
+          <button class="search-chip" type="button" data-search-field="artist" aria-pressed="false">歌手</button>
+          <button class="search-chip" type="button" data-search-field="album" aria-pressed="false">專輯</button>
+        </div>
         <ul class="track-list" id="trackList"></ul>
         <div class="empty" id="playlistEmpty">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
@@ -2556,7 +2648,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.19";
+      var MP_UI_VERSION = "1.0.20";
       /* 安裝完整性評估（純函數，方便模擬測試）：只捉截斷 / 半套
          安裝嘅硬傷。exe 正常有幾十 MB，細過 1MB 一定唔完整；
          版本對唔上即前端同後端唔係同一套；缺 uninstall.exe 可能
@@ -4985,24 +5077,77 @@
       var LIST_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
       var HEART_PATH = "M12 20C7 16.5 3.5 13.2 3.5 9.6C3.5 6.8 5.6 4.6 8.2 4.6C9.8 4.6 11.2 5.4 12 6.8C12.8 5.4 14.2 4.6 15.8 4.6C18.4 4.6 20.5 6.8 20.5 9.6C20.5 13.2 17 16.5 12 20Z";
       var HEART_SVG_WHITE = '<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" fill="#fff" stroke="none" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>';
-      function playlistCoverHTML(pl){
-        if(pl.customCover) return '<img class="cov-fill" src="' + esc(pl.customCover) + '" alt="" />';
-        if(pl.liked) return '<span class="liked-cov">' + HEART_SVG_WHITE + '</span>';
-        var covers = [];
+      /* 封面去重鍵：內嵌封面縮圖檔名係「歌曲路徑雜湊-封面內容
+         雜湊」，同一張專輯封面嵌喺每首歌入面，URL 逐首唔同但
+         內容雜湊一樣。舊版淨用 URL 去重，清單頭幾首同一專輯就
+         砌出四格一模一樣嘅圖，睇落同單張冇分別，後面唔同專輯
+         嘅封面永遠入唔到拼圖。而家用內容雜湊認同一張圖，掃到
+         夠 4 張真唔同先停。網頁版 blob URL 逐首唔同、冇內容
+         雜湊，就用歌手+專輯認同一專輯封面；冇專輯名嘅單曲
+         唔亂併，照 URL 分。資料夾封面同一檔案共用同一 URL，
+         本來就去到重，大小寫唔同都當同一檔案。 */
+      function coverDedupeKey(tr){
+        var url = String(tr.cover || "");
+        var m = /-([0-9a-f]{16})\.(?:jpg|jpeg|png|webp|gif|bmp)(?:[?#]|$)/i.exec(url);
+        if(m) return "content:" + m[1].toLowerCase();
+        if(url.indexOf("blob:") === 0 && tr.album){
+          return "album:" + String(tr.artist || "").trim().toLowerCase() + "|" + String(tr.album).trim().toLowerCase();
+        }
+        var norm = url;
+        try{ norm = decodeURIComponent(url); }catch(e){}
+        return "url:" + norm.toLowerCase();
+      }
+      function playlistCoverInfo(pl){
+        if(pl.customCover) return { sig: "custom:" + pl.customCover, html: '<img class="cov-fill" src="' + esc(pl.customCover) + '" alt="" />' };
+        if(pl.liked) return { sig: "liked", html: '<span class="liked-cov">' + HEART_SVG_WHITE + '</span>' };
+        var covers = [], seen = {};
         /* 只需要頭 4 張唔同封面砌拼圖，夠就停；清單大嗰陣用 Map
            查歌，唔好逐首 trackById 線性掃（renderSidebar 每次
            renderPlaylist 都會行）。 */
         var byId = pl.trackIds.length > 20 ? trackByIdMap() : null;
         for(var ci = 0; ci < pl.trackIds.length && covers.length < 4; ci++){
           var ctr = byId ? byId[pl.trackIds[ci]] : trackById(pl.trackIds[ci]);
-          if(ctr && ctr.cover && !covers.some(function(c){ return c.url === ctr.cover; })) covers.push({ url: ctr.cover, id: ctr.id });
+          if(!ctr || !ctr.cover) continue;
+          var key = coverDedupeKey(ctr);
+          if(seen[key]) continue;
+          seen[key] = true;
+          covers.push({ url: ctr.cover, id: ctr.id });
         }
-        if(!covers.length) return '<span class="pl-cov-fallback">' + LIST_SVG + '</span>';
-        if(covers.length === 1) return '<img class="cov-fill" data-cover-track="' + covers[0].id + '" src="' + covers[0].url + '" alt="" />';
-        if(covers.length === 2) return '<span class="collage c2">' + covers.map(function(c){ return '<img data-cover-track="' + c.id + '" src="' + c.url + '" alt="" />'; }).join("") + '</span>';
-        var four = covers.slice(0, 4);
-        if(four.length === 3) four.push(covers[0]);
-        return '<span class="collage c4">' + four.map(function(c){ return '<img data-cover-track="' + c.id + '" src="' + c.url + '" alt="" />'; }).join("") + '</span>';
+        if(!covers.length) return { sig: "fallback", html: '<span class="pl-cov-fallback">' + LIST_SVG + '</span>' };
+        var sig = covers.map(function(c){ return c.url; }).join("|");
+        var imgs = covers.map(function(c){ return '<img data-cover-track="' + esc(c.id) + '" src="' + esc(c.url) + '" alt="" />'; }).join("");
+        if(covers.length === 1) return { sig: sig, html: '<img class="cov-fill" data-cover-track="' + esc(covers[0].id) + '" src="' + esc(covers[0].url) + '" alt="" />' };
+        return { sig: sig, html: '<span class="collage c' + covers.length + '">' + imgs + '</span>' };
+      }
+      function playlistCoverHTML(pl){ return playlistCoverInfo(pl).html; }
+      /* 封面 / 清單成員 / 次序變咗但唔經全量 render 嗰啲路徑
+         （拖動排序原地搬行、封面補查完成等），就地更新側欄同
+         清單頁大封面；簽名一樣就唔換 DOM，唔會令封面圖閃一閃
+         重新載入。自訂封面照舊優先（playlistCoverInfo 處理）。 */
+      function refreshPlaylistCoverEls(){
+        var wrap = $("sidePlaylists");
+        if(wrap){
+          playlists.forEach(function(pl){
+            var item = wrap.querySelector('[data-pl-id="' + pl.id + '"] .side-thumb.pl-cov');
+            if(!item) return;
+            var info = playlistCoverInfo(pl);
+            if(item.getAttribute("data-cover-sig") !== info.sig){
+              item.setAttribute("data-cover-sig", info.sig);
+              item.innerHTML = info.html;
+            }
+            var count = wrap.querySelector('[data-pl-id="' + pl.id + '"] .side-count');
+            if(count) count.textContent = pl.trackIds.length;
+          });
+        }
+        var pl = viewPlaylist();
+        var headCover = $("plHeadCover");
+        if(pl && headCover){
+          var hInfo = playlistCoverInfo(pl);
+          if(headCover.getAttribute("data-cover-sig") !== hInfo.sig){
+            headCover.setAttribute("data-cover-sig", hInfo.sig);
+            headCover.innerHTML = hInfo.html;
+          }
+        }
       }
       function fmtDurLong(s){
         if(!isFinite(s) || s <= 0) return "";
@@ -5051,8 +5196,9 @@
           item.setAttribute("data-pl-id", pl.id);
           item.title = pl.name;
           if(pl.liked) item.setAttribute("data-pl-liked", "1");
+          var covInfo = playlistCoverInfo(pl);
           item.innerHTML =
-            '<span class="side-thumb pl-cov">' + playlistCoverHTML(pl) + '</span>' +
+            '<span class="side-thumb pl-cov" data-cover-sig="' + esc(covInfo.sig) + '">' + covInfo.html + '</span>' +
             '<span class="side-name">' + esc(pl.name) + '</span>' +
             '<span class="side-count">' + pl.trackIds.length + '</span>';
           if(!pl.liked){
@@ -5413,6 +5559,7 @@
         persistPlaylists();
         if(!pl) persistLibraryOrder();
         if(!skipRender) renderPlaylist();
+        else refreshPlaylistCoverEls(); /* 次序變咗，拼圖頭 4 張跟住變 */
       }
       /* 全部歌曲自訂次序持久化（v1.0.12）：舊版全部歌曲拖動只改
          記憶體 tracks[] 次序，重開由 DB 按路徑載入就打回原形。
@@ -5450,7 +5597,9 @@
           var curId = current >= 0 && tracks[current] ? tracks[current].id : null;
           var selId = selected >= 0 && tracks[selected] ? tracks[selected].id : null;
           var srcSet2 = new Set(srcIds);
-          var moving = tracks.filter(function(t){ return srcSet2.has(t.id); });
+          var byId2 = {};
+          tracks.forEach(function(t){ byId2[t.id] = t; });
+          var moving = srcIds.map(function(id){ return byId2[id]; }).filter(Boolean);
           tracks = tracks.filter(function(t){ return !srcSet2.has(t.id); });
           var ni = -1;
           for(var k = 0; k < tracks.length; k++) if(tracks[k].id === anchorId){ ni = k; break; }
@@ -5462,6 +5611,7 @@
         }
         persistPlaylists();
         if(!skipRender) renderPlaylist();
+        else refreshPlaylistCoverEls(); /* 次序變咗，拼圖頭 4 張跟住變 */
       }
       /* ---- 拖動邊緣自動捲動 + 原地提交（v1.0.19 修） ----
          舊版兩個問題：(1) 拖住首歌去到清單頂/底邊停住，畫面唔會
@@ -5513,13 +5663,67 @@
       function clearDragStyles(st, el){
         var els = [el];
         (st.rows || []).forEach(function(r){ if(r.el !== el) els.push(r.el); });
+        (st.foldedEls || []).forEach(function(e){ if(els.indexOf(e) < 0) els.push(e); });
         els.forEach(function(e){
-          e.style.transition = "none";
+          var folded = e.classList.contains("drag-folded-away");
+          if(!folded) e.style.transition = "none";
           e.style.transform = "";
+          e.style.height = "";
           e.classList.remove("drag-row"); e.classList.remove("drag-shift"); e.classList.remove("drag-settle");
+          e.classList.remove("drag-collapsed"); e.classList.remove("drag-stack");
+          e.classList.remove("drag-folded-away");
+          var dragBody = e.querySelector(":scope > .album-body");
+          if(dragBody){ dragBody.style.height = ""; dragBody.style.overflow = ""; }
+          var badge = e.querySelector(":scope > .drag-count-badge");
+          if(badge) badge.remove();
         });
         void el.offsetHeight;
         els.forEach(function(e){ e.style.transition = ""; });
+      }
+      /* 摺疊視覺（v1.0.20）：鎖住原位高度免版面跳，內容摺做
+         緊湊卡；count > 1 加虛線疊邊同首數徽章。放低嗰陣
+         uncollapseDrag 先還原內容，clearDragStyles 再清乾淨。 */
+      function collapseDragEl(el, count, origH){
+        if(origH) el.style.height = origH + "px";
+        el.classList.add("drag-collapsed");
+        if(count > 1){
+          el.classList.add("drag-stack");
+          var badge = document.createElement("span");
+          badge.className = "drag-count-badge";
+          badge.textContent = count;
+          el.appendChild(badge);
+        }
+      }
+      function uncollapseDragEl(el){
+        el.classList.remove("drag-collapsed");
+        el.classList.remove("drag-stack");
+        var badge = el.querySelector(":scope > .drag-count-badge");
+        if(badge) badge.remove();
+      }
+      /* ui_V2 專輯摺疊（v1.0.20 再調整）：畀個 motion 之後淨係
+         拉住標題嗰舊——body 實際高度過渡收到 0，唔加虛線疊邊、
+         唔加首數徽章（標題本身已有首數）。原位槽位高度照鎖
+         住免版面跳，其他專輯嘅讓開距離按標題高度計（見
+         albumDragApply）。放低嗰陣 restoreAlbumDrag 將 body
+         高度一次過展開返曬出嚟，連同其他專輯滑去展開後位置，
+         還原一樣有 motion。 */
+      function collapseAlbumDrag(st, origH){
+        if(origH) st.gli.style.height = origH + "px";
+        st.titleH = st.head.offsetHeight;
+        st.bodyEl = st.gli.querySelector(":scope > .album-body");
+        if(st.bodyEl){
+          st.bodyH = st.bodyEl.offsetHeight;
+          st.bodyEl.style.height = st.bodyH + "px";
+          st.bodyEl.style.overflow = "hidden";
+          void st.bodyEl.offsetHeight;
+        }
+        st.gli.classList.add("drag-collapsed");
+        if(st.bodyEl) st.bodyEl.style.height = "0px";
+      }
+      function restoreAlbumDrag(st){
+        st.gli.classList.remove("drag-collapsed");
+        st.gli.classList.remove("drag-stack");
+        if(st.bodyEl && st.bodyH != null) st.bodyEl.style.height = st.bodyH + "px";
       }
       function refreshRowIndicesAfterReorder(){
         var indexById = {};
@@ -5547,9 +5751,13 @@
         renderQueue();
       }
       function moveDraggedNodeInPlace(st, el){
-        var remaining = (st.rows || []).filter(function(r){ return r.el !== el; });
+        var srcSet = st.srcPosSet || null;
+        var remaining = (st.rows || []).filter(function(r, idx){
+          return srcSet ? !srcSet.has(idx) : r.el !== el;
+        });
         var ref = remaining[st.targetPos] ? remaining[st.targetPos].el : null;
-        el.parentElement.insertBefore(el, ref);
+        var moving = (st.dragEls && st.dragEls.length) ? st.dragEls : [el];
+        moving.forEach(function(m){ el.parentElement.insertBefore(m, ref); });
       }
       var albumDragCtx = null;
       function attachAlbumDrag(head, gli, idxs){
@@ -5592,6 +5800,7 @@
           st.targetPos = st.srcPos;
           document.body.classList.add("reordering");
           st.gli.classList.add("drag-row");
+          collapseAlbumDrag(st, rows[st.srcPos] ? rows[st.srcPos].h : 0);
           rows.forEach(function(r){ if(r.el !== st.gli) r.el.classList.add("drag-shift"); });
           try{ st.head.setPointerCapture(st.pid); }catch(err){}
           dragEdgeScrollLoop(st);
@@ -5603,39 +5812,48 @@
         var dy = dragEffectiveDy(st);
         st.gli.style.transform = "translateY(" + dy + "px)";
         var src = st.rows[st.srcPos];
-        var center = src.top + Math.min(src.h, 120) / 2 + dy;
+        var gap = st.rows.length > 1
+          ? Math.max(0, st.rows[1].top - (st.rows[0].top + st.rows[0].h)) : 18;
+        st.gap = gap;
+        /* 摺疊後淨係拉住標題嗰舊：落點槽位只佔標題高度，
+           其他專輯即刻滑埋嚟收窄空位，唔再留成張專輯咁大
+           嘅窿。比較中心用「拎走被拖專輯之後」嘅基準位置，
+           標題中心過咗邊張專輯嘅基準中心就排去佢後面。 */
+        var titleH = st.titleH || src.h;
+        var center = src.top + titleH / 2 + dy;
         var pos = 0;
         st.rows.forEach(function(r, idx){
           if(idx === st.srcPos) return;
-          if(r.top + Math.min(r.h, 120) / 2 < center) pos++;
+          var baseTop = r.top - (idx > st.srcPos ? src.h + gap : 0);
+          if(baseTop + Math.min(r.h, 120) / 2 < center) pos++;
         });
         st.targetPos = pos;
-        var gap = st.rows.length > 1
-          ? Math.max(0, st.rows[1].top - (st.rows[0].top + st.rows[0].h)) : 18;
-        var ci = -1;
+        /* 摺疊佈局：剩低嘅專輯順序排，喺落點插入一個標題
+           高度嘅槽位；每張專輯滑去嗰個佈局嘅位置。 */
+        var cursor = st.rows[0].top, ci = -1, slotTop = null;
         st.rows.forEach(function(r, idx){
           if(idx === st.srcPos) return;
           ci++;
-          var shift = (ci >= pos ? src.h + gap : 0) - (idx > st.srcPos ? src.h + gap : 0);
+          if(ci === pos){ slotTop = cursor; cursor += titleH + gap; }
+          var shift = cursor - r.top;
           r.el.style.transform = shift ? "translateY(" + shift + "px)" : "";
+          cursor += r.h + gap;
         });
-        /* 落點頂部 = 新次序入面排喺前面嘅組高度總和（連間距）。 */
-        var finalTop = st.rows[0].top, cj = -1;
-        st.rows.forEach(function(r, idx){
-          if(idx === st.srcPos) return;
-          cj++;
-          if(cj < pos) finalTop += r.h + gap;
-        });
-        st.slotDy = finalTop - src.top;
+        if(slotTop == null) slotTop = cursor;
+        st.slotDy = slotTop - src.top;
         showDragInsertLine(st, st.gli, dy);
       }
       /* 清單內拖動落點橫線：貼喺目標槽位頂邊，跟住落點滑動；
          原位就淡啲示意唔會搬。座標由被拖元素目前 rect 減返
          位移計返原位，再加槽位位移，捲動嗰陣都準。 */
       function showDragInsertLine(st, el, dy){
+        /* ui_V1 唔加落點橫線（用戶覺得冇線好睇啲），淨靠行讓開
+           嘅空位示意；ui_V2 照舊有線。檔案拖放落點線不受影響。 */
+        if(currentUiVersion !== "ui_V2"){ hideInsertLine(); return; }
         var r = el.getBoundingClientRect();
         var slotTop = r.top - dy + st.slotDy;
-        showInsertLine(slotTop - 2, r.left, r.width, st.targetPos === st.srcPos);
+        showInsertLine(slotTop - 2, r.left, r.width,
+          st.origPos != null ? (st.targetPos === st.origPos && st.contiguous) : st.targetPos === st.srcPos);
       }
       function finishAlbumDrag(commit){
         var st = albumDragCtx;
@@ -5648,8 +5866,29 @@
         document.body.classList.remove("reordering");
         var moved = commit && st.targetPos !== st.srcPos;
         var dstRow = moved ? st.rows[st.targetPos] : null;
+        /* 放低成張專輯一次過展開返曬出嚟，還原都有 motion：
+           body 高度展開嘅同時，其他專輯由摺疊佈局（淨標題
+           槽位）滑去展開後嘅佈局（成張專輯槽位），標題就
+           settle 入槽位頂。三邊同步，展開完先提交次序、
+           原地搬節點，清樣式嗰陣位置已經同自然佈局一樣，
+           唔會跳。取消拖動就展開返原位。 */
+        var src = st.rows[st.srcPos];
+        var gap = st.gap != null ? st.gap : 18;
+        var finalPos = moved ? st.targetPos : st.srcPos;
+        var cursor = st.rows[0].top, ci = -1;
+        st.rows.forEach(function(r, idx){
+          if(idx === st.srcPos) return;
+          ci++;
+          if(ci === finalPos) cursor += src.h + gap;
+          var shift = cursor - r.top;
+          r.el.style.transform = shift ? "translateY(" + shift + "px)" : "";
+          cursor += r.h + gap;
+        });
+        restoreAlbumDrag(st);
         st.gli.classList.add("drag-settle");
         st.gli.style.transform = "translateY(" + (moved ? st.slotDy : 0) + "px)";
+        var settleMs = document.documentElement.classList.contains("no-anim") ? 0
+          : Math.round(320 * 100 / Math.max(25, animSpeedPct || 100));
         setTimeout(function(){
           if(moved && dstRow){
             reorderAlbumGroup(st.idxs, dstRow.idxs, st.targetPos > st.srcPos, true);
@@ -5657,7 +5896,7 @@
             clearDragStyles(st, st.gli);
             refreshRowIndicesAfterReorder();
           } else clearDragStyles(st, st.gli);
-        }, 210);
+        }, settleMs);
       }
       function albumDragUp(e){ if(albumDragCtx && e.pointerId === albumDragCtx.pid) finishAlbumDrag(true); }
       function albumDragCancel(e){ if(albumDragCtx && e.pointerId === albumDragCtx.pid) finishAlbumDrag(false); }
@@ -5706,11 +5945,53 @@
           if(el === st.li) st.srcPos = idx;
         });
         st.rows = rows;
-        st.targetPos = st.srcPos;
+        /* 多選拖動（v1.0.20）：撳住嗰首喺多選入面而且揀咗多過
+           一首，就成批一齊拖——其他揀中嘅歌摺入疊入面（淡出），
+           頂卡顯示首數，放低成批搬去落點先還原。揀中但唔喺
+           同一個容器嘅（ui_V2 跨專輯 / 搜尋過濾走咗）照樣成批
+           搬數據，放低後重繪清單對返分組。 */
+        var grabbedId = tracks[st.tidx] && tracks[st.tidx].id;
+        st.dragIds = (multiSelIds.size > 1 && grabbedId && multiSelIds.has(grabbedId))
+          ? orderedMultiIds() : (grabbedId ? [grabbedId] : []);
+        var dragIdSet = new Set(st.dragIds);
+        st.srcPosSet = new Set();
+        st.dragEls = [];
+        rows.forEach(function(r, idx){
+          var id = tracks[r.tidx] && tracks[r.tidx].id;
+          if(id && dragIdSet.has(id)){ st.srcPosSet.add(idx); st.dragEls.push(r.el); }
+        });
+        if(!st.srcPosSet.size){ st.srcPosSet.add(st.srcPos); st.dragEls = [st.li]; }
+        st.needsRender = st.dragIds.length !== st.dragEls.length;
+        /* 槽位高度：每行連間距；被拖走嘅總高度決定其他行讓開幾多。 */
+        var gap0 = rows.length > 1 ? Math.max(0, rows[1].top - (rows[0].top + rows[0].h)) : 4;
+        rows.forEach(function(r, idx){
+          r.slotH = (idx + 1 < rows.length) ? (rows[idx + 1].top - r.top) : (r.h + gap0);
+        });
+        st.removedH = 0;
+        st.srcPosSet.forEach(function(idx){ st.removedH += rows[idx].slotH; });
+        var srcPositions = Array.from(st.srcPosSet).sort(function(a, b){ return a - b; });
+        st.origPos = srcPositions[0] - 0; /* remaining 入面排喺第一首被拖歌前面嘅行數 */
+        st.contiguous = srcPositions.every(function(v, k){ return v === srcPositions[0] + k; });
+        st.targetPos = st.origPos;
         document.body.classList.add("reordering");
         st.li.classList.add("drag-row");
         st.li.style.position = "relative";
-        rows.forEach(function(r){ if(r.el !== st.li) r.el.classList.add("drag-shift"); });
+        collapseDragEl(st.li, st.dragIds.length, rows[st.srcPos] ? rows[st.srcPos].h : 0);
+        st.foldedEls = [];
+        st.dragEls.forEach(function(el){
+          if(el !== st.li){ el.classList.add("drag-folded-away"); st.foldedEls.push(el); }
+        });
+        if(st.needsRender){
+          /* 跨容器揀中嘅行一樣摺入疊入面。 */
+          var list = $("trackList");
+          if(list) Array.prototype.forEach.call(list.querySelectorAll("li[data-track-id]"), function(li){
+            if(li !== st.li && dragIdSet.has(li.getAttribute("data-track-id")) &&
+               st.foldedEls.indexOf(li) < 0){
+              li.classList.add("drag-folded-away"); st.foldedEls.push(li);
+            }
+          });
+        }
+        rows.forEach(function(r, idx){ if(!st.srcPosSet.has(idx)) r.el.classList.add("drag-shift"); });
         try{ st.li.setPointerCapture(st.pid); }catch(err){}
         dragEdgeScrollLoop(st);
       }
@@ -5732,22 +6013,34 @@
         var center = src.top + src.h / 2 + dy;
         var pos = 0;
         st.rows.forEach(function(r, idx){
-          if(idx === st.srcPos) return;
+          if(st.srcPosSet.has(idx)) return;
           if(r.top + r.h / 2 < center) pos++;
         });
         st.targetPos = pos;
-        // Glide the other rows to the layout they would have with the dragged
-        // row removed and re-inserted at the target slot: rows below the
-        // source close up by one slot, rows at/after the target open up.
-        var slotH = st.rows.length > 1 ? (st.rows[1].top - st.rows[0].top) : (src.h + 4);
-        var ci = -1;
+        // Glide the other rows to the layout they would have with the
+        // dragged block (one song or the whole multi-selection)
+        // removed and re-inserted at the target slot: rows below the
+        // removed block close up by its total height, rows at/after
+        // the target open up by the same amount.
+        var ci = -1, removedBefore = 0, srcIdx = 0;
+        var srcPositions = Array.from(st.srcPosSet).sort(function(a, b){ return a - b; });
         st.rows.forEach(function(r, idx){
-          if(idx === st.srcPos) return;
+          if(st.srcPosSet.has(idx)) return;
           ci++;
-          var shift = (ci >= pos ? slotH : 0) - (idx > st.srcPos ? slotH : 0);
+          while(srcIdx < srcPositions.length && srcPositions[srcIdx] < idx){
+            removedBefore += st.rows[srcPositions[srcIdx]].slotH; srcIdx++;
+          }
+          var shift = (ci >= pos ? st.removedH : 0) - removedBefore;
           r.el.style.transform = shift ? "translateY(" + shift + "px)" : "";
         });
-        st.slotDy = st.rows[pos].top - src.top;
+        /* 落點頂部 = 剩低嘅行入面排喺落點前面嗰啲槽位高度總和。 */
+        var finalTop = st.rows[0].top, cj = -1;
+        st.rows.forEach(function(r, idx){
+          if(st.srcPosSet.has(idx)) return;
+          cj++;
+          if(cj < pos) finalTop += r.slotH;
+        });
+        st.slotDy = finalTop - src.top;
         showDragInsertLine(st, st.li, dy);
       }
       function finishRowDrag(commit){
@@ -5759,17 +6052,30 @@
         st.active = false; stopDragEdgeScroll(); hideInsertLine();
         lastDragEnd = Date.now();
         document.body.classList.remove("reordering");
-        var moved = commit && st.targetPos !== st.srcPos;
-        var dstRow = moved ? st.rows[st.targetPos] : null;
-        // Settle the dragged row into its slot, then commit the reorder.
+        var remaining = st.rows.filter(function(r, idx){ return !st.srcPosSet.has(idx); });
+        var moved = commit && remaining.length > 0 &&
+          !(st.targetPos === st.origPos && st.contiguous && !st.needsRender);
+        var dstRow = moved ? (remaining[st.targetPos] || remaining[remaining.length - 1]) : null;
+        var after = moved && !remaining[st.targetPos];
+        // 放低先還原摺疊，再 settle 入槽位，然後先提交次序。
+        uncollapseDragEl(st.li);
         st.li.classList.add("drag-settle");
         st.li.style.transform = "translateY(" + (moved ? st.slotDy : 0) + "px)";
         setTimeout(function(){
           if(moved && dstRow){
-            reorderTracks(st.tidx, dstRow.tidx, st.targetPos > st.srcPos, true);
-            moveDraggedNodeInPlace(st, st.li);
-            clearDragStyles(st, st.li);
-            refreshRowIndicesAfterReorder();
+            var dragIdxs = st.dragIds.map(function(id){
+              for(var k = 0; k < tracks.length; k++) if(tracks[k].id === id) return k;
+              return -1;
+            }).filter(function(k){ return k >= 0; });
+            reorderAlbumGroup(dragIdxs, [dstRow.tidx], after, true);
+            if(st.needsRender){
+              clearDragStyles(st, st.li);
+              renderPlaylist();
+            } else {
+              moveDraggedNodeInPlace(st, st.li);
+              clearDragStyles(st, st.li);
+              refreshRowIndicesAfterReorder();
+            }
           } else clearDragStyles(st, st.li);
         }, 210);
       }
@@ -6218,7 +6524,11 @@
         }
         head.hidden = false;
         $("viewTitle").style.display = "none";
-        $("plHeadCover").innerHTML = playlistCoverHTML(pl);
+        var headCovInfo = playlistCoverInfo(pl);
+        if($("plHeadCover").getAttribute("data-cover-sig") !== headCovInfo.sig){
+          $("plHeadCover").setAttribute("data-cover-sig", headCovInfo.sig);
+          $("plHeadCover").innerHTML = headCovInfo.html;
+        }
         $("plHeadName").textContent = pl.name;
         var total = 0, known = 0;
         pl.trackIds.forEach(function(id){
@@ -6400,6 +6710,7 @@
       function renderPlaylist(){
         var pl = viewPlaylist();
         var q = $("playlistSearch").value.trim().toLowerCase();
+        var searchField = window.__mpSearchField || "all";
         /* 清除單歌（行尾 X / 選單移除 / 讚好清單撳心）後版面跳去
            其他位嘅根因：renderPlaylist 將成個列表 innerHTML 清空
            重建，.main-col 內容高度一瞬間塌落，瀏覽器即刻將
@@ -6409,7 +6720,7 @@
            落返同一位置嗰行嘅同款掣，清除嗰首冇咗就係下一首頂上，
            preventScroll 唔俾瀏覽器自己捲去焦點）；切換檢視 / 改
            搜尋字先至照舊由頂開始。 */
-        var renderKey = view.type + ":" + (view.id || "") + "|" + q;
+        var renderKey = view.type + ":" + (view.id || "") + "|" + searchField + "|" + q;
         var scroller = document.querySelector(".main-col");
         var keepScroll = (scroller && __lastRenderKey === renderKey) ? scroller.scrollTop : null;
         var list = $("trackList");
@@ -6465,8 +6776,12 @@
           var tr = tracks[i];
           if(!tr) return;
           if(q){
-            var src = tr.title + " " + tr.artist + " " + (tr.album || "");
-            if(tr._searchSrc !== src){ tr._searchSrc = src; tr._searchText = src.toLowerCase(); }
+            var src = searchField === "title" ? tr.title
+              : searchField === "artist" ? (tr.artist || "")
+              : searchField === "album" ? (tr.album || "")
+              : tr.title + " " + tr.artist + " " + (tr.album || "");
+            var cacheKey = searchField + "\u0000" + src;
+            if(tr._searchSrc !== cacheKey){ tr._searchSrc = cacheKey; tr._searchText = src.toLowerCase(); }
             if(tr._searchText.indexOf(q) < 0) return;
           }
           shown++;
@@ -7832,6 +8147,189 @@
       });
       syncRepeatBtn();
 
+      /* 簡轉繁顯示（v1.0.20）：歌名/歌手係繁體嗰陣，歌詞顯示嗰陣
+         先本地轉繁體；簡體歌名唔理。對照表內嵌（OpenCC
+         STCharacters 字符表，Apache-2.0，見 LYRICS_VERSIONS.md），
+         唔靠外邊服務。只改顯示文字：快取、本地 .lrc、編輯器、
+         匯出全部保留原文。詞彙表處理一字多義（頭髮/發展嗰類），
+         其餘逐字轉。 */
+      var S2T_KEYS =
+        "㐷㐹㐽㑇㑈㑔㑩㓥㓰㔉㖊㖞㘎㚯㛀㛣㛤㟆㟥㡎㤘㤽㥪㧏㧐㧑㧟㧰㨫㭎㭏㭤㭴㱩㱮㲿㳔㳕㳠㳡㳽㴋㶉㶶㶽㺍㻅䀥䁖䂵䃅䅉䅟䇲䉤䌶䌷䌸䌹䌺䌻䌼䌽䌾䌿䍀䍁䍠䎬䏝䓓䓕䓖䓨䗖䙌䙓䜣䜤䜧䜩䝙䞍䞐䟢䥺䥽䥾䦂䦃䦅䦆䦶䦷䩄䯄䯅䲝䲟䲠" +
+        "䲡䲢䲣䴓䴔䴕䴖䴗䴘䴙䶮万与丑专业丛东丝丢两严丧个丰临为丽举么义乌乐乔习乡书买乱争于亏云亘亚产亩亲亵亸亿仅仆从仑仓仪们价众优伙会伛伞伟传伡伣伤伥伦伧伪伫体余佣佥侠侣侥侦侧侨侩侪侬侭俣俦俨俩俪俫俭债倾偬偻" +
+        "偾偿傤傥傧储傩儿兑兖党兰关兴兹养兽冁内冈册写军农冯冲决况冻净凄准凉减凑凛几凤凫凭凯凶击凿刍划刘则刚创删别刬刭刹刽刾刿剀剂剐剑剥剧劝办务劢动励劲劳势勋勚匀匦匮区医华协单卖占卢卤卧卫却卺厂厅历厉压厌厍厐厕" +
+        "厘厢厣厦厨厩厮县叁参叆叇双发变叙叠台叶号叹叽吁后吓吕吗吨听启吴呐呒呓呕呖呗员呙呛呜咏咙咛咝咤咨咸响哑哒哓哔哕哗哙哜哝哟唇唛唝唠唡唢唤啧啬啭啮啯啰啴啸喷喽喾嗫嗳嘘嘤嘱噜嚣团园囱围囵国图圆圣圹场坏块坚坛坜" +
+        "坝坞坟坠垄垅垆垒垦垩垫垭垯垱垲垴埘埙埚堑堕塆墙壮声壳壶壸处备复够头夸夹夺奁奂奋奖奥妆妇妈妩妪妫姗姹娄娅娆娇娈娱娲娴婳婴婵婶媪媭嫒嫔嫱嬷孙学孪宁宝实宠审宪宫宽宾寝对寻导寿将尔尘尝尧尴尸尽层屃屉届属屡屦屿" +
+        "岁岂岖岗岘岚岛岭岽岿峃峄峡峣峤峥峦峰崂崃崄崭嵘嵚嵝巅巩巯币帅师帏帐帘帜带帧帮帱帻帼幂干并广庄庆床庐庑库应庙庞废庼廪开异弃弑张弥弪弯弹强归当录彟彦彨彻征径徕忆忏忧忾怀态怂怃怄怅怆怜总怼怿恋恒恳恶恸恹恺恻" +
+        "恼恽悦悫悬悭悮悯惊惧惨惩惫惬惭惮惯愠愤愦愿慑慭懑懒懔戆戋戏戗战戬戯户扑执扩扪扫扬扰抚抛抟抠抡抢护报担拟拢拣拥拦拧拨择挂挚挛挜挝挞挟挠挡挢挣挤挥挦捝捞损捡换捣据掳掴掷掸掺掼揽揾揿搀搁搂搄搅携摄摅摆摇摈摊" +
+        "撄撑撵撷撸撺擜擞攒敌敚敛敩数斋斓斗斩断无旧时旷旸昙昵昼昽显晋晒晓晔晕晖暂暧术朴机杀杂权杠条来杨杩杰极构枞枢枣枥枧枨枪枫枭柜柠柽栀栅标栈栉栊栋栌栎栏树栖样栾桠桡桢档桤桥桦桧桨桩桪梦梼梾梿检棁棂椁椝椟椠椢" +
+        "椤椫椭椮楼榄榅榇榈榉榝槚槛槟槠横樯樱橥橱橹橼檩欢欤欧歼殁殇残殒殓殚殡殴毁毂毕毙毡毵氇气氢氩氲汇汉汤汹沄沟没沣沤沥沦沧沨沩沪泞泪泶泷泸泺泻泼泽泾洁洒洼浃浅浆浇浈浉浊测浍济浏浐浑浒浓浔浕涂涌涚涛涝涞涟涠涡" +
+        "涢涣涤润涧涨涩淀渊渌渍渎渐渑渔渖渗温游湾湿溁溃溅溆溇滗滚滞滟滠满滢滤滥滦滨滩滪潆潇潋潍潜潴澛澜濑濒灏灭灯灵灶灾灿炀炉炖炜炝点炼炽烁烂烃烛烟烦烧烨烩烫烬热焕焖焘煴熏爱爷牍牦牵牺犊状犷犸犹狈狝狞独狭狮狯狰" +
+        "狱狲猃猎猕猡猪猫猬献獭玑玙玚玛玮环现玱玺珐珑珰珲琎琏琐琼瑶瑷瑸璎瓒瓮瓯电画畅畴疖疗疟疠疡疬疭疮疯疱疴痈痉痒痖痨痪痫痴瘅瘆瘗瘘瘪瘫瘾瘿癞癣癫皂皑皱皲盏盐监盖盗盘眍眦眬睁睐睑瞆瞒瞩矫矶矾矿砀码砖砗砚砜砺砻" +
+        "砾础硁硕硖硗硙硚确硵碍碛碜碱礼祃祎祢祯祷祸禀禄禅离秃秆种秘积称秽秾稆税稣稳穑穞穷窃窍窎窑窜窝窥窦窭竖竞笃笋笔笕笺笼笾筑筚筛筜筝筹筼签筿简箓箦箧箨箩箪箫篑篓篮篯篱簖籁籴类籼粜粝粤粪粮粽糁糇糍紧絷緼縆纟纠" +
+        "纡红纣纤纥约级纨纩纪纫纬纭纮纯纰纱纲纳纴纵纶纷纸纹纺纻纼纽纾线绀绁绂练组绅细织终绉绊绋绌绍绎经绐绑绒结绔绕绖绗绘给绚绛络绝绞统绠绡绢绣绤绥绦继绨绩绪绫绬续绮绯绰绱绲绳维绵绶绷绸绹绺绻综绽绾绿缀缁缂缃缄" +
+        "缅缆缇缈缉缊缋缌缍缎缏缐缑缒缓缔缕编缗缘缙缚缛缜缝缞缟缠缡缢缣缤缥缦缧缨缩缪缫缬缭缮缯缰缱缲缳缴缵罂网罗罚罢罴羁羟羡群翘翙翚耢耧耸耻聂聋职聍联聩聪肃肠肤肮肴肾肿胀胁胆胜胧胨胪胫胶脉脍脏脐脑脓脔脚脱脶脸" +
+        "腊腌腘腭腻腼腽腾膑膻臜舆舣舰舱舻艰艳艺节芈芗芜芦苁苇苈苋苌苍苎苏苧苹范茎茏茑茔茕茧荆荐荙荚荛荜荝荞荟荠荡荣荤荥荦荧荨荩荪荫荬荭荮药莅莱莲莳莴莶获莸莹莺莼萚萝萤营萦萧萨葱蒀蒇蒉蒋蒌蒏蓝蓟蓠蓣蓥蓦蔂蔷蔹蔺" +
+        "蔼蕰蕲蕴薮藓藴蘖虏虑虚虫虬虮虱虽虾虿蚀蚁蚂蚃蚕蚝蚬蛊蛎蛏蛮蛰蛱蛲蛳蛴蜕蜗蜡蝇蝈蝉蝎蝼蝾螀螨蟏衅衔补衬衮袄袅袆袜袭袯装裆裈裢裣裤裥褛褴襕见观觃规觅视觇览觉觊觋觌觍觎觏觐觑觞触觯訚詟誉誊讠计订讣认讥讦讧讨" +
+        "让讪讫讬训议讯记讱讲讳讴讵讶讷许讹论讻讼讽设访诀证诂诃评诅识诇诈诉诊诋诌词诎诏诐译诒诓诔试诖诗诘诙诚诛诜话诞诟诠诡询诣诤该详诧诨诩诪诫诬语诮误诰诱诲诳说诵诶请诸诹诺读诼诽课诿谀谁谂调谄谅谆谇谈谉谊谋谌" +
+        "谍谎谏谐谑谒谓谔谕谖谗谘谙谚谛谜谝谞谟谠谡谢谣谤谥谦谧谨谩谪谫谬谭谮谯谰谱谲谳谴谵谶豮贝贞负贠贡财责贤败账货质贩贪贫贬购贮贯贰贱贲贳贴贵贶贷贸费贺贻贼贽贾贿赀赁赂赃资赅赆赇赈赉赊赋赌赍赎赏赐赑赒赓赔赕" +
+        "赖赗赘赙赚赛赜赝赞赟赠赡赢赣赪赵赶趋趱趸跃跄跖跞践跶跷跸跹跻踌踪踬踯蹑蹒蹰蹿躏躜躯輼车轧轨轩轪轫转轭轮软轰轱轲轳轴轵轶轷轸轹轺轻轼载轾轿辀辁辂较辄辅辆辇辈辉辊辋辌辍辎辏辐辑辒输辔辕辖辗辘辙辚辞辟辩辫边" +
+        "辽达迁过迈运还这进远违连迟迩迳迹适选逊递逦逻遗遥邓邝邬邮邹邺邻郁郏郐郑郓郦郧郸酂酝酦酱酽酾酿醖采释里鉴銮錾钅钆钇针钉钊钋钌钍钎钏钐钑钒钓钔钕钖钗钘钙钚钛钜钝钞钟钠钡钢钣钤钥钦钧钨钩钪钫钬钭钮钯钰钱钲钳" +
+        "钴钵钶钷钸钹钺钻钼钽钾钿铀铁铂铃铄铅铆铇铈铉铊铋铌铍铎铏铐铑铒铓铔铕铖铗铘铙铚铛铜铝铞铟铠铡铢铣铤铥铦铧铨铩铪铫铬铭铮铯铰铱铲铳铴铵银铷铸铹铺铻铼铽链铿销锁锂锃锄锅锆锇锈锉锊锋锌锍锎锏锐锑锒锓锔锕锖锗" +
+        "锘错锚锛锜锝锞锟锠锡锢锣锤锥锦锧锨锩锪锫锬锭键锯锰锱锲锳锴锵锶锷锸锹锺锻锼锽锾锿镀镁镂镃镄镅镆镇镈镉镊镋镌镍镎镏镐镑镒镓镔镕镖镗镘镙镚镛镜镝镞镟镠镡镢镣镤镥镦镧镨镩镪镫镬镭镮镯镰镱镲镳镴镵镶长门闩闪闫" +
+        "闬闭问闯闰闱闲闳间闵闶闷闸闹闺闻闼闽闾闿阀阁阂阃阄阅阆阇阈阉阊阋阌阍阎阏阐阑阒阓阔阕阖阗阘阙阚阛队阳阴阵阶际陆陇陈陉陕陦陧陨险随隐隶隽难雇雏雠雳雾霁霉霡霭靓靔静靥鞑鞒鞯鞲韦韧韨韩韪韫韬韵页顶顷顸项顺须" +
+        "顼顽顾顿颀颁颂颃预颅领颇颈颉颊颋颌颍颎颏颐频颒颓颔颕颖颗题颙颚颛颜额颞颟颠颡颢颣颤颥颦颧风飏飐飑飒飓飔飕飖飗飘飙飚飞飨餍饣饤饥饦饧饨饩饪饫饬饭饮饯饰饱饲饳饴饵饶饷饸饹饺饻饼饽饾饿馀馁馂馃馄馅馆馇馈馉馊" +
+        "馋馌馍馎馏馐馑馒馓馔馕马驭驮驯驰驱驲驳驴驵驶驷驸驹驺驻驼驽驾驿骀骁骂骃骄骅骆骇骈骉骊骋验骍骎骏骐骑骒骓骔骕骖骗骘骙骚骛骜骝骞骟骠骡骢骣骤骥骦骧髅髋髌鬓鬶魇魉鱼鱽鱾鱿鲀鲁鲂鲃鲄鲅鲆鲇鲈鲉鲊鲋鲌鲍鲎鲏鲐鲑" +
+        "鲒鲓鲔鲕鲖鲗鲘鲙鲚鲛鲜鲝鲞鲟鲠鲡鲢鲣鲤鲥鲦鲧鲨鲩鲪鲫鲬鲭鲮鲯鲰鲱鲲鲳鲴鲵鲶鲷鲸鲹鲺鲻鲼鲽鲾鲿鳀鳁鳂鳃鳄鳅鳆鳇鳈鳉鳊鳋鳌鳍鳎鳏鳐鳑鳒鳓鳔鳕鳖鳗鳘鳙鳚鳛鳜鳝鳞鳟鳠鳡鳢鳣鳤鸟鸠鸡鸢鸣鸤鸥鸦鸧鸨鸩鸪鸫鸬鸭鸮鸯" +
+        "鸰鸱鸲鸳鸴鸵鸶鸷鸸鸹鸺鸻鸼鸽鸾鸿鹀鹁鹂鹃鹄鹅鹆鹇鹈鹉鹊鹋鹌鹍鹎鹏鹐鹑鹒鹓鹔鹕鹖鹗鹘鹙鹚鹛鹜鹝鹞鹟鹠鹡鹢鹣鹤鹥鹦鹧鹨鹩鹪鹫鹬鹭鹮鹯鹰鹱鹲鹳鹴鹾麦麸麹麺麽黄黉黡黩黪黾鼋鼌鼍鼹齐齑齿龀龁龂龃龄龅龆龇龈龉龊龋" +
+        "龌龙龚龛龟鿎鿏鿒鿔";
+      var S2T_VALS =
+        "傌㑶偑㑳倲㑯儸劏劃劚噚喎㘚㜄媰㜏孋㠏嵾幓㥮懤慺掆㩳撝擓擽㩜棡椲樢樫殰殨瀇濧灡澾濄瀰潚鸂燶煱獱璯䁻瞜碽磾稏穇筴籔䊷紬縳絅䋙䋚綐綵䋻䋹繿繸䍦䎱膞薵薳藭罃螮䙡襬訢鿁䜀讌貙䝼賰躎釾鏺䥱䥇鐯鐥钁䦛䦟靦騧䯀䱽鮣鰆" +
+        "鰌鰧䱷鳾鵁鴷鶄鶪鷉鸊龑萬與醜專業叢東絲丟兩嚴喪個豐臨為麗舉麼義烏樂喬習鄉書買亂爭於虧雲亙亞產畝親褻嚲億僅僕從侖倉儀們價衆優夥會傴傘偉傳俥俔傷倀倫傖僞佇體餘傭僉俠侶僥偵側僑儈儕儂儘俁儔儼倆儷倈儉債傾傯僂" +
+        "僨償儎儻儐儲儺兒兌兗黨蘭關興茲養獸囅內岡冊寫軍農馮衝決況凍淨悽準涼減湊凜幾鳳鳧憑凱兇擊鑿芻劃劉則剛創刪別剗剄剎劊㓨劌剴劑剮劍剝劇勸辦務勱動勵勁勞勢勳勩勻匭匱區醫華協單賣佔盧滷臥衛卻巹廠廳歷厲壓厭厙龎廁" +
+        "釐廂厴廈廚廄廝縣叄參靉靆雙發變敘疊臺葉號嘆嘰籲後嚇呂嗎噸聽啓吳吶嘸囈嘔嚦唄員咼嗆嗚詠嚨嚀噝吒諮鹹響啞噠嘵嗶噦譁噲嚌噥喲脣嘜嗊嘮啢嗩喚嘖嗇囀齧嘓囉嘽嘯噴嘍嚳囁噯噓嚶囑嚕囂團園囪圍圇國圖圓聖壙場壞塊堅壇壢" +
+        "壩塢墳墜壟壠壚壘墾堊墊埡墶壋塏堖塒壎堝塹墮壪牆壯聲殼壺壼處備復夠頭誇夾奪奩奐奮獎奧妝婦媽嫵嫗嬀姍奼婁婭嬈嬌孌娛媧嫺嫿嬰嬋嬸媼嬃嬡嬪嬙嬤孫學孿寧寶實寵審憲宮寬賓寢對尋導壽將爾塵嘗堯尷屍盡層屓屜屆屬屢屨嶼" +
+        "歲豈嶇崗峴嵐島嶺崬巋嶨嶧峽嶢嶠崢巒峯嶗崍嶮嶄嶸嶔嶁巔鞏巰幣帥師幃帳簾幟帶幀幫幬幘幗冪幹並廣莊慶牀廬廡庫應廟龐廢廎廩開異棄弒張彌弳彎彈強歸當錄彠彥彲徹徵徑徠憶懺憂愾懷態慫憮慪悵愴憐總懟懌戀恆懇惡慟懨愷惻" +
+        "惱惲悅愨懸慳悞憫驚懼慘懲憊愜慚憚慣慍憤憒願懾憖懣懶懍戇戔戲戧戰戩戱戶撲執擴捫掃揚擾撫拋摶摳掄搶護報擔擬攏揀擁攔擰撥擇掛摯攣掗撾撻挾撓擋撟掙擠揮撏挩撈損撿換搗據擄摑擲撣摻摜攬搵撳攙擱摟揯攪攜攝攄擺搖擯攤" +
+        "攖撐攆擷擼攛㩵擻攢敵敓斂斆數齋斕鬥斬斷無舊時曠暘曇暱晝曨顯晉曬曉曄暈暉暫曖術樸機殺雜權槓條來楊榪傑極構樅樞棗櫪梘棖槍楓梟櫃檸檉梔柵標棧櫛櫳棟櫨櫟欄樹棲樣欒椏橈楨檔榿橋樺檜槳樁樳夢檮棶槤檢梲欞槨槼櫝槧槶" +
+        "欏樿橢槮樓欖榲櫬櫚櫸樧檟檻檳櫧橫檣櫻櫫櫥櫓櫞檁歡歟歐殲歿殤殘殞殮殫殯毆毀轂畢斃氈毿氌氣氫氬氳匯漢湯洶澐溝沒灃漚瀝淪滄渢潙滬濘淚澩瀧瀘濼瀉潑澤涇潔灑窪浹淺漿澆湞溮濁測澮濟瀏滻渾滸濃潯濜塗湧涗濤澇淶漣潿渦" +
+        "溳渙滌潤澗漲澀澱淵淥漬瀆漸澠漁瀋滲溫遊灣溼濚潰濺漵漊潷滾滯灩灄滿瀅濾濫灤濱灘澦瀠瀟瀲濰潛瀦瀂瀾瀨瀕灝滅燈靈竈災燦煬爐燉煒熗點煉熾爍爛烴燭煙煩燒燁燴燙燼熱煥燜燾熅燻愛爺牘犛牽犧犢狀獷獁猶狽獮獰獨狹獅獪猙" +
+        "獄猻獫獵獼玀豬貓蝟獻獺璣璵瑒瑪瑋環現瑲璽琺瓏璫琿璡璉瑣瓊瑤璦璸瓔瓚甕甌電畫暢疇癤療瘧癘瘍癧瘲瘡瘋皰痾癰痙癢瘂癆瘓癇癡癉瘮瘞瘻癟癱癮癭癩癬癲皁皚皺皸盞鹽監蓋盜盤瞘眥矓睜睞瞼瞶瞞矚矯磯礬礦碭碼磚硨硯碸礪礱" +
+        "礫礎硜碩硤磽磑礄確磠礙磧磣鹼禮禡禕禰禎禱禍稟祿禪離禿稈種祕積稱穢穠穭稅穌穩穡穭窮竊竅窵窯竄窩窺竇窶豎競篤筍筆筧箋籠籩築篳篩簹箏籌篔籤篠簡籙簀篋籜籮簞簫簣簍籃籛籬籪籟糴類秈糶糲粵糞糧糉糝餱餈緊縶縕緪糹糾" +
+        "紆紅紂纖紇約級紈纊紀紉緯紜紘純紕紗綱納紝縱綸紛紙紋紡紵紖紐紓線紺紲紱練組紳細織終縐絆紼絀紹繹經紿綁絨結絝繞絰絎繪給絢絳絡絕絞統綆綃絹繡綌綏絛繼綈績緒綾緓續綺緋綽鞝緄繩維綿綬繃綢綯綹綣綜綻綰綠綴緇緙緗緘" +
+        "緬纜緹緲緝縕繢緦綞緞緶線緱縋緩締縷編緡緣縉縛縟縝縫縗縞纏縭縊縑繽縹縵縲纓縮繆繅纈繚繕繒繮繾繰繯繳纘罌網羅罰罷羆羈羥羨羣翹翽翬耮耬聳恥聶聾職聹聯聵聰肅腸膚骯餚腎腫脹脅膽勝朧腖臚脛膠脈膾髒臍腦膿臠腳脫腡臉" +
+        "臘醃膕齶膩靦膃騰臏羶臢輿艤艦艙艫艱豔藝節羋薌蕪蘆蓯葦藶莧萇蒼苧蘇薴蘋範莖蘢蔦塋煢繭荊薦薘莢蕘蓽萴蕎薈薺蕩榮葷滎犖熒蕁藎蓀蔭蕒葒葤藥蒞萊蓮蒔萵薟獲蕕瑩鶯蓴蘀蘿螢營縈蕭薩蔥蒕蕆蕢蔣蔞醟藍薊蘺蕷鎣驀虆薔蘞藺" +
+        "藹薀蘄蘊藪蘚蘊櫱虜慮虛蟲虯蟣蝨雖蝦蠆蝕蟻螞蠁蠶蠔蜆蠱蠣蟶蠻蟄蛺蟯螄蠐蛻蝸蠟蠅蟈蟬蠍螻蠑螿蟎蠨釁銜補襯袞襖嫋褘襪襲襏裝襠褌褳襝褲襉褸襤襴見觀覎規覓視覘覽覺覬覡覿覥覦覯覲覷觴觸觶誾讋譽謄訁計訂訃認譏訐訌討" +
+        "讓訕訖託訓議訊記訒講諱謳詎訝訥許訛論訩訟諷設訪訣證詁訶評詛識詗詐訴診詆謅詞詘詔詖譯詒誆誄試詿詩詰詼誠誅詵話誕詬詮詭詢詣諍該詳詫諢詡譸誡誣語誚誤誥誘誨誑說誦誒請諸諏諾讀諑誹課諉諛誰諗調諂諒諄誶談讅誼謀諶" +
+        "諜謊諫諧謔謁謂諤諭諼讒諮諳諺諦謎諞諝謨讜謖謝謠謗諡謙謐謹謾謫譾謬譚譖譙讕譜譎讞譴譫讖豶貝貞負貟貢財責賢敗賬貨質販貪貧貶購貯貫貳賤賁貰貼貴貺貸貿費賀貽賊贄賈賄貲賃賂贓資賅贐賕賑賚賒賦賭齎贖賞賜贔賙賡賠賧" +
+        "賴賵贅賻賺賽賾贗贊贇贈贍贏贛赬趙趕趨趲躉躍蹌蹠躒踐躂蹺蹕躚躋躊蹤躓躑躡蹣躕躥躪躦軀轀車軋軌軒軑軔轉軛輪軟轟軲軻轤軸軹軼軤軫轢軺輕軾載輊轎輈輇輅較輒輔輛輦輩輝輥輞輬輟輜輳輻輯轀輸轡轅轄輾轆轍轔辭闢辯辮邊" +
+        "遼達遷過邁運還這進遠違連遲邇逕跡適選遜遞邐邏遺遙鄧鄺鄔郵鄒鄴鄰鬱郟鄶鄭鄆酈鄖鄲酇醞醱醬釅釃釀醞採釋裡鑑鑾鏨釒釓釔針釘釗釙釕釷釺釧釤鈒釩釣鍆釹鍚釵鈃鈣鈈鈦鉅鈍鈔鍾鈉鋇鋼鈑鈐鑰欽鈞鎢鉤鈧鈁鈥鈄鈕鈀鈺錢鉦鉗" +
+        "鈷鉢鈳鉕鈽鈸鉞鑽鉬鉭鉀鈿鈾鐵鉑鈴鑠鉛鉚鉋鈰鉉鉈鉍鈮鈹鐸鉶銬銠鉺鋩錏銪鋮鋏鋣鐃銍鐺銅鋁銱銦鎧鍘銖銑鋌銩銛鏵銓鎩鉿銚鉻銘錚銫鉸銥鏟銃鐋銨銀銣鑄鐒鋪鋙錸鋱鏈鏗銷鎖鋰鋥鋤鍋鋯鋨鏽銼鋝鋒鋅鋶鐦鐧銳銻鋃鋟鋦錒錆鍺" +
+        "鍩錯錨錛錡鍀錁錕錩錫錮鑼錘錐錦鑕鍁錈鍃錇錟錠鍵鋸錳錙鍥鍈鍇鏘鍶鍔鍤鍬鍾鍛鎪鍠鍰鎄鍍鎂鏤鎡鐨鎇鏌鎮鎛鎘鑷钂鐫鎳鎿鎦鎬鎊鎰鎵鑌鎔鏢鏜鏝鏍鏰鏞鏡鏑鏃鏇鏐鐔钁鐐鏷鑥鐓鑭鐠鑹鏹鐙鑊鐳鐶鐲鐮鐿鑔鑣鑞鑱鑲長門閂閃閆" +
+        "閈閉問闖閏闈閒閎間閔閌悶閘鬧閨聞闥閩閭闓閥閣閡閫鬮閱閬闍閾閹閶鬩閿閽閻閼闡闌闃闠闊闋闔闐闒闕闞闤隊陽陰陣階際陸隴陳陘陝隯隉隕險隨隱隸雋難僱雛讎靂霧霽黴霢靄靚靝靜靨韃鞽韉韝韋韌韍韓韙韞韜韻頁頂頃頇項順須" +
+        "頊頑顧頓頎頒頌頏預顱領頗頸頡頰頲頜潁熲頦頤頻頮頹頷頴穎顆題顒顎顓顏額顳顢顛顙顥纇顫顬顰顴風颺颭颮颯颶颸颼颻飀飄飆飈飛饗饜飠飣飢飥餳飩餼飪飫飭飯飲餞飾飽飼飿飴餌饒餉餄餎餃餏餅餑餖餓餘餒餕餜餛餡館餷饋餶餿" +
+        "饞饁饃餺餾饈饉饅饊饌饢馬馭馱馴馳驅馹駁驢駔駛駟駙駒騶駐駝駑駕驛駘驍罵駰驕驊駱駭駢驫驪騁驗騂駸駿騏騎騍騅騌驌驂騙騭騤騷騖驁騮騫騸驃騾驄驏驟驥驦驤髏髖髕鬢鬹魘魎魚魛魢魷魨魯魴䰾魺鮁鮃鮎鱸鮋鮓鮒鮊鮑鱟鮍鮐鮭" +
+        "鮚鮳鮪鮞鮦鰂鮜鱠鱭鮫鮮鮺鯗鱘鯁鱺鰱鰹鯉鰣鰷鯀鯊鯇鮶鯽鯒鯖鯪鯕鯫鯡鯤鯧鯝鯢鯰鯛鯨鰺鯴鯔鱝鰈鰏鱨鯷鰮鰃鰓鱷鰍鰒鰉鰁鱂鯿鰠鰲鰭鰨鰥鰩鰟鰜鰳鰾鱈鱉鰻鰵鱅䲁鰼鱖鱔鱗鱒鱯鱤鱧鱣䲘鳥鳩雞鳶鳴鳲鷗鴉鶬鴇鴆鴣鶇鸕鴨鴞鴦" +
+        "鴒鴟鴝鴛鷽鴕鷥鷙鴯鴰鵂鴴鵃鴿鸞鴻鵐鵓鸝鵑鵠鵝鵒鷳鵜鵡鵲鶓鵪鵾鵯鵬鵮鶉鶊鵷鷫鶘鶡鶚鶻鶖鷀鶥鶩鷊鷂鶲鶹鶺鷁鶼鶴鷖鸚鷓鷚鷯鷦鷲鷸鷺䴉鸇鷹鸌鸏鸛鸘鹺麥麩麴麪麼黃黌黶黷黲黽黿鼂鼉鼴齊齏齒齔齕齗齟齡齙齠齜齦齬齪齲" +
+        "齷龍龔龕龜䃮䥑鿓鎶";
+      var S2T_TRAD =
+        "㑯㑳㑶㓨㘚㜄㜏㠏㥮㩜㩳㩵䁻䃮䊷䋙䋚䋹䋻䍦䎱䙡䜀䝼䥇䥑䥱䦛䦟䯀䰾䱷䱽䲁䲘䴉丟並乾亂亙亞伕佇佔來侖侶侷俁俔俠俥倀倆倈倉個們倫倲偉偑側偵傌傑傖傘備傢傭傯傳傴債傷傾僂僅僉僑僕僞僥僨僱價儀儂億儈儉儎儐儔儕儘償優" +
+        "儲儷儸儺儻儼兇兌兒兗內兩冊冪凍凜凱別刪剄則剎剗剛剝剮剴創劃劇劉劊劌劍劏劑劚勁動務勝勞勢勩勱勳勵勸勻匭匯匱區協卻厙厭厲厴參叄叢吒吳吶呂咼員唄問啓啞啢喎喚喪喫喬單喲嗆嗇嗊嗎嗚嗩嗶嘆嘍嘓嘔嘖嘗嘜嘮嘯嘰嘵嘸嘽" +
+        "噓噚噝噠噥噦噯噲噴噸嚀嚇嚌嚐嚕嚥嚦嚨嚮嚲嚳嚴嚶囀囁囂囅囈囉囑囪圇國圍園圓圖團埡執堅堊堖堝堯報場塊塋塏塒塗塢塤塵塹墊墜墮墳墶墾壇壋壎壓壘壙壚壞壟壠壢壩壪壯壺壼壽夠夢夥夾奐奧奩奪奮奼妝妳姍姦娛婁婦婭媧媰媼" +
+        "媽嫋嫗嫵嫺嫻嫿嬀嬃嬈嬋嬌嬙嬡嬤嬪嬰嬸孃孋孌孫學孿宮寢實寧審寫寬寵寶將專尋對導尷屆屍屓屜屢層屨屬岡峯峴島峽崍崗崢崬嵐嵾嶁嶄嶇嶔嶗嶠嶢嶧嶨嶮嶸嶺嶼嶽巋巒巔巖巰巹帥師帳帶幀幃幓幗幘幟幣幫幬幹幾庫廁廂廄廈廎廚" +
+        "廝廟廠廡廢廣廩廬廳弒弔弳張強彈彌彎彠彥彲後徑從徠復徵徹恆恥悅悞悵悶悽惡惱惲惻愛愜愨愴愷愾態慍慘慚慟慣慪慫慮慳慶慺憂憊憐憑憒憖憚憤憫憮憲憶懇應懌懍懟懣懤懨懲懶懷懸懺懼懾戀戇戔戧戩戰戱戲戶拋挩挾捫掃掄掆掗" +
+        "掙掛採揀揚換揮揯損搖搗搵搶摑摜摟摯摳摶摻撈撏撐撓撝撟撣撥撫撲撳撻撾撿擁擄擇擊擋擓擔據擠擬擯擰擱擲擴擷擺擻擼擽擾攄攆攏攔攖攙攛攜攝攢攣攤攪攬敓敗敘敵數斂斃斆斕斬斷於時晉晝暈暉暘暢暫暱曄曆曇曉曖曠曨曬書會" +
+        "朧東柵梔梘條梟梲棄棖棗棟棡棧棲棶椏椲楊楓楨業極榪榮榲榿構槍槓槤槧槨槮槳槶槼樁樂樅樓標樞樢樣樧樫樳樸樹樺樿橈橋機橢橫檁檉檔檜檟檢檣檮檯檳檸檻櫃櫓櫚櫛櫝櫞櫟櫥櫧櫨櫪櫫櫬櫱櫳櫸櫻欄權欏欒欖欞欽歎歐歟歡歲歷歸" +
+        "歿殘殞殤殨殫殮殯殰殲殺殼毀毆毿氈氌氣氫氬氳決沒況洶浹涇涗涼淚淥淨淪淵淶淺渙減渢渦測渾湊湞湧湯準溝溫溮溳溼滄滅滌滎滬滯滲滷滸滻滾滿漁漊漚漢漣漬漲漵漸漿潁潑潔潙潚潛潤潯潰潷潿澀澆澇澐澗澠澤澦澩澮澱澾濁濃濄" +
+        "濘濚濜濟濤濧濫濰濱濺濼濾瀂瀅瀆瀇瀉瀋瀏瀕瀘瀝瀟瀠瀦瀧瀨瀰瀲瀾灃灄灑灘灝灡灣灤灩災為烏烴無煉煒煙煢煥煩煬煱熅熒熗熱熲熾燁燈燉燒燙燜營燦燭燴燶燻燼燾爍爐爛爭爲爺爾牀牆牘牠牽犖犛犢犧狀狹狽猙猶猻獁獄獅獎獨獪" +
+        "獫獮獰獱獲獵獷獸獺獻獼玀現琺琿瑋瑒瑣瑤瑩瑪瑲璉璡璣璦璫璯環璵璸璽瓊瓏瓔瓚甌甕產甯畝畢畫異當疇疊痙痾瘂瘋瘍瘓瘞瘡瘧瘮瘲瘻療癆癇癉癘癟癡癢癤癧癩癬癭癮癰癱癲發皁皚皰皸皺盜盞盡監盤盧眥睜睞瞘瞜瞞瞶瞼矓矚矯硜" +
+        "硤硨硯碩碭碸確碼碽磑磚磠磣磧磯磽磾礄礎礙礦礪礫礬礱祕祿禍禎禕禡禪禮禰禱禿秈稅稈稏稟種稱穇穌積穎穠穡穢穩穭窩窪窮窯窵窶窺竄竅竇竈竊競筆筍筧筴箋箏節範築篋篔篠篤篩篳簀簍簞簡簣簫簹簾籃籌籔籙籛籜籟籠籤籩籪籬" +
+        "籮籲粵糉糝糞糧糰糲糴糶糹糾紀紂約紅紆紇紈紉紋納紐紓純紕紖紗紘紙級紛紜紝紡紬細紱紲紳紵紹紺紼紿絀終組絅絆絎結絕絛絝絞絡絢給絨絰統絲絳絹綁綃綆綈綌綏綐經綜綞綠綢綣綬維綯綰綱網綴綵綸綹綺綻綽綾綿緄緇緊緋緒緓" +
+        "緗緘緙線緝緞締緡緣緦編緩緪緬緯緱緲練緶緹縈縉縊縋縐縑縕縗縛縝縞縟縣縫縭縮縱縲縳縵縶縷縹總績繃繅繆繒織繕繚繞繡繢繩繪繭繮繯繰繳繸繹繼繽繾繿纇纈纊續纏纓纖纘纜罃罈罌罰罵罷羅羆羈羋羣羥羨義羶習翬翹翽耬耮聖聞" +
+        "聯聰聲聳聵聶職聹聽聾肅脅脈脛脣脫脹腎腖腡腦腫腳腸膃膕膚膞膠膩膽膾膿臉臍臏臘臚臠臢臥臨臺與興舉舊艙艤艦艫艱芻茲荊莊莖莢莧華萇萊萬萴萵葉葒葤葦葷蒔蒕蒞蒼蓀蓋蓮蓯蓴蓽蔘蔞蔣蔥蔦蔭蕁蕆蕎蕒蕕蕘蕢蕩蕪蕭蕷薀薈薊" +
+        "薌薑薔薘薟薦薩薳薴薵薺藍藎藝藥藪藭藶藹藺蘀蘄蘆蘇蘊蘋蘚蘞蘢蘭蘺蘿虆處虛虜號虧虯蛺蛻蜆蝕蝟蝦蝨蝸螄螞螢螮螻螿蟄蟈蟎蟣蟬蟯蟲蟶蟻蠁蠅蠆蠍蠐蠑蠔蠟蠣蠨蠱蠶蠻衆術衕衛衝袞袷裏補裝裡褌褘褲褳褸褻襉襏襖襝襠襤襪襬" +
+        "襯襲襴見覎規覓視覘覡覥覦親覬覯覲覷覺覽覿觀觴觶觸訁訂訃計訊訌討訐訒訓訕訖託記訛訝訟訢訣訥訩訪設許訴訶診詁詆詎詐詒詔評詖詗詘詛詞詠詡詢詣試詩詫詬詭詮詰話該詳詵詼詿誄誅誆誇認誑誒誕誘誚語誠誡誣誤誥誦誨說誰" +
+        "課誶誹誼誾調諂諄談諉請諍諏諑諒論諗諛諜諝諞諡諢諤諦諧諫諭諮諱諳諶諷諸諺諼諾謀謁謂謄謅謊謎謐謔謖謗謙講謝謠謨謫謬謳謹謾譁證譎譏譖識譙譚譜譟譫譯議譴護譸譽譾讀讅變讋讌讎讒讓讕讖讜讞豈豎豐豔豬豶貓貙貝貞貟負" +
+        "財貢貧貨販貪貫責貯貰貲貳貴貶買貸貺費貼貽貿賀賁賂賃賄賅資賈賊賑賒賓賕賙賚賜賞賠賡賢賣賤賦賧質賬賭賰賴賵賺賻購賽賾贄贅贇贈贊贍贏贐贓贔贖贗贛赬趕趙趨趲跡踐蹌蹕蹠蹣蹤蹺躂躉躊躋躍躎躑躒躓躕躚躡躥躦躪軀車軋" +
+        "軌軍軑軒軔軛軟軤軫軲軸軹軺軻軼軾較輅輇輈載輊輒輔輕輛輜輝輞輟輥輦輩輪輬輯輳輸輻輾輿轀轂轄轅轆轉轍轎轔轟轡轢轤辦辭辮辯農逕這連週進遊運過達違遙遜遞遠適遲遷選遺遼邁還邇邊邏邐郟郵鄆鄉鄒鄔鄖鄧鄭鄰鄲鄴鄶鄺酇" +
+        "酈醃醜醞醟醫醬醱釀釁釃釅釋釐釒釓釔釕釗釘釙針釣釤釧釩釵釷釹釺釾鈀鈁鈃鈄鈈鈉鈍鈐鈑鈒鈔鈕鈞鈣鈥鈦鈧鈮鈰鈳鈴鈷鈸鈹鈺鈽鈾鈿鉀鉅鉈鉉鉋鉍鉑鉕鉗鉚鉛鉞鉢鉤鉦鉬鉭鉶鉸鉺鉻鉿銀銃銅銍銑銓銖銘銚銛銜銠銣銥銦銨銩銪銫" +
+        "銬銱銳銷銻銼鋁鋃鋅鋇鋌鋏鋒鋙鋝鋟鋣鋤鋥鋦鋨鋩鋪鋮鋯鋰鋱鋶鋸鋼錁錄錆錇錈錏錐錒錕錘錙錚錛錟錠錡錢錦錨錩錫錮錯錳錸鍀鍁鍃鍆鍇鍈鍋鍍鍔鍘鍚鍛鍠鍤鍥鍩鍬鍰鍵鍶鍺鍾鎂鎄鎇鎊鎔鎖鎘鎛鎡鎢鎣鎦鎧鎩鎪鎬鎮鎰鎳鎵鎶鎿鏃" +
+        "鏇鏈鏌鏍鏐鏑鏗鏘鏜鏝鏞鏟鏡鏢鏤鏨鏰鏵鏷鏹鏺鏽鐃鐋鐐鐒鐓鐔鐙鐠鐥鐦鐧鐨鐫鐮鐯鐲鐳鐵鐶鐸鐺鐿鑄鑊鑌鑑鑔鑕鑞鑠鑣鑥鑭鑰鑱鑲鑷鑹鑼鑽鑾鑿钁钂長門閂閃閆閈閉開閌閎閏閒間閔閘閡閣閥閨閩閫閬閭閱閶閹閻閼閽閾閿闃闈闊" +
+        "闋闌闍闐闒闓闔闕闖關闞闠闡闢闤闥陘陝陣陰陳陸陽隄隉隊階隕際隨險隯隱隴隸隻雋雖雙雛雜雞離難雲電霢霧霽靂靄靆靈靉靚靜靝靦靨鞏鞝鞽韃韉韋韌韍韓韙韜韝韞韻響頁頂頃項順頇須頊頌頎頏預頑頒頓頗領頜頡頤頦頭頮頰頲頴" +
+        "頷頸頹頻顆題額顎顏顒顓願顙顛類顢顥顧顫顬顯顰顱顳顴風颭颮颯颱颶颸颺颻颼飀飄飆飈飛飠飢飣飥飩飪飫飭飯飲飴飼飽飾飿餃餄餅餈餉養餌餎餏餑餒餓餕餖餘餚餛餜餞餡館餱餳餶餷餺餼餾餿饁饃饅饈饉饊饋饌饒饗饜饞饢馬馭馮" +
+        "馱馳馴馹駁駐駑駒駔駕駘駙駛駝駟駢駭駰駱駸駿騁騂騅騌騍騎騏騖騙騤騧騫騭騮騰騶騷騸騾驀驁驂驃驄驅驊驌驍驏驕驗驚驛驟驢驤驥驦驪驫骯髏髒體髕髖髮鬢鬥鬧鬨鬩鬮鬱鬹魎魘魚魛魢魨魯魴魷魺鮁鮃鮊鮋鮍鮎鮐鮑鮒鮓鮚鮜鮞鮣" +
+        "鮦鮪鮫鮭鮮鮳鮶鮺鯀鯁鯇鯉鯊鯒鯔鯕鯖鯗鯛鯝鯡鯢鯤鯧鯨鯪鯫鯰鯴鯷鯽鯿鰁鰂鰃鰆鰈鰉鰌鰍鰏鰒鰓鰜鰟鰠鰣鰥鰧鰨鰩鰭鰮鰱鰲鰳鰵鰷鰹鰺鰻鰼鰾鱂鱅鱈鱉鱒鱔鱖鱗鱘鱝鱟鱠鱣鱤鱧鱨鱭鱯鱷鱸鱺鳥鳧鳩鳲鳳鳴鳶鳾鴆鴇鴉鴒鴕鴛鴝鴞" +
+        "鴟鴣鴦鴨鴯鴰鴴鴷鴻鴿鵁鵂鵃鵐鵑鵒鵓鵜鵝鵠鵡鵪鵬鵮鵯鵲鵷鵾鶄鶇鶉鶊鶓鶖鶘鶚鶡鶥鶩鶪鶬鶯鶲鶴鶹鶺鶻鶼鷀鷁鷂鷉鷊鷓鷖鷗鷙鷚鷥鷦鷫鷯鷲鷳鷸鷹鷺鷽鸂鸇鸊鸌鸏鸕鸘鸚鸛鸝鸞鹹鹺鹼鹽麗麥麩麪麴麵麼黃黌點黨黲黴黶黷黽黿" +
+        "鼂鼉鼴齊齋齎齏齒齔齕齗齙齜齟齠齡齦齧齪齬齲齶齷龍龎龐龑龔龕龜鿁鿓";
+      var S2T_SIMP =
+        "㐷㐹㐽㑇㑈㑔㑩㓥㓰㔉㖊㖞㘎㚯㛀㛣㛤㟆㟥㡎㤘㤽㥪㧏㧐㧑㧟㧰㨫㭎㭏㭤㭴㱩㱮㲿㳔㳕㳠㳡㳽㴋㶉㶶㶽㺍㻅䀥䁖䂵䃅䅉䅟䇲䉤䌶䌷䌸䌹䌺䌻䌼䌽䌾䌿䍀䍁䍠䎬䏝䓓䓕䓖䓨䗖䙌䙓䜣䜤䜧䜩䝙䞍䞐䟢䥺䥽䥾䦂䦃䦅䦆䦶䦷䩄䯄䯅䲝䲟䲠" +
+        "䲡䲢䲣䴓䴔䴕䴖䴗䴘䴙䶮万与丑专业丛东丝丢两严丧个丰临为丽举么义乌乐乔习乡书买乱争于亏亘亚产亩亲亵亸亿仅仆从仑仓仪们价众优伙会伛伞伟传伡伣伤伥伦伧伪伫体佣佥侠侣侥侦侧侨侩侪侬侭俣俦俨俩俪俫俭债倾偬偻偾偿" +
+        "傤傥傧储傩儿兑兖党兰关兴兹养兽冁内冈册写军农冯冲决况冻净凄准凉减凑凛几凤凫凭凯凶击凿刍划刘则刚创删别刬刭刹刽刾刿剀剂剐剑剥剧劝办务劢动励劲劳势勋勚匀匦匮区医华协单卖占卢卤卧卫却卺厂厅历厉压厌厍厐厕厢厣" +
+        "厦厨厩厮县叁参叆叇双发变叙叠号叹叽吁吓吕吗吨听启吴呐呒呓呕呖呗员呙呛呜咏咙咛咝咤咨咸响哑哒哓哔哕哗哙哜哝哟唇唛唝唠唡唢唤啧啬啭啮啯啰啴啸喷喽喾嗫嗳嘘嘤嘱噜嚣团园囱围囵国图圆圣圹场坏块坚坛坜坝坞坟坠垄垅" +
+        "垆垒垦垩垫垭垯垱垲垴埘埙埚堑堕塆墙壮声壳壶壸处备复够头夸夹夺奁奂奋奖奥妆妇妈妩妪妫姗姹娄娅娆娇娈娱娲娴婳婴婵婶媪媭嫒嫔嫱嬷孙学孪宁宝实宠审宪宫宽宾寝对寻导寿将尔尘尝尧尴尽层屃屉届属屡屦屿岁岂岖岗岘岚岛" +
+        "岭岽岿峃峄峡峣峤峥峦峰崂崃崄崭嵘嵚嵝巅巩巯币帅师帏帐帘帜带帧帮帱帻帼幂并广庄庆床庐庑库应庙庞废庼廪开异弃弑张弥弪弯弹强归当录彟彦彨彻征径徕忆忏忧忾怀态怂怃怄怅怆怜总怼怿恋恒恳恶恸恹恺恻恼恽悦悫悬悭悮悯" +
+        "惊惧惨惩惫惬惭惮惯愠愤愦愿慑慭懑懒懔戆戋戏戗战戬戯户扑执扩扪扫扬扰抚抛抟抠抡抢护报担拟拢拣拥拦拧拨择挂挚挛挜挝挞挟挠挡挢挣挤挥挦捝捞损捡换捣据掳掴掷掸掺掼揽揾揿搀搁搂搄搅携摄摅摆摇摈摊撄撑撵撷撸撺擜擞" +
+        "攒敌敚敛敩数斋斓斗斩断无旧时旷旸昙昵昼昽显晋晒晓晔晕晖暂暧术朴机杀杂权杠条来杨杩杰极构枞枢枣枥枧枨枪枫枭柜柠柽栀栅标栈栉栊栋栌栎栏树栖样栾桠桡桢档桤桥桦桧桨桩桪梦梼梾梿检棁棂椁椝椟椠椢椤椫椭椮楼榄榅榇" +
+        "榈榉榝槚槛槟槠横樯樱橥橱橹橼檩欢欤欧歼殁殇残殒殓殚殡殴毁毂毕毙毡毵氇气氢氩氲汇汉汤汹沄沟没沣沤沥沦沧沨沩沪泞泪泶泷泸泺泻泼泽泾洁洒洼浃浅浆浇浈浉浊测浍济浏浐浑浒浓浔浕涂涌涚涛涝涞涟涠涡涢涣涤润涧涨涩淀" +
+        "渊渌渍渎渐渑渔渖渗温游湾湿溁溃溅溆溇滗滚滞滟滠满滢滤滥滦滨滩滪潆潇潋潍潜潴澛澜濑濒灏灭灯灵灶灾灿炀炉炖炜炝点炼炽烁烂烃烛烟烦烧烨烩烫烬热焕焖焘煴熏爱爷牍牦牵牺犊状犷犸犹狈狝狞独狭狮狯狰狱狲猃猎猕猡猪猫" +
+        "猬献獭玑玙玚玛玮环现玱玺珐珑珰珲琎琏琐琼瑶瑷瑸璎瓒瓮瓯电画畅畴疖疗疟疠疡疬疭疮疯疱疴痈痉痒痖痨痪痫痴瘅瘆瘗瘘瘪瘫瘾瘿癞癣癫皂皑皱皲盏盐监盖盗盘眍眦眬睁睐睑瞆瞒瞩矫矶矾矿砀码砖砗砚砜砺砻砾础硁硕硖硗硙硚" +
+        "确硵碍碛碜碱礼祃祎祢祯祷祸禀禄禅离秃秆种秘积称秽秾稆税稣稳穑穞穷窃窍窎窑窜窝窥窦窭竖竞笃笋笔笕笺笼笾筑筚筛筜筝筹筼签筿简箓箦箧箨箩箪箫篑篓篮篯篱簖籁籴类籼粜粝粤粪粮粽糁糇糍紧絷緼縆纟纠纡红纣纤纥约级纨" +
+        "纩纪纫纬纭纮纯纰纱纲纳纴纵纶纷纸纹纺纻纼纽纾线绀绁绂练组绅细织终绉绊绋绌绍绎经绐绑绒结绔绕绖绗绘给绚绛络绝绞统绠绡绢绣绤绥绦继绨绩绪绫绬续绮绯绰绱绲绳维绵绶绷绸绹绺绻综绽绾绿缀缁缂缃缄缅缆缇缈缉缊缋缌" +
+        "缍缎缏缐缑缒缓缔缕编缗缘缙缚缛缜缝缞缟缠缡缢缣缤缥缦缧缨缩缪缫缬缭缮缯缰缱缲缳缴缵罂网罗罚罢罴羁羟羡群翘翙翚耢耧耸耻聂聋职聍联聩聪肃肠肤肮肴肾肿胀胁胆胜胧胨胪胫胶脉脍脏脐脑脓脔脚脱脶脸腊腌腘腭腻腼腽腾" +
+        "膑膻臜舆舣舰舱舻艰艳艺节芈芗芜芦苁苇苈苋苌苍苎苏苧苹范茎茏茑茔茕茧荆荐荙荚荛荜荝荞荟荠荡荣荤荥荦荧荨荩荪荫荬荭荮药莅莱莲莳莴莶获莸莹莺莼萚萝萤营萦萧萨葱蒀蒇蒉蒋蒌蒏蓝蓟蓠蓣蓥蓦蔂蔷蔹蔺蔼蕰蕲蕴薮藓藴蘖" +
+        "虏虑虚虫虬虮虱虽虾虿蚀蚁蚂蚃蚕蚝蚬蛊蛎蛏蛮蛰蛱蛲蛳蛴蜕蜗蜡蝇蝈蝉蝎蝼蝾螀螨蟏衅衔补衬衮袄袅袆袜袭袯装裆裈裢裣裤裥褛褴襕见观觃规觅视觇览觉觊觋觌觍觎觏觐觑觞触觯訚詟誉誊讠计订讣认讥讦讧讨让讪讫讬训议讯记" +
+        "讱讲讳讴讵讶讷许讹论讻讼讽设访诀证诂诃评诅识诇诈诉诊诋诌词诎诏诐译诒诓诔试诖诗诘诙诚诛诜话诞诟诠诡询诣诤该详诧诨诩诪诫诬语诮误诰诱诲诳说诵诶请诸诹诺读诼诽课诿谀谁谂调谄谅谆谇谈谉谊谋谌谍谎谏谐谑谒谓谔" +
+        "谕谖谗谘谙谚谛谜谝谞谟谠谡谢谣谤谥谦谧谨谩谪谫谬谭谮谯谰谱谲谳谴谵谶豮贝贞负贠贡财责贤败账货质贩贪贫贬购贮贯贰贱贲贳贴贵贶贷贸费贺贻贼贽贾贿赀赁赂赃资赅赆赇赈赉赊赋赌赍赎赏赐赑赒赓赔赕赖赗赘赙赚赛赜赝" +
+        "赞赟赠赡赢赣赪赵赶趋趱趸跃跄跖跞践跶跷跸跹跻踌踪踬踯蹑蹒蹰蹿躏躜躯輼车轧轨轩轪轫转轭轮软轰轱轲轳轴轵轶轷轸轹轺轻轼载轾轿辀辁辂较辄辅辆辇辈辉辊辋辌辍辎辏辐辑辒输辔辕辖辗辘辙辚辞辟辩辫边辽达迁过迈运还这" +
+        "进远违连迟迩迳迹适选逊递逦逻遗遥邓邝邬邮邹邺邻郁郏郐郑郓郦郧郸酂酝酦酱酽酾酿醖采释鉴銮錾钅钆钇针钉钊钋钌钍钎钏钐钑钒钓钔钕钖钗钘钙钚钛钜钝钞钟钠钡钢钣钤钥钦钧钨钩钪钫钬钭钮钯钰钱钲钳钴钵钶钷钸钹钺钻钼" +
+        "钽钾钿铀铁铂铃铄铅铆铇铈铉铊铋铌铍铎铏铐铑铒铓铔铕铖铗铘铙铚铛铜铝铞铟铠铡铢铣铤铥铦铧铨铩铪铫铬铭铮铯铰铱铲铳铴铵银铷铸铹铺铻铼铽链铿销锁锂锃锄锅锆锇锈锉锊锋锌锍锎锏锐锑锒锓锔锕锖锗锘错锚锛锜锝锞锟锠" +
+        "锡锢锣锤锥锦锧锨锩锪锫锬锭键锯锰锱锲锳锴锵锶锷锸锹锺锻锼锽锾锿镀镁镂镃镄镅镆镇镈镉镊镋镌镍镎镏镐镑镒镓镔镕镖镗镘镙镚镛镜镝镞镟镠镡镢镣镤镥镦镧镨镩镪镫镬镭镮镯镰镱镲镳镴镵镶长门闩闪闫闬闭问闯闰闱闲闳间" +
+        "闵闶闷闸闹闺闻闼闽闾闿阀阁阂阃阄阅阆阇阈阉阊阋阌阍阎阏阐阑阒阓阔阕阖阗阘阙阚阛队阳阴阵阶际陆陇陈陉陕陦陧陨险随隐隶隽难雇雏雠雳雾霁霉霡霭靓靔静靥鞑鞒鞯鞲韦韧韨韩韪韫韬韵页顶顷顸项顺须顼顽顾顿颀颁颂颃预" +
+        "颅领颇颈颉颊颋颌颍颎颏颐频颒颓颔颕颖颗题颙颚颛颜额颞颟颠颡颢颣颤颥颦颧风飏飐飑飒飓飔飕飖飗飘飙飚飞飨餍饣饤饥饦饧饨饩饪饫饬饭饮饯饰饱饲饳饴饵饶饷饸饹饺饻饼饽饾饿馀馁馂馃馄馅馆馇馈馉馊馋馌馍馎馏馐馑馒馓" +
+        "馔馕马驭驮驯驰驱驲驳驴驵驶驷驸驹驺驻驼驽驾驿骀骁骂骃骄骅骆骇骈骉骊骋验骍骎骏骐骑骒骓骔骕骖骗骘骙骚骛骜骝骞骟骠骡骢骣骤骥骦骧髅髋髌鬓鬶魇魉鱼鱽鱾鱿鲀鲁鲂鲃鲄鲅鲆鲇鲈鲉鲊鲋鲌鲍鲎鲏鲐鲑鲒鲓鲔鲕鲖鲗鲘鲙鲚" +
+        "鲛鲜鲝鲞鲟鲠鲡鲢鲣鲤鲥鲦鲧鲨鲩鲪鲫鲬鲭鲮鲯鲰鲱鲲鲳鲴鲵鲶鲷鲸鲹鲺鲻鲼鲽鲾鲿鳀鳁鳂鳃鳄鳅鳆鳇鳈鳉鳊鳋鳌鳍鳎鳏鳐鳑鳒鳓鳔鳕鳖鳗鳘鳙鳚鳛鳜鳝鳞鳟鳠鳡鳢鳣鳤鸟鸠鸡鸢鸣鸤鸥鸦鸧鸨鸩鸪鸫鸬鸭鸮鸯鸰鸱鸲鸳鸴鸵鸶鸷鸸" +
+        "鸹鸺鸻鸼鸽鸾鸿鹀鹁鹂鹃鹄鹅鹆鹇鹈鹉鹊鹋鹌鹍鹎鹏鹐鹑鹒鹓鹔鹕鹖鹗鹘鹙鹚鹛鹜鹝鹞鹟鹠鹡鹢鹣鹤鹥鹦鹧鹨鹩鹪鹫鹬鹭鹮鹯鹰鹱鹲鹳鹴鹾麦麸麹麺麽黄黉黡黩黪黾鼋鼌鼍鼹齐齑齿龀龁龂龃龄龅龆龇龈龉龊龋龌龙龚龛龟鿎鿏鿒鿔";
+      var S2T_PHRASES = {"一出": "一齣", "一出剧": "一齣劇", "一出戏": "一齣戲", "一分钟": "一分鐘", "一只": "一隻", "一只手": "一隻手", "一台": "一台", "一碗面": "一碗麵", "一里": "一里", "万里": "萬里", "三只": "三隻", "上升": "上升", "上台": "上台", "上面": "上面", "下台": "下台", "下面": "下面", "两只": "兩隻", "两台": "兩台", "丹参": "丹參", "丽云": "麗雲", "乌云": "烏雲", "乡里": "鄉里", "云上": "雲上", "云下": "雲下", "云中": "雲中", "云内": "雲內", "云发": "雲髮", "云口": "雲口", "云唇": "雲唇", "云喉": "雲喉", "云外": "雲外", "云头": "雲頭", "云尾": "雲尾", "云彩": "雲彩", "云心": "雲心", "云手": "雲手", "云毛": "雲毛", "云皮": "雲皮", "云目": "雲目", "云眉": "雲眉", "云眸": "雲眸", "云眼": "雲眼", "云睛": "雲睛", "云睫": "雲睫", "云瞳": "雲瞳", "云端": "雲端", "云筋": "雲筋", "云耳": "雲耳", "云肉": "雲肉", "云肝": "雲肝", "云肠": "雲腸", "云肩": "雲肩", "云肺": "雲肺", "云肾": "雲腎", "云胃": "雲胃", "云背": "雲背", "云胸": "雲胸", "云脉": "雲脈", "云脚": "雲腳", "云腰": "雲腰", "云腹": "雲腹", "云腿": "雲腿", "云膀": "雲膀", "云臂": "雲臂", "云舌": "雲舌", "云血": "雲血", "云身": "雲身", "云边": "雲邊", "云里": "雲裡", "云间": "雲間", "云须": "雲鬚", "云颈": "雲頸", "云骨": "雲骨", "云鼻": "雲鼻", "云齿": "雲齒", "亭台": "亭台", "亮云": "亮雲", "人参": "人參", "仙云": "仙雲", "以后": "以後", "低台": "低台", "体系": "體系", "余上": "餘上", "余下": "餘下", "余中": "餘中", "余临": "餘臨", "余低": "餘低", "余先": "餘先", "余内": "餘內", "余分": "餘分", "余到": "餘到", "余前": "餘前", "余升": "餘升", "余厚": "餘厚", "余去": "餘去", "余发": "餘髮", "余口": "餘口", "余右": "餘右", "余后": "餘後", "余唇": "餘唇", "余喉": "餘喉", "余回": "餘回", "余地": "餘地", "余外": "餘外", "余多": "餘多", "余大": "餘大", "余头": "餘頭", "余宽": "餘寬", "余小": "餘小", "余少": "餘少", "余尾": "餘尾", "余左": "餘左", "余年": "餘年", "余归": "餘歸", "余心": "餘心", "余快": "餘快", "余慢": "餘慢", "余手": "餘手", "余抵": "餘抵", "余日": "餘日", "余早": "餘早", "余时": "餘時", "余晚": "餘晚", "余月": "餘月", "余来": "餘來", "余步": "餘步", "余毛": "餘毛", "余沉": "餘沉", "余泳": "餘泳", "余浮": "餘浮", "余渡": "餘渡", "余游": "餘游", "余漂": "餘漂", "余潜": "餘潛", "余物": "餘物", "余生": "餘生", "余皮": "餘皮", "余目": "餘目", "余眉": "餘眉", "余眸": "餘眸", "余眼": "餘眼", "余睛": "餘睛", "余睫": "餘睫", "余瞳": "餘瞳", "余短": "餘短", "余秒": "餘秒", "余程": "餘程", "余窄": "餘窄", "余筋": "餘筋", "余粮": "餘糧", "余耳": "餘耳", "余肉": "餘肉", "余肝": "餘肝", "余肠": "餘腸", "余肩": "餘肩", "余肺": "餘肺", "余肾": "餘腎", "余胃": "餘胃", "余背": "餘背", "余胸": "餘胸", "余脉": "餘脈", "余脚": "餘腳", "余腰": "餘腰", "余腹": "餘腹", "余腿": "餘腿", "余膀": "餘膀", "余臂": "餘臂", "余至": "餘至", "余舌": "餘舌", "余落": "餘落", "余薄": "餘薄", "余血": "餘血", "余行": "餘行", "余走": "餘走", "余起": "餘起", "余跑": "餘跑", "余路": "餘路", "余跳": "餘跳", "余身": "餘身", "余轻": "餘輕", "余边": "餘邊", "余达": "餘達", "余过": "餘過", "余近": "餘近", "余返": "餘返", "余远": "餘遠", "余重": "餘重", "余钱": "餘錢", "余长": "餘長", "余降": "餘降", "余须": "餘鬚", "余颈": "餘頸", "余飞": "餘飛", "余骨": "餘骨", "余高": "餘高", "余鼻": "餘鼻", "余齿": "餘齒", "佛云": "佛雲", "佛系": "佛系", "俊云": "俊雲", "俏云": "俏雲", "修复": "修復", "倒台": "倒台", "光云": "光雲", "光复": "光復", "克复": "克復", "党参": "黨參", "公历": "公曆", "公里": "公里", "关系": "關係", "其余": "其餘", "农历": "農曆", "凉面": "涼麵", "几分钟": "幾分鐘", "几只": "幾隻", "几台": "幾台", "出丘": "出丘", "出事": "出事", "出云": "出雲", "出井": "出井", "出产": "出產", "出借": "出借", "出具": "出具", "出冰": "出冰", "出区": "出區", "出卖": "出賣", "出原": "出原", "出去": "出去", "出县": "出縣", "出发": "出發", "出品": "出品", "出售": "出售", "出国": "出國", "出土": "出土", "出地": "出地", "出坑": "出坑", "出坡": "出坡", "出城": "出城", "出境": "出境", "出壁": "出壁", "出尘": "出塵", "出山": "出山", "出岗": "出崗", "出岛": "出島", "出岭": "出嶺", "出峡": "出峽", "出峰": "出峰", "出崖": "出崖", "出巢": "出巢", "出巷": "出巷", "出市": "出市", "出木": "出木", "出村": "出村", "出来": "出來", "出林": "出林", "出水": "出水", "出江": "出江", "出沙": "出沙", "出河": "出河", "出泉": "出泉", "出洋": "出洋", "出洞": "出洞", "出海": "出海", "出港": "出港", "出湖": "出湖", "出湾": "出灣", "出溪": "出溪", "出火": "出火", "出烟": "出煙", "出版": "出版", "出牢": "出牢", "出狱": "出獄", "出生": "出生", "出田": "出田", "出省": "出省", "出石": "出石", "出示": "出示", "出租": "出租", "出穴": "出穴", "出窝": "出窩", "出笼": "出籠", "出街": "出街", "出让": "出讓", "出谷": "出谷", "出走": "出走", "出逃": "出逃", "出野": "出野", "出错": "出錯", "出镇": "出鎮", "出门": "出門", "出院": "出院", "出雨": "出雨", "出雪": "出雪", "出雾": "出霧", "出霜": "出霜", "出风": "出風", "刀削面": "刀削麵", "分钟": "分鐘", "前面": "前面", "剩余": "剩餘", "十里": "十里", "千里": "千里", "升井": "升井", "升仙": "升仙", "升任": "升任", "升位": "升位", "升佛": "升佛", "升全音": "升全音", "升力": "升力", "升半音": "升半音", "升厂": "升廠", "升厅": "升廳", "升压": "升壓", "升号": "升號", "升司": "升司", "升团": "升團", "升园": "升園", "升场": "升場", "升坊": "升坊", "升坑": "升坑", "升堂": "升堂", "升天": "升天", "升妖": "升妖", "升学": "升學", "升官": "升官", "升宫": "升宮", "升局": "升局", "升巢": "升巢", "升店": "升店", "升府": "升府", "升座": "升座", "升廷": "升廷", "升律": "升律", "升怪": "升怪", "升排": "升排", "升朝": "升朝", "升校": "升校", "升格": "升格", "升档": "升檔", "升段": "升段", "升殿": "升殿", "升气": "升氣", "升洞": "升洞", "升温": "升溫", "升灵": "升靈", "升牢": "升牢", "升狱": "升獄", "升班": "升班", "升矿": "升礦", "升神": "升神", "升穴": "升穴", "升空": "升空", "升窝": "升窩", "升笼": "升籠", "升等": "升等", "升精": "升精", "升级": "升級", "升组": "升組", "升署": "升署", "升职": "升職", "升营": "升營", "升衙": "升衙", "升记号": "升記號", "升调": "升調", "升起": "升起", "升迁": "升遷", "升连": "升連", "升速": "升速", "升部": "升部", "升铺": "升鋪", "升队": "升隊", "升阶": "升階", "升院": "升院", "升音": "升音", "升馆": "升館", "升鬼": "升鬼", "升魂": "升魂", "升魄": "升魄", "升魔": "升魔", "卷丝": "捲絲", "卷丽": "捲麗", "卷亮": "捲亮", "卷仙": "捲仙", "卷佛": "捲佛", "卷俊": "捲俊", "卷俏": "捲俏", "卷光": "捲光", "卷入": "捲入", "卷发": "捲髮", "卷叶": "捲葉", "卷哲": "捲哲", "卷圣": "捲聖", "卷奇": "捲奇", "卷妖": "捲妖", "卷宝": "捲寶", "卷布": "捲布", "卷帅": "捲帥", "卷帘": "捲簾", "卷带": "捲帶", "卷席": "捲席", "卷异": "捲異", "卷怪": "捲怪", "卷慧": "捲慧", "卷明": "捲明", "卷智": "捲智", "卷木": "捲木", "卷材": "捲材", "卷条": "捲條", "卷板": "捲板", "卷毛": "捲毛", "卷流": "捲流", "卷潮": "捲潮", "卷灿": "捲燦", "卷烂": "捲爛", "卷煌": "捲煌", "卷片": "捲片", "卷玉": "捲玉", "卷珍": "捲珍", "卷珠": "捲珠", "卷神": "捲神", "卷秀": "捲秀", "卷索": "捲索", "卷纸": "捲紙", "卷线": "捲線", "卷绳": "捲繩", "卷美": "捲美", "卷耀": "捲耀", "卷艳": "捲艷", "卷花": "捲花", "卷草": "捲草", "卷落": "捲落", "卷行": "捲行", "卷衣": "捲衣", "卷袖": "捲袖", "卷被": "捲被", "卷裤": "捲褲", "卷贤": "捲賢", "卷走": "捲走", "卷起": "捲起", "卷辉": "捲輝", "卷酷": "捲酷", "卷金": "捲金", "卷钒": "捲釩", "卷钛": "捲鈦", "卷钢": "捲鋼", "卷钨": "捲鎢", "卷钼": "捲鉬", "卷钽": "捲鉭", "卷铁": "捲鐵", "卷铂": "捲鉑", "卷铅": "捲鉛", "卷铌": "捲鈮", "卷铜": "捲銅", "卷铝": "捲鋁", "卷铪": "捲鉿", "卷铬": "捲鉻", "卷铱": "捲銥", "卷银": "捲銀", "卷铼": "捲錸", "卷链": "捲鏈", "卷锆": "捲鋯", "卷锇": "捲鋨", "卷锌": "捲鋅", "卷锡": "捲錫", "卷锰": "捲錳", "卷镍": "捲鎳", "卷靓": "捲靚", "卷须": "捲鬚", "卷飞": "捲飛", "卷鬼": "捲鬼", "卷魔": "捲魔", "历书": "曆書", "历代": "歷代", "历任": "歷任", "历元": "曆元", "历史": "歷史", "历届": "歷屆", "历年": "歷年", "历数": "歷數", "历时": "歷時", "历来": "歷來", "历次": "歷次", "历法": "曆法", "历程": "歷程", "历算": "曆算", "历练": "歷練", "历经": "歷經", "历象": "曆象", "历险": "歷險", "参与": "參與", "参丸": "參丸", "参乐": "參樂", "参书": "參書", "参仪": "參儀", "参会": "參會", "参典": "參典", "参兽": "參獸", "参军": "參軍", "参剧": "參劇", "参加": "參加", "参厅": "參廳", "参叶": "參葉", "参司": "參司", "参唱": "參唱", "参园": "參園", "参土": "參土", "参地": "參地", "参场": "參場", "参坛": "參罈", "参壶": "參壺", "参处": "參處", "参审": "參審", "参局": "參局", "参展": "參展", "参布": "參布", "参帘": "參簾", "参庆": "參慶", "参式": "參式", "参影": "參影", "参悟": "參悟", "参戏": "參戲", "参战": "參戰", "参拜": "參拜", "参政": "參政", "参散": "參散", "参曲": "參曲", "参杯": "參杯", "参果": "參果", "参架": "參架", "参校": "參校", "参根": "參根", "参检": "參檢", "参棚": "參棚", "参歌": "參歌", "参毒": "參毒", "参水": "參水", "参汤": "參湯", "参测": "參測", "参演": "參演", "参火": "參火", "参灶": "參灶", "参炉": "參爐", "参照": "參照", "参片": "參片", "参瓶": "參瓶", "参田": "參田", "参画": "參畫", "参病": "參病", "参盆": "參盆", "参盒": "參盒", "参盘": "參盤", "参看": "參看", "参碗": "參碗", "参碟": "參碟", "参礼": "參禮", "参禅": "參禪", "参科": "參科", "参箱": "參箱", "参籽": "參籽", "参粉": "參粉", "参糖": "參糖", "参缸": "參缸", "参罐": "參罐", "参网": "參網", "参署": "參署", "参考": "參考", "参股": "參股", "参肥": "參肥", "参膏": "參膏", "参膜": "參膜", "参舞": "參舞", "参节": "參節", "参花": "參花", "参苗": "參苗", "参茎": "參莖", "参茶": "參茶", "参药": "參藥", "参虫": "參蟲", "参虾": "參蝦", "参蚌": "參蚌", "参蚝": "參蠔", "参蚬": "參蜆", "参蛏": "參蟶", "参蛤": "參蛤", "参蜜": "參蜜", "参螺": "參螺", "参蟹": "參蟹", "参袋": "參袋", "参见": "參見", "参观": "參觀", "参议": "參議", "参访": "參訪", "参评": "參評", "参词": "參詞", "参诗": "參詩", "参详": "參詳", "参谋": "參謀", "参贝": "參貝", "参赛": "參賽", "参选": "參選", "参透": "參透", "参部": "參部", "参酌": "參酌", "参酒": "參酒", "参锅": "參鍋", "参阅": "參閱", "参院": "參院", "参集": "參集", "参须": "參鬚", "参鱼": "參魚", "参鸟": "參鳥", "参鼠": "參鼠", "反复": "反覆", "发亮": "發亮", "发傻": "發傻", "发僵": "發僵", "发光": "發光", "发冷": "發冷", "发出": "發出", "发呆": "發呆", "发呛": "發嗆", "发咒": "發咒", "发咳": "發咳", "发咸": "發鹹", "发喘": "發喘", "发噎": "發噎", "发困": "發睏", "发堵": "發堵", "发展": "發展", "发怒": "發怒", "发怔": "發怔", "发急": "發急", "发愁": "發愁", "发愣": "發愣", "发愿": "發願", "发慌": "發慌", "发懵": "發懵", "发抖": "發抖", "发明": "發明", "发木": "發木", "发梦": "發夢", "发横": "發橫", "发毛": "發毛", "发汗": "發汗", "发泄": "發洩", "发涩": "發澀", "发滑": "發滑", "发火": "發火", "发炎": "發炎", "发炸": "發炸", "发烧": "發燒", "发热": "發熱", "发狂": "發狂", "发狠": "發狠", "发现": "發現", "发甜": "發甜", "发生": "發生", "发疯": "發瘋", "发疹": "發疹", "发痒": "發癢", "发痛": "發痛", "发痴": "發痴", "发癫": "發癲", "发硬": "發硬", "发粘": "發黏", "发糙": "發糙", "发肿": "發腫", "发胀": "發脹", "发脆": "發脆", "发脾气": "發脾氣", "发臭": "發臭", "发苦": "發苦", "发虚": "發虛", "发蛮": "發蠻", "发行": "發行", "发表": "發表", "发言": "發言", "发誓": "發誓", "发财": "發財", "发起": "發起", "发躁": "發躁", "发软": "發軟", "发辣": "發辣", "发达": "發達", "发酥": "發酥", "发酸": "發酸", "发野": "發野", "发问": "發問", "发闷": "發悶", "发霉": "發霉", "发音": "發音", "发飘": "發飄", "发香": "發香", "发麻": "發麻", "发鼾": "發鼾", "只不过": "只不過", "只为": "只為", "只因": "只因", "只好": "只好", "只字": "隻字", "只得": "只得", "只怕": "只怕", "只手": "隻手", "只是": "只是", "只有": "只有", "只眼": "隻眼", "只管": "只管", "只能": "只能", "只脚": "隻腳", "只要": "只要", "只言片语": "只言片語", "只身": "隻身", "只顾": "只顧", "台上": "台上", "台下": "台下", "台东": "台東", "台中": "台中", "台前": "台前", "台北": "台北", "台南": "台南", "台后": "台後", "台商": "台商", "台币": "台幣", "台布": "台布", "台柱": "台柱", "台港": "台港", "台湾": "台灣", "台灯": "台燈", "台球": "台球", "台胞": "台胞", "台词": "台詞", "台阶": "台階", "台面": "台面", "台风": "颱風", "叶": null, "吃面": "吃麵", "后世": "後世", "后事": "後事", "后人": "後人", "后代": "後代", "后劲": "後勁", "后勤": "後勤", "后半": "後半", "后台": "後台", "后墙": "後牆", "后备": "後備", "后天": "後天", "后头": "後頭", "后座": "後座", "后悔": "後悔", "后手": "後手", "后排": "後排", "后援": "後援", "后方": "後方", "后期": "後期", "后来": "後來", "后果": "後果", "后生": "後生", "后窗": "後窗", "后续": "後續", "后者": "後者", "后背": "後背", "后脑": "後腦", "后脚": "後腳", "后记": "後記", "后话": "後話", "后跟": "後跟", "后路": "後路", "后辈": "後輩", "后边": "後邊", "后退": "後退", "后门": "後門", "后院": "後院", "后面": "後面", "后颈": "後頸", "吹干": "吹乾", "哪只": "哪隻", "哪台": "哪台", "哪里": "哪裡", "哲云": "哲雲", "嘴里": "嘴裡", "回历": "回曆", "回复": "回覆", "园参": "園參", "圆台": "圓台", "圣云": "聖雲", "地面": "地面", "场面": "場面", "垮台": "垮台", "塌台": "塌台", "塔台": "塔台", "墙面": "牆面", "复习": "複習", "复仇": "復仇", "复兴": "復興", "复写": "複寫", "复出": "復出", "复印": "複印", "复原": "復原", "复发": "復發", "复名": "複名", "复姓": "複姓", "复审": "複審", "复式": "複式", "复归": "復歸", "复数": "複數", "复方": "複方", "复杂": "複雜", "复查": "複查", "复核": "複核", "复活": "復活", "复眼": "複眼", "复线": "複線", "复苏": "復甦", "复试": "複試", "复读": "復讀", "复调": "複調", "复赛": "複賽", "复返": "復返", "复述": "複述", "复音": "複音", "外面": "外面", "多余": "多餘", "夜里": "夜裡", "大台": "大台", "天后": "天后", "太后": "太后", "太阳系": "太陽系", "头发": "頭髮", "奇云": "奇雲", "妖云": "妖雲", "宝云": "寶雲", "家里": "家裡", "对面": "對面", "小台": "小台", "局面": "局面", "山系": "山系", "帅云": "帥雲", "干不": "幹不", "干乐": "幹樂", "干了": "幹了", "干事": "幹事", "干什么": "幹什麼", "干会": "幹會", "干傻": "幹傻", "干僵": "幹僵", "干净": "乾淨", "干出": "幹出", "干别": "幹別", "干劲": "幹勁", "干呆": "幹呆", "干呛": "幹嗆", "干咒": "幹咒", "干咳": "幹咳", "干哀": "幹哀", "干喘": "幹喘", "干喜": "幹喜", "干嘛": "幹嘛", "干噎": "幹噎", "干堵": "幹堵", "干完": "幹完", "干得": "幹得", "干忧": "幹憂", "干怒": "幹怒", "干怔": "幹怔", "干怕": "幹怕", "干急": "幹急", "干恨": "幹恨", "干想": "幹想", "干愁": "幹愁", "干愣": "幹愣", "干愿": "幹願", "干慌": "幹慌", "干懵": "幹懵", "干戈": "干戈", "干成": "幹成", "干掉": "幹掉", "干敢": "幹敢", "干旱": "乾旱", "干木": "幹木", "干杯": "乾杯", "干枯": "乾枯", "干梦": "幹夢", "干横": "幹橫", "干毛": "幹毛", "干活": "幹活", "干流": "幹流", "干涉": "干涉", "干涸": "乾涸", "干滑": "幹滑", "干炸": "幹炸", "干烦": "幹煩", "干燥": "乾燥", "干爱": "幹愛", "干狂": "幹狂", "干狠": "幹狠", "干疯": "幹瘋", "干痴": "幹痴", "干癫": "幹癲", "干着": "幹著", "干硬": "幹硬", "干粘": "幹黏", "干粮": "乾糧", "干糙": "幹糙", "干线": "幹線", "干练": "幹練", "干细胞": "幹細胞", "干肯": "幹肯", "干能": "幹能", "干脆": "乾脆", "干虚": "幹虛", "干蛮": "幹蠻", "干要": "幹要", "干起": "幹起", "干躁": "幹躁", "干软": "幹軟", "干过": "幹過", "干道": "幹道", "干部": "幹部", "干酥": "幹酥", "干野": "幹野", "干闷": "幹悶", "干预": "干預", "干飘": "幹飄", "干鼾": "幹鼾", "平台": "平台", "平复": "平復", "座钟": "座鐘", "康复": "康復", "异云": "異雲", "影后": "影后", "往复": "往復", "心里": "心裡", "怀里": "懷裡", "怪云": "怪雲", "恢复": "恢復", "慧云": "慧雲", "戏台": "戲台", "手里": "手裡", "批复": "批覆", "担担面": "擔擔麵", "拆台": "拆台", "拉面": "拉麵", "挂钟": "掛鐘", "擂台": "擂台", "擦干": "擦乾", "收复": "收復", "故里": "故里", "方便面": "方便麵", "方台": "方台", "方面": "方面", "日历": "日曆", "时钟": "時鐘", "明云": "明雲", "星系": "星系", "晒干": "曬乾", "智云": "智雲", "晾干": "晾乾", "最后": "最後", "林下参": "林下參", "染发": "染髮", "柜台": "櫃檯", "桌面": "桌面", "梦里": "夢裡", "楼台": "樓台", "歌后": "歌后", "歌里": "歌裡", "每只": "每隻", "每台": "每台", "水系": "水系", "水面": "水面", "江面": "江面", "沙参": "沙參", "泡面": "泡麵", "洋参": "洋參", "派系": "派系", "流云": "流雲", "海参": "海參", "海面": "海面", "港台": "港台", "湖面": "湖面", "演出": "演出", "潮云": "潮雲", "澳台": "澳台", "灰云": "灰雲", "灿云": "燦雲", "炒面": "炒麵", "炮台": "炮台", "炸酱面": "炸醬麵", "烂云": "爛雲", "烘干": "烘乾", "热干面": "熱乾麵", "然后": "然後", "煌云": "煌雲", "煮面": "煮麵", "牛肉面": "牛肉麵", "玄参": "玄參", "玉云": "玉雲", "珍云": "珍雲", "珠云": "珠雲", "理发": "理髮", "电台": "電台", "画面": "畫面", "登台": "登台", "白云": "白雲", "白发": "白髮", "百里": "百里", "皇后": "皇后", "皇太后": "皇太后", "眼里": "眼裡", "短发": "短髮", "神云": "神雲", "秀云": "秀雲", "秧参": "秧參", "移山参": "移山參", "窗台": "窗台", "答复": "答覆", "粉云": "粉雲", "系上": "繫上", "系主任": "系主任", "系住": "繫住", "系列": "系列", "系别": "系別", "系围巾": "繫圍巾", "系好": "繫好", "系安全带": "繫安全帶", "系扣子": "繫扣子", "系数": "係數", "系统": "系統", "系谱": "系譜", "系鞋带": "繫鞋帶", "系领带": "繫領帶", "紫云": "紫雲", "红云": "紅雲", "经历": "經歷", "绿云": "綠雲", "美云": "美雲", "耀云": "耀雲", "联系": "聯繫", "脑里": "腦裡", "舞台": "舞台", "舰只": "艦隻", "船只": "船隻", "艳云": "艷雲", "苦参": "苦參", "蓝云": "藍雲", "藏历": "藏曆", "行云": "行雲", "补台": "補台", "表面": "表面", "西历": "西曆", "西洋参": "西洋參", "见面": "見面", "讲台": "講台", "试卷": "試卷", "语系": "語系", "贤云": "賢雲", "路面": "路面", "辉云": "輝雲", "这只": "這隻", "这台": "這台", "这里": "這裡", "那只": "那隻", "那台": "那台", "那里": "那裡", "邻里": "鄰里", "酷云": "酷雲", "里侧": "裡側", "里加": "里加", "里外": "裡外", "里头": "裡頭", "里子": "裡子", "里尔": "里爾", "里层": "裡層", "里屋": "裡屋", "里拉": "里拉", "里斯本": "里斯本", "里昂": "里昂", "里海": "里海", "里程": "里程", "里约": "里約", "里脊": "裡脊", "里衬": "裡襯", "里边": "裡邊", "里间": "裡間", "里面": "裡面", "重复": "重複", "野山参": "野山參", "金云": "金雲", "钟声": "鐘聲", "钟头": "鐘頭", "钟情": "鍾情", "钟意": "鍾意", "钟楼": "鐘樓", "钟灵": "鍾靈", "钟点": "鐘點", "钟爱": "鍾愛", "钟秀": "鍾秀", "钟表": "鐘錶", "钟馗": "鍾馗", "银云": "銀雲", "银河系": "銀河系", "长发": "長髮", "长台": "長台", "长白参": "長白參", "门面": "門面", "闹钟": "鬧鐘", "阳历": "陽曆", "阳台": "陽台", "阳春面": "陽春麵", "阴历": "陰曆", "青云": "青雲", "靓云": "靚雲", "面世": "面世", "面丝": "麵絲", "面临": "面臨", "面交": "面交", "面具": "面具", "面前": "面前", "面包": "麵包", "面后": "面後", "面向": "面向", "面呈": "面呈", "面团": "麵糰", "面土": "面土", "面壁": "面壁", "面子": "面子", "面孔": "面孔", "面容": "面容", "面对": "面對", "面巾": "面巾", "面市": "面市", "面店": "麵店", "面庞": "面龐", "面授": "面授", "面料": "面料", "面条": "麵條", "面板": "面板", "面汤": "麵湯", "面油": "面油", "面漆": "面漆", "面灰": "面灰", "面点": "麵點", "面瓦": "面瓦", "面皮": "麵皮", "面目": "面目", "面石": "面石", "面砖": "面磚", "面碗": "麵碗", "面碱": "麵鹼", "面筋": "麵筋", "面粉": "麵粉", "面糊": "麵糊", "面纱": "面紗", "面线": "麵線", "面缸": "麵缸", "面罩": "面罩", "面肥": "麵肥", "面膜": "面膜", "面色": "面色", "面袋": "麵袋", "面议": "面議", "面试": "面試", "面谈": "面談", "面谢": "面謝", "面貌": "面貌", "面部": "面部", "面锅": "麵鍋", "面霜": "面霜", "面颊": "面頰", "面食": "麵食", "面馆": "麵館", "风干": "風乾", "饼干": "餅乾", "高丽参": "高麗參", "高台": "高台", "鬼云": "鬼雲", "魔云": "魔雲", "黄云": "黃雲", "黑云": "黑雲", "黑发": "黑髮"};
+      var _s2tMap = null, _s2tTrad = null, _s2tSimp = null, _s2tPhraseMax = 0;
+      function s2tInit(){
+        if(_s2tMap) return;
+        _s2tMap = {}; _s2tTrad = {}; _s2tSimp = {};
+        for(var i = 0; i < S2T_KEYS.length; i++) _s2tMap[S2T_KEYS[i]] = S2T_VALS[i];
+        for(var j = 0; j < S2T_TRAD.length; j++) _s2tTrad[S2T_TRAD[j]] = 1;
+        for(var k = 0; k < S2T_SIMP.length; k++) _s2tSimp[S2T_SIMP[k]] = 1;
+        Object.keys(S2T_PHRASES).forEach(function(p){
+          if(p.length > _s2tPhraseMax) _s2tPhraseMax = p.length;
+        });
+      }
+      function s2tConvert(text){
+        if(!text) return text;
+        s2tInit();
+        var s = String(text), out = "", i = 0;
+        while(i < s.length){
+          var hit = null;
+          for(var len = Math.min(_s2tPhraseMax, s.length - i); len >= 2; len--){
+            var sub = s.substr(i, len);
+            if(Object.prototype.hasOwnProperty.call(S2T_PHRASES, sub)){ hit = sub; break; }
+          }
+          if(hit){ out += S2T_PHRASES[hit]; i += hit.length; }
+          else { out += _s2tMap[s[i]] || s[i]; i++; }
+        }
+        return out;
+      }
+      /* 繁體判斷：歌名行先。歌名有繁體專用字、冇簡體專用字就轉；
+         歌名簡繁夾雜就繁體唔少過簡體先轉（順手修正夾雜嘅簡體字）；
+         歌名冇分到（中性字/英文）先睇歌手，歌手繁體專用字多過
+         簡體先轉；簡體歌名唔轉。歌名/歌手有假名或諺文當日/韓歌
+         唔轉，免得漢字俾誤轉。干/后/里/云/余/台/叶/尸/厘呢啲
+         繁體本身都用嘅字唔計入簡體證據。 */
+      function s2tCounts(text){
+        s2tInit();
+        var trad = 0, simp = 0, s = String(text || "");
+        for(var i = 0; i < s.length; i++){
+          if(_s2tTrad[s[i]]) trad++;
+          else if(_s2tSimp[s[i]]) simp++;
+        }
+        return { trad: trad, simp: simp };
+      }
+      function trackWantsTraditional(tr){
+        if(!tr) return false;
+        var title = String(tr.title || ""), artist = String(tr.artist || "");
+        var key = title + "\u0001" + artist;
+        if(tr._s2tKey === key) return !!tr._s2tWant;
+        var want = false;
+        if(!/[\u3040-\u30ff\uac00-\ud7a3]/.test(title + artist)){
+          var t = s2tCounts(title), a = s2tCounts(artist);
+          if(t.trad > 0 && t.trad >= t.simp) want = true;
+          else if(t.trad === 0 && t.simp === 0 && a.trad > a.simp) want = true;
+        }
+        tr._s2tKey = key; tr._s2tWant = want;
+        return want;
+      }
+      /* 歌詞本身有假名/諺文就唔轉（日/韓詞入面嘅漢字唔係簡體）。 */
+      function lyricDisplayText(tr, text){
+        if(!text || !trackWantsTraditional(tr)) return text;
+        if(/[\u3040-\u30ff\uac00-\ud7a3]/.test(text)) return text;
+        return s2tConvert(text);
+      }
       /* ---------------- Lyrics view ---------------- */
       /* 每首歌（有冇動態歌詞都好）一律由最一開頭開始（v1.0.14
          用戶要求）：切歌 / 歌詞遲載入 / 單曲循環 / 重播目前呢首，
@@ -7865,9 +8363,10 @@
       function showTrackLyrics(){
         var tr = tracks[current];
         if(!tr || !tr.lyrics){ clearLyricsView(""); return; }
-        renderLyrics(tr.lyrics);
+        renderLyrics(tr.lyrics, tr);
       }
-      function renderLyrics(lyr){
+      function renderLyrics(lyr, tr){
+        tr = tr || tracks[current];
         var box = $("lyricBox");
         /* 新歌 / 歌詞遲載入：先去返最一開頭（取消舊捲動動畫 +
            scrollTop 歸零），同步歌詞之後先由跟隨捲動接手。 */
@@ -7883,7 +8382,7 @@
           lyr.lines.forEach(function(line, idx){
             var div = document.createElement("div");
             div.className = "lyric-line";
-            div.textContent = line.text;
+            div.textContent = lyricDisplayText(tr, line.text);
             div.dataset.idx = idx;
             div.addEventListener("click", function(){
               audio.currentTime = Math.max(0, line.time + lyricOffset + 0.01);
@@ -7895,7 +8394,7 @@
         } else {
           var pre = document.createElement("div");
           pre.className = "lyric-plain";
-          pre.textContent = lyr.plain;
+          pre.textContent = lyricDisplayText(tr, lyr.plain);
           box.appendChild(pre);
         }
         paintLyricDistances(-1);
@@ -8619,7 +9118,7 @@
         var lyr = makeLyrics(text, source);
         if(!lyr) return false;
         tr.lyrics = lyr; tr._lyricsSource = "online";
-        if(tracks[current] === tr) renderLyrics(lyr);
+        if(tracks[current] === tr) renderLyrics(lyr, tr);
         if(lyricCacheOn && isNativeMode() && tr.path){
           var N = window.MusicPlayerNative;
           if(N && N.setOnlineLyricsCache){
@@ -9341,7 +9840,7 @@
           var lyr = makeLyrics(txt, "歌詞檔案 " + f.name);
           var tr = targetTr;
           if(!lyr){ toast("此歌詞檔案似乎為空白"); return; }
-          if(tr){ tr.lyrics = lyr; renderLyrics(lyr); toast("歌詞已載入"); }
+          if(tr){ tr.lyrics = lyr; renderLyrics(lyr, tr); toast("歌詞已載入"); }
           else {
             pendingLyrics[baseOf(f.name).toLowerCase()] = txt;
             toast("歌詞已記錄，加入同名歌曲後將自動配對");
@@ -9381,6 +9880,118 @@
         if(__searchDebounce) clearTimeout(__searchDebounce);
         __searchDebounce = setTimeout(function(){ __searchDebounce = null; renderPlaylist(); }, 120);
       });
+      /* v1.0.20 搜尋範圍篩選（預設全部，兩個介面共用） */
+      window.__mpSearchField = "all";
+      (function(){
+        var wrap = $("searchFilters");
+        if(!wrap) return;
+        var placeholders = { all: "搜尋歌名、歌手或專輯…", title: "搜尋歌名…", artist: "搜尋歌手…", album: "搜尋專輯…" };
+        wrap.addEventListener("click", function(ev){
+          var btn = ev.target.closest ? ev.target.closest("[data-search-field]") : null;
+          if(!btn) return;
+          window.__mpSearchField = btn.getAttribute("data-search-field") || "all";
+          Array.prototype.forEach.call(wrap.querySelectorAll(".search-chip"), function(c){
+            var on = c === btn;
+            c.classList.toggle("active", on);
+            c.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+          $("playlistSearch").placeholder = placeholders[window.__mpSearchField] || placeholders.all;
+          renderPlaylist();
+        });
+      })();
+      /* v1.0.20 播放清單匯出 / 匯入（設定 → 播放） */
+      (function(){
+        function exportData(){
+          var byId = trackByIdMap();
+          return {
+            app: "Music Player", kind: "playlists", version: 1,
+            exportedAt: new Date().toISOString(),
+            playlists: playlists.filter(function(pl){ return !pl.liked; }).map(function(pl){
+              return {
+                name: pl.name,
+                coverPath: pl._storedCover || null,
+                tracks: pl.trackIds.map(function(id){ var tr = byId[id]; return tr && tr.path ? { path: tr.path, title: tr.title, artist: tr.artist, album: tr.album || "" } : null; }).filter(Boolean)
+              };
+            })
+          };
+        }
+        var btnE = $("btnExportPlaylists"), btnI = $("btnImportPlaylists");
+        if(btnE) btnE.addEventListener("click", function(){
+          var data = exportData();
+          if(!data.playlists.length){ toast("尚無自訂播放清單可匯出"); return; }
+          var N = window.MusicPlayerNative;
+          if(!isNativeMode() || !N || !N.exportPlaylistsFile){ toast("匯出播放清單只限 Windows 版"); return; }
+          N.exportPlaylistsFile(JSON.stringify(data, null, 2)).then(function(path){
+            if(path) toast("已匯出 " + data.playlists.length + " 個播放清單到 " + path);
+          }).catch(function(e){ toast("匯出失敗：" + (e && e.message ? e.message : e)); });
+        });
+        if(btnI) btnI.addEventListener("click", function(){
+          var N = window.MusicPlayerNative;
+          if(!isNativeMode() || !N || !N.importPlaylistsFile){ toast("匯入播放清單只限 Windows 版"); return; }
+          N.importPlaylistsFile().then(function(text){
+            if(!text) return null;
+            var data;
+            try { data = JSON.parse(text); } catch(e){ toast("匯入失敗：檔案不是有效的播放清單備份"); return null; }
+            var list = data && Array.isArray(data.playlists) ? data.playlists : null;
+            if(!list){ toast("匯入失敗：檔案不是有效的播放清單備份"); return null; }
+            /* 路徑不分大小寫配對現有音樂庫；唔喺庫入面就試 upsert
+               （檔案仲喺度就入庫），失敗當缺失報告，唔會假裝成功。 */
+            var byPath = {};
+            tracks.forEach(function(t){ if(t.path) byPath[t.path.toLowerCase()] = t; });
+            var wanted = [], seenWanted = new Set();
+            list.forEach(function(pl){
+              (pl.tracks || []).forEach(function(t){
+                var path = typeof t === "string" ? t : (t && t.path);
+                if(path && !byPath[path.toLowerCase()] && !seenWanted.has(path.toLowerCase())){
+                  seenWanted.add(path.toLowerCase()); wanted.push(path);
+                }
+              });
+            });
+            var chain = Promise.resolve(), missing = [];
+            wanted.forEach(function(path){
+              chain = chain.then(function(){
+                return N.upsertTrack(path).then(function(m){
+                  if(m && m.path && !byPath[m.path.toLowerCase()]){
+                    var nt = nativeTrackFromMeta(m);
+                    if(!nt.addedAt) nt.addedAt = Date.now();
+                    tracks.push(nt); byPath[m.path.toLowerCase()] = nt;
+                  }
+                }).catch(function(){ missing.push(path); });
+              });
+            });
+            return chain.then(function(){
+              var created = 0, merged = 0, addedSongs = 0, skipped = 0;
+              list.forEach(function(src){
+                if(!src || !src.name) return;
+                var pl = null;
+                for(var i = 0; i < playlists.length; i++){
+                  if(!playlists[i].liked && playlists[i].name === src.name){ pl = playlists[i]; break; }
+                }
+                if(pl) merged++;
+                else {
+                  pl = { id: "pl-" + Date.now() + "-" + Math.random().toString(36).slice(2,7), name: String(src.name).slice(0, 60), trackIds: [], customCover: null };
+                  playlists.push(pl); created++;
+                }
+                if(src.coverPath && !pl._storedCover){
+                  pl._storedCover = src.coverPath;
+                  pl.customCover = N.assetUrl ? N.assetUrl(src.coverPath) : src.coverPath;
+                }
+                var have = new Set(pl.trackIds);
+                (src.tracks || []).forEach(function(t){
+                  var path = typeof t === "string" ? t : (t && t.path);
+                  var tr = path ? byPath[path.toLowerCase()] : null;
+                  if(!tr){ skipped++; return; }
+                  if(!have.has(tr.id)){ have.add(tr.id); pl.trackIds.push(tr.id); addedSongs++; }
+                });
+              });
+              persistPlaylists(); renderSidebar(); renderPlaylist();
+              var msg = "匯入完成：新增 " + created + " 個清單、合併 " + merged + " 個、加入 " + addedSongs + " 首歌曲";
+              if(skipped) msg += "；" + skipped + " 首檔案不存在已略過";
+              toast(msg);
+            });
+          }).catch(function(e){ toast("匯入失敗：" + (e && e.message ? e.message : e)); });
+        });
+      })();
 
       var dragDepth = 0;
       function hideDrop(){ dragDepth = 0; $("dropOverlay").classList.remove("show"); clearDropInsert(); }
@@ -11145,6 +11756,13 @@
       });
 
       /* ---------------- Keyboard ---------------- */
+      /* 停用瀏覽器原生尋找（v1.0.20）：Ctrl+F / F3 唔再彈 WebView2
+         網頁尋找框，搜尋一律用播放器自己嘅搜尋欄。capture 階段先
+         攔截，文字欄入面撳都一樣唔彈；其他輸入按鍵照舊唔受影響。 */
+      document.addEventListener("keydown", function(e){
+        var isFind = ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === "KeyF") || e.key === "F3";
+        if(isFind){ e.preventDefault(); e.stopPropagation(); }
+      }, true);
       document.addEventListener("keydown", function(e){
         var tag = (e.target && e.target.tagName) || "";
         if(e.key === "Escape"){ closeNow(); return; }
@@ -11491,6 +12109,43 @@
       window.addEventListener("beforeunload", function(){ persistPlaylistsNow(); });
 
       if(window.__mpLoadNativeLibrary) window.__mpLoadNativeLibrary();
+
+      /* 主清單自訂捲軸（v1.0.20） */
+      (function(){
+        var sc=document.querySelector(".main-col"); if(!sc) return;
+        var bar=document.createElement("div"); bar.id="mainScrollbar";
+        var thumb=document.createElement("div"); thumb.id="mainScrollbarThumb";
+        bar.appendChild(thumb); document.body.appendChild(bar);
+        var hideT=null, dragging=false;
+        function metrics(){ var ch=sc.clientHeight, sh=sc.scrollHeight; var th=Math.min(ch,Math.max(56,ch*ch/Math.max(sh,1))); return {ch:ch,sh:sh,th:th,max:Math.max(0,sh-ch)}; }
+        function update(){
+          var r=sc.getBoundingClientRect(), m=metrics();
+          bar.style.top=r.top+"px"; bar.style.height=r.height+"px"; bar.style.left=(r.right-14)+"px";
+          thumb.style.height=m.th+"px";
+          thumb.style.top=(m.max? (sc.scrollTop/m.max)*(m.ch-m.th):0)+"px";
+          bar.style.display=m.max>1?"block":"none";
+        }
+        function show(){ update(); bar.classList.add("show"); clearTimeout(hideT); if(!dragging) hideT=setTimeout(function(){ if(!bar.matches(":hover")) bar.classList.remove("show"); },1200); }
+        sc.addEventListener("scroll",show,{passive:true});
+        sc.addEventListener("pointerenter",show); sc.addEventListener("pointermove",function(e){ if(sc.getBoundingClientRect().right-e.clientX<40) show(); },{passive:true});
+        window.addEventListener("resize",update);
+        if(window.ResizeObserver){ new ResizeObserver(update).observe(sc); if(sc.firstElementChild) new ResizeObserver(update).observe(sc); }
+        new MutationObserver(function(){ requestAnimationFrame(update); }).observe(sc,{childList:true,subtree:true});
+        thumb.addEventListener("pointerdown",function(e){
+          e.preventDefault(); dragging=true; bar.classList.add("dragging","show");
+          var startY=e.clientY, startTop=sc.scrollTop, m=metrics();
+          thumb.setPointerCapture(e.pointerId);
+          function mv(ev){ var range=m.ch-m.th; if(range>0) sc.scrollTop=startTop+(ev.clientY-startY)/range*m.max; }
+          function up(){ dragging=false; bar.classList.remove("dragging"); thumb.removeEventListener("pointermove",mv); thumb.removeEventListener("pointerup",up); thumb.removeEventListener("pointercancel",up); show(); }
+          thumb.addEventListener("pointermove",mv); thumb.addEventListener("pointerup",up); thumb.addEventListener("pointercancel",up);
+        });
+        bar.addEventListener("pointerdown",function(e){
+          if(e.target===thumb) return;
+          var r=bar.getBoundingClientRect(), m=metrics(), y=e.clientY-r.top;
+          sc.scrollTop=((y-m.th/2)/Math.max(1,m.ch-m.th))*m.max; show();
+        });
+        update();
+      })();
       renderPlaylist();
       updateNowPlaying();
       /* 主 script 成功跑到尾嘅標記：以後如果掣又撳唔到，喺 DevTools

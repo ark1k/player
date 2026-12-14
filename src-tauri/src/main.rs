@@ -245,6 +245,45 @@ fn pick_files_cmd(app: AppHandle) -> Result<Vec<String>, String> {
 
 /// 讀取單一音訊檔的標籤（供「加入歌曲」原生流程用）。
 /// 內嵌封面會抽出到縮圖快取並回傳 cover_path，同資料夾同名歌詞亦一併回傳。
+/// 播放清單匯出：原生儲存對話框寫入 JSON 備份檔，回傳路徑（取消回 None）。
+#[tauri::command]
+fn export_playlists_file_cmd(app: AppHandle, content: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("播放清單備份", &["json"])
+        .set_file_name("music-player-playlists.json")
+        .blocking_save_file();
+    match picked {
+        Some(path) => {
+            let p = path.into_path().map_err(|e| e.to_string())?;
+            std::fs::write(&p, content).map_err(|e| e.to_string())?;
+            Ok(Some(p.to_string_lossy().into_owned()))
+        }
+        None => Ok(None),
+    }
+}
+
+/// 播放清單匯入：原生開啟對話框揀 JSON 備份檔，回傳內容（取消回 None）。
+#[tauri::command]
+fn import_playlists_file_cmd(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("播放清單備份", &["json"])
+        .blocking_pick_file();
+    match picked {
+        Some(path) => {
+            let p = path.into_path().map_err(|e| e.to_string())?;
+            let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+            Ok(Some(text))
+        }
+        None => Ok(None),
+    }
+}
+
 #[tauri::command]
 fn track_meta_cmd(path: String) -> Result<TrackMeta, String> {
     let p = PathBuf::from(&path);
@@ -1171,6 +1210,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             pick_folder_cmd,
             pick_files_cmd,
+            export_playlists_file_cmd,
+            import_playlists_file_cmd,
             track_meta_cmd,
             upsert_track_cmd,
             add_dropped_paths_cmd,

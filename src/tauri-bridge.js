@@ -124,6 +124,8 @@
     // 全部歌曲自訂次序（拖單曲 / ui_V2 拖專輯成組搬位後寫入）。
     saveLibraryOrder: function (paths) { return invoke('save_library_order_cmd', { paths: paths }); },
     loadPlaylists: function () { return invoke('load_playlists_cmd'); },
+    exportPlaylistsFile: function (content) { return invoke('export_playlists_file_cmd', { content: content }); },
+    importPlaylistsFile: function () { return invoke('import_playlists_file_cmd'); },
     saveSetting: function (key, value) { return invoke('save_setting_cmd', { key: key, value: String(value) }); },
     loadSettings: function () { return invoke('load_settings_cmd'); },
     discordConnect: function (clientId) { return invoke('discord_connect_cmd', { clientId: clientId }); },
