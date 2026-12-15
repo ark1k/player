@@ -771,6 +771,7 @@ impl DiscordClient {
             activity.show_when_paused,
             activity.large_image_key,
         );
+        let key = format!("{}|{:?}", key, activity.app_name.as_deref().map(|v| v.trim()));
         let key = format!("{}|{:?}", key, activity.large_image_url);
         let key = format!(
             "{}|{}",
@@ -829,6 +830,19 @@ impl DiscordClient {
         "details": details,
         "type": 2
         });
+        // 應用程式名稱覆寫：activity.name 就係卡片頂行
+        // 「正在聽 X」嘅 X（Discord 官方 SetName 同一欄位）。
+        // 舊版前端有送 app_name 入嚟，Rust 收到但冇寫入
+        // SET_ACTIVITY，所以改咩名卡片都照顯示註冊名。
+        // 留空唔送，Discord 用返應用程式註冊名稱。
+        if let Some(name) = activity
+            .app_name
+            .as_deref()
+            .map(|v| v.trim())
+            .filter(|v| !v.is_empty())
+        {
+            act["name"] = json!(name.chars().take(128).collect::<String>());
+        }
         if let Some(state) = state {
             if !state.is_empty() {
                 act["state"] = json!(state);
@@ -969,6 +983,18 @@ impl DiscordClient {
                 match send_and_verify(stream.as_mut(), &act) {
                     Ok(None) => break Ok(()),
                     Ok(Some(msg)) => {
+                        // 名稱欄俾拒絕（舊 Discord 唔接受 name）：
+                        // 先淨剝 name 再試，保留封面 / 專輯 / 進度，
+                        // 唔好成張卡因為改名失敗而停喺舊歌。
+                        if act.get("name").is_some() {
+                            if let Some(obj) = act.as_object_mut() {
+                                obj.remove("name");
+                            }
+                            if stripped_note.is_empty() {
+                                stripped_note = format!("自訂應用程式名稱被 Discord 拒絕（{}）", msg);
+                            }
+                            continue;
+                        }
                         if fallback_stage == 0
                             && act
                                 .get("assets")
