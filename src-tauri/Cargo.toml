@@ -1,6 +1,6 @@
 [package]
 name = "music-player"
-version = "1.0.26"
+version = "1.0.27"
 description = "Music Player — Windows 桌面版 (Tauri v2 + WebView2)。介面沿用網頁版 v18，後端為原生 Rust：參考式音樂庫、Discord Rich Presence、系統匣、省電背景模式。"
 authors = ["Music Player"]
 edition = "2021"
@@ -26,6 +26,8 @@ encoding_rs = "0.8"
 # 封面縮圖：淨開需要嘅格式，唔拉 avif/exr/tiff 等重依賴。
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 sysinfo = "0.32"
+# Discord 封面上載臨時圖床：淨用 TLS POST，唔拉成套 HTTP client 功能。
+ureq = { version = "2", default-features = false, features = ["tls"] }
 # 原生解碼後備：Chromium 解唔到嘅 M4A（ALAC / HE-AAC 等）用
 # Symphonia 純 Rust 解碼成 WAV 快取再播。只開需要嘅格式/codec。
 symphonia = { version = "0.6", default-features = false, features = ["isomp4", "aac", "alac", "flac", "mp3"] }

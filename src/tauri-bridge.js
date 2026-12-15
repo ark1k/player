@@ -131,6 +131,7 @@
     discordConnect: function (clientId) { return invoke('discord_connect_cmd', { clientId: clientId }); },
     discordStatus: function () { return invoke('discord_status_cmd'); },
     discordClear: function () { return invoke('discord_clear_cmd'); },
+    discordUploadCover: function (base64) { return invoke('discord_upload_cover_cmd', { base64: base64 }); },
     // 自訂背景圖：data URL → Rust 複製到 %APPDATA%/Music Player/backgrounds/ 永久儲存。
     saveBackgroundImage: function (dataUrl) { return invoke('save_background_image_cmd', { dataUrl: dataUrl }); },
     savePlaylistCover: function (id, dataUrl) { return invoke('save_playlist_cover_cmd', { playlistId: id, dataUrl: dataUrl }); },

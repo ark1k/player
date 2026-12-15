@@ -28,8 +28,26 @@
 //!
 //! 舊版送 `assets.large_image: "cover" / "app-icon"`——呢啲圖片 key
 //! 從來冇上載去任何 Discord Application，無效嘅 key 可以令 Discord
-//! 成個 presence 丟棄。而家唔送 assets，只送 details / state /
-//! timestamps / type，保證 payload 一定有效。
+//! 成個 presence 丟棄。而家淨係用戶喺設定填咗已上載嘅 Asset Key
+//! 先送 assets；本機專輯封面冇辦法直接送俾 Discord。冇填就唔送
+//! assets，卡片圖片位置會顯示 Discord Application 嘅 App Icon，
+//! 未上載圖示嗰陣就係「?」預設圖——嗰個要去開發者頁面上載，
+//! 程式呢邊冇得代替。
+//!
+//! v1.0.27 即時更新：前端切歌 / 播放 / 暫停 / seek 即刻 force 送
+//! （250ms 合併），唔再靠 updateMiniPlayer（原生模式嗰度提早
+//! return，舊版實際淨靠 15 秒定時器，所以暫停 / 切歌唔刷新）。
+//! 送出後讀 Discord 回應訊框驗證：ERROR 就寫入診斷，帶 assets /
+//! timestamps 俾拒絕嗰陣剝走再送一次，唔好成張卡停喺舊歌。
+//! timestamps 淨係長度有效（>1 秒）先送，end 一定大過 start，
+//! 唔再出現停喺 0:00。
+//!
+//! 卡片欄位跟一般「聆聽中」卡片：details = 歌名（第 1 行）、
+//! state = 歌手（第 2 行）、assets.large_text = 專輯（第 3 行），
+//! timestamps 顯示進度條。專輯唔再併入 state 同歌手同一行；
+//! 未填 Asset Key（冇 large_image）都照送 large_text，令專輯名
+//! 有機會獨立一行顯示。俾 Discord 拒絕嗰陣先逐級退：剝走圖片、
+//! 再將專輯併返入 state，至少專輯名唔會消失。
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -50,6 +68,11 @@ pub enum DiscordStatus {
 /// 用 trait object 包住，令 connect / set_activity 唔使分平台寫兩次。
 trait IpcStream: Read + Write + Send {}
 impl<T: Read + Write + Send> IpcStream for T {}
+
+/// 內置 Discord Application ID：用戶唔填 Client ID 嗰陣用呢個，
+/// 唔喺設定介面顯示；用戶自己填咗就覆寫。Application ID 本身
+/// 唔係秘密（公開喺每個用家嘅卡片度），唔好同 Client Secret 混淆。
+const BUILTIN_CLIENT_ID: &str = "1581058465831325840";
 
 pub struct DiscordClient {
     stream: Mutex<Option<Box<dyn IpcStream>>>,
@@ -81,6 +104,25 @@ pub struct Activity {
     pub line3: Option<String>,
     pub show_album_cover: bool,
     pub show_time: bool,
+    /// 播放速度倍率（速度 / 移調設定）：timestamps 要按實際
+    /// 行速計，唔係 1× 嗰陣進度條先唔會漂。舊前端冇呢欄。
+    #[serde(default)]
+    pub playback_rate: Option<f64>,
+    /// 已上載去 Discord Application 嘅圖片 Asset Key（可選）。
+    #[serde(default)]
+    pub large_image_key: Option<String>,
+    /// 已上載去臨時圖床嘅封面連結（可選）：有就用佢做卡片圖，
+    /// 每首歌唔同封面；冇先至用 large_image_key / App Icon。
+    #[serde(default)]
+    pub large_image_url: Option<String>,
+}
+
+fn nonce() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("mp-{}-{}", std::process::id(), nanos)
 }
 
 fn now_secs() -> u64 {
@@ -399,6 +441,64 @@ fn candidate_label(index: u8) -> String {
     }
 }
 
+/// 送一個 SET_ACTIVITY 並讀 Discord 回應驗證。
+/// Ok(None) = 已送出（收到成功回應，或者 400ms 內未有回應——
+/// 唔好為咗等回應卡住更新，遲到嘅回應下次 drain 會清走）；
+/// Ok(Some(msg)) = Discord 回 ERROR，msg 係 code / message；
+/// Err = 管道已斷。
+fn send_and_verify(
+    stream: &mut dyn IpcStream,
+    activity: &serde_json::Value,
+) -> io::Result<Option<String>> {
+    let payload = json!({
+        "cmd": "SET_ACTIVITY",
+        "args": { "pid": std::process::id(), "activity": activity },
+        "nonce": nonce(),
+    });
+    write_frame(stream, 1, &payload)?;
+    match read_frame_timeout(stream, Duration::from_millis(400)) {
+        Ok((opcode, v)) => {
+            let evt = v.get("evt").and_then(|e| e.as_str()).unwrap_or("");
+            if opcode == 2 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "discord closed pipe",
+                ));
+            }
+            if evt == "ERROR" {
+                let code = v
+                    .get("data")
+                    .and_then(|d| d.get("code"))
+                    .map(|c| c.to_string())
+                    .unwrap_or_default();
+                let message = v
+                    .get("data")
+                    .and_then(|d| d.get("message"))
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("");
+                return Ok(Some(format!(
+                    "Discord 拒絕 presence（code {}{}）",
+                    code,
+                    if message.is_empty() {
+                        String::new()
+                    } else {
+                        format!("：{}", message.chars().take(120).collect::<String>())
+                    }
+                )));
+            }
+            Ok(None)
+        }
+        // 超時 / 殘留半個訊框：當已送出，唔好誤報失敗。
+        Err(e)
+            if e.kind() == io::ErrorKind::TimedOut
+                || e.kind() == io::ErrorKind::InvalidData =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 impl DiscordClient {
     pub fn new() -> Self {
         Self {
@@ -455,6 +555,11 @@ impl DiscordClient {
     /// Discord）就試下一條，全部失敗先報最後一條嘅原因入診斷。
     pub fn connect(&self) -> DiscordStatus {
         let client_id = self.client_id.lock().map(|c| c.clone()).unwrap_or_default();
+        let client_id = if client_id.trim().is_empty() {
+            BUILTIN_CLIENT_ID.to_string()
+        } else {
+            client_id
+        };
         if client_id.is_empty() {
             let st = DiscordStatus::NoClientId;
             self.note(st.clone(), "未填寫 Client ID：去 discord.com/developers 建立 Application，填入「設定 → Discord」");
@@ -577,18 +682,32 @@ impl DiscordClient {
     /// 所以 Discord 後開都唔使重開播放器。
     pub fn set_activity(&self, activity: &Activity, force: bool) -> DiscordStatus {
         let key = format!(
-            "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}|{}",
+            "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}|{}|{}|{:?}",
             activity.title,
             activity.artist,
             activity.paused,
             activity
                 .position_secs
                 .filter(|p| p.is_finite())
-                .map(|p| (p / 15.0) as u64)
+                .map(|p| (p / 10.0) as u64)
                 .unwrap_or(0),
             activity.album, activity.line1, activity.line2, activity.line3,
             activity.status_text.as_deref().unwrap_or(""),
-            activity.show_time
+            activity.show_time,
+            activity.show_album_cover,
+            activity.hide_details,
+            activity.show_when_paused,
+            activity.large_image_key,
+        );
+        let key = format!("{}|{:?}", key, activity.large_image_url);
+        let key = format!(
+            "{}|{}",
+            key,
+            activity
+                .playback_rate
+                .filter(|r| r.is_finite())
+                .map(|r| (r * 100.0) as i64)
+                .unwrap_or(100)
         );
         {
             let last = self.last_sent_at.lock().map(|t| *t).unwrap_or(0);
@@ -631,10 +750,7 @@ impl DiscordClient {
                 }
             })
         };
-        // 注意：唔送 assets。large_image key 必須係已上載去 Discord
-        // Application 嘅圖片，呢個程式冇上載過任何圖片，送無效 key
-        // 可以令 Discord 成個 presence 丟棄。只送 details / state /
-        // timestamps / type，保證 payload 一定有效。
+        // assets 見下面：淨係用戶填咗已上載嘅 Asset Key 先送。
         let mut act = json!({
         "details": details,
         "type": 2
@@ -655,31 +771,82 @@ impl DiscordClient {
                 });
             }
         }
-        if let Some(l3) = &activity.line3 {
-            if !l3.is_empty() && !activity.hide_details {
-                // 第三行：Discord activity 只有 details + state 兩行，
-                // 併入 state（用「 · 」分隔），唔會丟失。
-                let s = act["state"].as_str().unwrap_or("").to_string();
-                act["state"] = json!(if s.is_empty() {
-                    l3.clone()
-                } else {
-                    format!("{} · {}", s, l3)
-                });
+        if activity.show_time && !activity.paused {
+            if let (Some(dur), Some(pos)) = (activity.duration_secs, activity.position_secs) {
+                // 長度未載入（0 / NaN）就唔送 timestamps：舊版照送
+                // start=end=而家，Discord 卡片時間停喺 0:00 唔郁。
+                // loadedmetadata 之後前端會 force 再送一次補返。
+                if dur.is_finite() && dur > 1.0 && pos.is_finite() {
+                    // 暫停嗰陣上面 show_time && !paused 已經唔送
+                    // timestamps，Discord 計時即刻停；繼續播放嗰陣
+                    // 前端 force 再送，start 用而家減返已播位置
+                    // （除返速度），進度由暫停位置接住行，唔會跳。
+                    let now = now_secs();
+                    let dur = dur.clamp(0.0, 86400.0);
+                    let pos = pos.clamp(0.0, dur);
+                    let rate = activity
+                        .playback_rate
+                        .filter(|r| r.is_finite())
+                        .map(|r| r.clamp(0.25, 4.0))
+                        .unwrap_or(1.0);
+                    let start = now.saturating_sub((pos / rate) as u64);
+                    let end = now.saturating_add(((dur - pos) / rate).ceil() as u64);
+                    if end > start {
+                        act["timestamps"] = json!({ "start": start, "end": end });
+                    }
+                }
             }
         }
-        if activity.show_time {
-            if let (Some(dur), Some(pos)) = (activity.duration_secs, activity.position_secs) {
-                if !activity.paused {
-                    let now = now_secs();
-                    let pos = if pos.is_finite() { pos.clamp(0.0, 86400.0) } else { 0.0 };
-                    let dur = if dur.is_finite() { dur.clamp(0.0, 86400.0) } else { 0.0 };
-                    let pos = if dur > 0.0 { pos.min(dur) } else { pos };
-                    let start = now.saturating_sub(pos as u64);
-                    act["timestamps"] = json!({
-                    "start": start,
-                    "end": start.saturating_add(dur as u64),
-                    });
+        // 卡片第三行（預設專輯）：放 assets.large_text，唔併入
+        // state。Discord「聆聽中」卡片會將 large_text 獨立一行
+        // 顯示喺歌手下面（同串流服務嘅卡片一樣：歌名 / 歌手 /
+        // 專輯分三行）；併入 state 就會同歌手擠同一行。
+        // 圖片：淨係用戶填咗已上載嘅 Asset Key 先送 large_image，
+        // 本機封面送唔到俾 Discord；但未填 Key 都照送 large_text，
+        // 專輯名唔應該因為冇圖就消失。第 3 行揀「無」/ 空就唔送
+        // large_text，唔好用歌名頂替製造重複行。
+        if !activity.hide_details {
+            let mut assets = serde_json::Map::new();
+            if activity.show_album_cover {
+                if let Some(url) = activity
+                    .large_image_url
+                    .as_deref()
+                    .map(|u| u.trim())
+                    .filter(|u| {
+                        u.len() <= 256
+                            && (u.starts_with("https://litter.catbox.moe/")
+                                || u.starts_with("https://tmpfiles.org/dl/"))
+                            && u.chars().all(|c| !c.is_whitespace() && c != '"' && c != '<' && c != '>')
+                    })
+                {
+                    assets.insert("large_image".into(), json!(url));
+                } else if let Some(key) = activity
+                    .large_image_key
+                    .as_deref()
+                    .map(|k| k.trim())
+                    .filter(|k| {
+                        !k.is_empty()
+                            && k.len() <= 32
+                            && k.chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    })
+                {
+                    assets.insert("large_image".into(), json!(key));
                 }
+            }
+            if let Some(l3) = activity
+                .line3
+                .as_deref()
+                .map(|v| v.trim())
+                .filter(|v| !v.is_empty())
+            {
+                assets.insert(
+                    "large_text".into(),
+                    json!(l3.chars().take(128).collect::<String>()),
+                );
+            }
+            if !assets.is_empty() {
+                act["assets"] = serde_json::Value::Object(assets);
             }
         }
         if activity.paused && !activity.show_when_paused {
@@ -694,11 +861,6 @@ impl DiscordClient {
                 }
             }
         }
-        let payload = json!({
-        "cmd": "SET_ACTIVITY",
-        "args": { "pid": std::process::id(), "activity": act},
-        "nonce": format!("mp-{}-{}", std::process::id(), now_secs()),
-        });
         let mut guard = match self.stream.lock() {
             Ok(g) => g,
             Err(_) => return DiscordStatus::Error("discord lock poisoned".into()),
@@ -715,7 +877,82 @@ impl DiscordClient {
                 }
                 return self.set_activity(activity, true);
             }
-            match write_frame(stream.as_mut(), 1, &payload) {
+            // 送出並驗證回應。俾 Discord 拒絕（例如 Asset Key 未
+            // 上載、timestamps 唔啱）嗰陣，剝走 assets / timestamps
+            // 再送一次，至少歌名歌手即時更新，唔好成張卡停喺舊歌；
+            // 診斷會寫明拒絕原因。
+            let mut act = act;
+            let mut stripped_note = String::new();
+            // 逐級退讓，唔好一拒絕就乜都剝走：
+            // 1) 有 large_image 先淨剝圖片，保留 large_text（專輯行）
+            //    同 timestamps 再試；
+            // 2) 仲俾拒絕先剝走 assets / timestamps，並將專輯併返
+            //    入 state（歌手 · 專輯），專輯名至少仲顯示到。
+            let mut fallback_stage = 0u8;
+            let result = loop {
+                match send_and_verify(stream.as_mut(), &act) {
+                    Ok(None) => break Ok(()),
+                    Ok(Some(msg)) => {
+                        if fallback_stage == 0
+                            && act
+                                .get("assets")
+                                .and_then(|a| a.get("large_image"))
+                                .is_some()
+                        {
+                            if let Some(assets) =
+                                act.get_mut("assets").and_then(|a| a.as_object_mut())
+                            {
+                                assets.remove("large_image");
+                                if assets.is_empty() {
+                                    if let Some(obj) = act.as_object_mut() {
+                                        obj.remove("assets");
+                                    }
+                                }
+                            }
+                            fallback_stage = 1;
+                            stripped_note = msg;
+                            continue;
+                        }
+                        let had_extra =
+                            act.get("assets").is_some() || act.get("timestamps").is_some();
+                        if had_extra && fallback_stage < 2 {
+                            let album_line = act
+                                .get("assets")
+                                .and_then(|a| a.get("large_text"))
+                                .and_then(|v| v.as_str())
+                                .map(|v| v.to_string());
+                            if let Some(obj) = act.as_object_mut() {
+                                obj.remove("assets");
+                                obj.remove("timestamps");
+                            }
+                            if let Some(album_line) = album_line {
+                                let state = act
+                                    .get("state")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let merged = if state.is_empty() {
+                                    album_line
+                                } else if state == album_line {
+                                    state
+                                } else {
+                                    format!("{} · {}", state, album_line)
+                                };
+                                act["state"] =
+                                    json!(merged.chars().take(128).collect::<String>());
+                            }
+                            fallback_stage = 2;
+                            if stripped_note.is_empty() {
+                                stripped_note = msg;
+                            }
+                            continue;
+                        }
+                        break Err(msg);
+                    }
+                    Err(e) => break Err(format!("傳送失敗：{}", e)),
+                }
+            };
+            match result {
                 Ok(()) => {
                     if let Ok(mut t) = self.last_sent_at.lock() {
                         *t = now_secs();
@@ -724,17 +961,25 @@ impl DiscordClient {
                         *k = key;
                     }
                     let st = DiscordStatus::Connected;
-                    self.note(st.clone(), "已連接 Discord，正在顯示目前歌曲");
+                    if stripped_note.is_empty() {
+                        self.note(st.clone(), "已連接 Discord，正在顯示目前歌曲");
+                    } else {
+                        self.note(
+                            st.clone(),
+                            &format!(
+                                "已連接 Discord，正在顯示目前歌曲（{}，已改為簡化卡片內容）",
+                                stripped_note
+                            ),
+                        );
+                    }
                     st
                 }
-                Err(e) => {
-                    *guard = None;
-                    let st = DiscordStatus::Error(format!("傳送失敗：{}", e));
+                Err(msg) => {
+                    // 唔更新 last_activity_key：定時更新會再試，
+                    // 唔會因為記低咗就永遠唔再送。
+                    let st = DiscordStatus::Error(msg.clone());
                     drop(guard);
-                    self.note(
-                        st.clone(),
-                        "傳送 presence 失敗（Discord 可能已關閉），下次播放時會再試",
-                    );
+                    self.note(st.clone(), &msg);
                     st
                 }
             }
@@ -749,7 +994,7 @@ impl DiscordClient {
         let payload = json!({
         "cmd": "SET_ACTIVITY",
         "args": { "pid": std::process::id(), "activity": null},
-        "nonce": format!("mp-clear-{}-{}", std::process::id(), now_secs()),
+        "nonce": nonce(),
         });
         let mut guard = match self.stream.lock() {
             Ok(g) => g,
@@ -781,4 +1026,144 @@ impl DiscordClient {
             DiscordStatus::DiscordNotRunning
         }
     }
+}
+
+/// 將封面 JPEG（base64）上載去臨時圖床 Litterbox，連結約 1 小時
+/// 後失效，俾 Discord 卡片用外部圖片連結顯示每首歌嘅封面。
+/// 淨係上載前端縮好嘅封面圖，唔上載歌曲或任何其他資料；
+/// 失敗就回 Err，前端照送冇圖卡片，唔影響播放。
+pub fn upload_cover_jpeg(base64: &str) -> Result<String, String> {
+    let bytes = decode_base64(base64).ok_or("封面資料格式錯誤")?;
+    if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+        return Err("封面圖大小不合規格".into());
+    }
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return Err("封面圖不是 JPEG".into());
+    }
+    let boundary = format!("----MusicPlayerCover{}", nonce());
+    let mut body: Vec<u8> = Vec::with_capacity(bytes.len() + 512);
+    let field = |body: &mut Vec<u8>, name: &str, value: &str| {
+        body.extend_from_slice(
+            format!(
+                "--{}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n{}\r\n",
+                boundary, name, value
+            )
+            .as_bytes(),
+        );
+    };
+    field(&mut body, "reqtype", "fileupload");
+    field(&mut body, "time", "1h");
+    body.extend_from_slice(
+        format!(
+            "--{}\r\nContent-Disposition: form-data; name=\"fileToUpload\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n",
+            boundary
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(&bytes);
+    body.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(20))
+        .build();
+    let resp = agent
+        .post("https://litterbox.catbox.moe/resources/internals/api.php")
+        .set(
+            "Content-Type",
+            &format!("multipart/form-data; boundary={}", boundary),
+        )
+        .set("User-Agent", "MusicPlayer/1.0")
+        .send_bytes(&body)
+        .map_err(|e| format!("封面上載失敗：{}", e))?;
+    let text = resp
+        .into_string()
+        .map_err(|e| format!("封面上載回應讀取失敗：{}", e))?;
+    let url = text.trim().to_string();
+    if url.starts_with("https://litter.catbox.moe/") && url.len() <= 256 {
+        return Ok(url);
+    }
+    // Litterbox 連唔到（部分網絡會擋）就改用 tmpfiles 後備，
+    // 同樣係臨時圖床、約 1 小時失效，唔用永久圖床。
+    upload_cover_tmpfiles(&bytes)
+}
+
+fn upload_cover_tmpfiles(bytes: &[u8]) -> Result<String, String> {
+    let boundary = format!("----MusicPlayerCover{}", nonce());
+    let mut body: Vec<u8> = Vec::with_capacity(bytes.len() + 256);
+    body.extend_from_slice(
+        format!(
+            "--{}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n",
+            boundary
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(20))
+        .build();
+    let resp = agent
+        .post("https://tmpfiles.org/api/v1/upload")
+        .set(
+            "Content-Type",
+            &format!("multipart/form-data; boundary={}", boundary),
+        )
+        .set("User-Agent", "MusicPlayer/1.0")
+        .send_bytes(&body)
+        .map_err(|e| format!("封面上載失敗：{}", e))?;
+    let text = resp
+        .into_string()
+        .map_err(|e| format!("封面上載回應讀取失敗：{}", e))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&text).map_err(|_| "圖床沒有回傳有效連結".to_string())?;
+    let url = v
+        .get("data")
+        .and_then(|d| d.get("url"))
+        .and_then(|u| u.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    // 回傳係檢視頁連結，要轉做直連先至俾 Discord 讀到圖片本身。
+    if let Some(rest) = url.strip_prefix("https://tmpfiles.org/") {
+        if !rest.is_empty() && rest.len() <= 200 && !rest.contains(char::is_whitespace) {
+            return Ok(format!("https://tmpfiles.org/dl/{}", rest));
+        }
+    }
+    Err("圖床沒有回傳有效連結".into())
+}
+
+fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    fn val(c: u8) -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some((c - b'A') as u32),
+            b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let bytes: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if bytes.is_empty() || bytes.len() % 4 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks(4) {
+        let pad = chunk.iter().filter(|&&c| c == b'=').count();
+        if pad > 2 {
+            return None;
+        }
+        let mut n: u32 = 0;
+        for (i, &c) in chunk.iter().enumerate() {
+            let v = if c == b'=' { 0 } else { val(c)? };
+            n |= v << (18 - 6 * i);
+        }
+        out.push((n >> 16) as u8);
+        if pad < 2 {
+            out.push((n >> 8) as u8);
+        }
+        if pad < 1 {
+            out.push(n as u8);
+        }
+    }
+    Some(out)
 }

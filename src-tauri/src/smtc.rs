@@ -103,11 +103,23 @@ pub fn update(state: &SmtcState, u: &SmtcUpdate) -> String {
     #[cfg(windows)]
     {
         match win::update(state, u) {
-            Ok(()) => state
-                .diag
-                .lock()
-                .map(|g| g.status.clone())
-                .unwrap_or_default(),
+            Ok(()) => {
+                // 診斷寫明最近送出嘅工作階段內容同身份，俾用戶
+                // 截圖核對外部程式（例如 Discord Music Presence）
+                // 係咪應該偵測到；佢哋只支援白名單播放器，未支援
+                // 嘅要經 Help → Submit detected media players 申請。
+                let msg = if u.has_track {
+                    format!(
+                        "SMTC 工作階段已送出：{}（{}），身份 com.musicplayer.app。",
+                        if u.title.is_empty() { "（無標題）" } else { u.title.as_str() },
+                        if u.playing { "播放中" } else { "已暫停" }
+                    )
+                } else {
+                    "SMTC 工作階段已停用（未揀歌）。".to_string()
+                };
+                state.set_status(msg.clone());
+                msg
+            }
             Err(e) => {
                 let msg = format!("SMTC 更新失敗：{e}");
                 state.set_status(msg.clone());
@@ -177,7 +189,12 @@ mod win {
             unsafe { interop.GetForWindow(HWND(hwnd as *mut core::ffi::c_void)) }
                 .map_err(|e| format!("GetForWindow 失敗：{e}"))?;
 
-        controls.SetIsEnabled(true).map_err(|e| e.to_string())?;
+        // 未有歌之前唔啟用工作階段：外部 SMTC 讀取程式（例如
+        // Discord Music Presence）靠 SessionsChanged / 列舉工作
+        // 階段偵測播放器，開機就掛一個 Stopped 空工作階段冇
+        // metadata，部分讀取程式會當佢唔存在或者快取咗唔再睇。
+        // 第一次有歌 update 先啟用，工作階段嗰陣先出現。
+        controls.SetIsEnabled(false).map_err(|e| e.to_string())?;
         controls.SetIsPlayEnabled(true).map_err(|e| e.to_string())?;
         controls
             .SetIsPauseEnabled(true)
@@ -257,15 +274,9 @@ mod win {
             let _ = controls.SetPlaybackStatus(MediaPlaybackStatus::Stopped);
             return Ok(());
         }
-        controls.SetIsEnabled(true).map_err(|e| e.to_string())?;
-        controls
-            .SetPlaybackStatus(if u.playing {
-                MediaPlaybackStatus::Playing
-            } else {
-                MediaPlaybackStatus::Paused
-            })
-            .map_err(|e| e.to_string())?;
-
+        // 先寫 metadata / timeline，最後先啟用 + 設播放狀態：
+        // 外部讀取程式收到工作階段出現 / 狀態改變嗰陣即刻讀
+        // metadata，順序調轉會讀到上一首或者空標題而跳過。
         let updater = controls.DisplayUpdater().map_err(|e| e.to_string())?;
         updater
             .SetType(MediaPlaybackType::Music)
@@ -280,17 +291,22 @@ mod win {
         music
             .SetAlbumTitle(&HSTRING::from(u.album.as_str()))
             .map_err(|e| e.to_string())?;
+        // AlbumArtist 同 Artist 一齊填：部分外部讀取程式用
+        // AlbumArtist 做歌手欄，留空會顯示空白甚至跳過成首。
+        let _ = music.SetAlbumArtist(&HSTRING::from(u.artist.as_str()));
 
         // 封面：有路徑先 set；失敗唔好成個 update 死，淨係冇圖。
         match u.cover_path.as_deref().filter(|p| !p.is_empty()) {
-            Some(path) => {
+            Some(path) if std::path::Path::new(path).is_file() => {
                 if let Ok(uri) = Uri::CreateUri(&HSTRING::from(file_uri(path).as_str())) {
                     if let Ok(stream) = RandomAccessStreamReference::CreateFromUri(&uri) {
                         let _ = updater.SetThumbnail(&stream);
                     }
                 }
             }
-            None => {
+            // 路徑唔存在就清走縮圖，唔好留一個開唔到嘅 stream
+            // 俾外部讀取程式讀 metadata 嗰陣出錯。
+            _ => {
                 let _ = updater.SetThumbnail(None::<&RandomAccessStreamReference>);
             }
         }
@@ -319,6 +335,14 @@ mod win {
                 .UpdateTimelineProperties(&props)
                 .map_err(|e| e.to_string())?;
         }
+        controls.SetIsEnabled(true).map_err(|e| e.to_string())?;
+        controls
+            .SetPlaybackStatus(if u.playing {
+                MediaPlaybackStatus::Playing
+            } else {
+                MediaPlaybackStatus::Paused
+            })
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 }

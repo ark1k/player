@@ -870,6 +870,14 @@ fn discord_set_activity_cmd(activity: Activity, force: bool, state: State<AppSta
     Ok(state.discord.set_activity(&activity, force))
 }
 
+/// 封面上載臨時圖床（約 1 小時失效），回傳 Discord 卡片用嘅圖片連結。
+#[tauri::command(async)]
+async fn discord_upload_cover_cmd(base64: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || discord::upload_cover_jpeg(&base64))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn discord_clear_cmd(state: State<AppState>) -> Result<DiscordStatus, String> {
     Ok(state.discord.clear_activity())
@@ -1332,6 +1340,7 @@ fn main() {
             clear_decode_cache_cmd,
             discord_connect_cmd,
             discord_set_activity_cmd,
+            discord_upload_cover_cmd,
             discord_clear_cmd,
             discord_status_cmd,
             toggle_mini_player_cmd,
