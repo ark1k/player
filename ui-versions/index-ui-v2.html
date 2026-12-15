@@ -1937,7 +1937,7 @@
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 1 行</div><div class="set-row-desc">標題下方的粗體。</div></div><select class="set-select" id="discordLine1" aria-label="Discord 卡第 1 行"><option value="title" selected>歌曲名稱</option><option value="artist">藝術家</option><option value="album">專輯</option><option value="none">無</option></select></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 2 行</div><div class="set-row-desc">其下方的行。</div></div><select class="set-select" id="discordLine2" aria-label="Discord 卡第 2 行"><option value="artist" selected>藝術家</option><option value="title">歌曲名稱</option><option value="album">專輯</option><option value="none">無</option></select></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">專輯封面</div><div class="set-row-desc">在歌曲旁邊顯示目前歌曲的專輯封面（見下方「上載封面到圖床」）；關閉上載時只會顯示應用程式圖示或下方「圖片 Asset Key」的圖片。</div></div><button class="switch" id="swDiscordCover" type="button" role="switch" aria-checked="true" aria-label="專輯封面"></button></div>
-              <div class="set-row"><div class="set-row-text"><div class="set-row-title">上載封面到圖床</div><div class="set-row-desc">Discord 不能直接讀取您電腦內的專輯封面。開啟後，切換歌曲時程式會將目前歌曲的封面縮小並上載到臨時圖床（Litterbox，連接失敗時改用 tmpfiles），再將圖片連結交給 Discord 顯示，令每首歌曲顯示自己的封面；連結約 1 小時後失效。請注意：上載後的封面是公開連結，知道連結的人可以查看該圖片，圖床亦會記錄您的 IP 位址與上載時間。只會上載封面圖片，不會上載歌曲或其他資料。關閉後不會上載任何圖片，卡片只顯示應用程式圖示或「圖片 Asset Key」的圖片。此開關預設跟隨上方 Rich Presence 開關。</div></div><button class="switch" id="swDiscordCoverUpload" type="button" role="switch" aria-checked="true" aria-label="上載封面到圖床"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">上載封面到圖床</div><div class="set-row-desc">Discord 不能直接讀取您電腦內的專輯封面。開啟後，切換歌曲時程式會將目前歌曲的封面縮小並上載到臨時圖床（依序嘗試 Litterbox、Uguu、tmpfiles，連結會先驗證為圖片），再將圖片連結交給 Discord 顯示，令每首歌曲顯示自己的封面；連結約數分鐘至數小時後失效。請注意：上載後的封面是公開連結，知道連結的人可以查看該圖片，圖床亦會記錄您的 IP 位址與上載時間。只會上載封面圖片，不會上載歌曲或其他資料。關閉後不會上載任何圖片，卡片只顯示應用程式圖示或「圖片 Asset Key」的圖片。此開關預設跟隨上方 Rich Presence 開關。</div></div><button class="switch" id="swDiscordCoverUpload" type="button" role="switch" aria-checked="true" aria-label="上載封面到圖床"></button></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">徽章</div><div class="set-row-desc">藝術品上的小圖像：藝術家的照片或應用程式房圖標。</div></div><select class="set-select" id="discordBadge" aria-label="徽章"><option value="none" selected>無</option><option value="app">應用程式圖標</option><option value="playing">播放中圖標</option></select></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">第 3 行</div><div class="set-row-desc">最後一行，預設顯示專輯名稱，會獨立一行顯示在歌手下方；未填圖片 Asset Key 時亦會送出專輯名稱。</div></div><select class="set-select" id="discordLine3" aria-label="Discord 卡第 3 行"><option value="album" selected>專輯</option><option value="artist">藝術家</option><option value="title">歌曲名稱</option><option value="none">無</option></select></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">時間</div><div class="set-row-desc">顯示播放進度。完整的 Discord 設定檔顯示進度條。</div></div><button class="switch" id="swDiscordTime" type="button" role="switch" aria-checked="true" aria-label="時間"></button></div>
@@ -1999,9 +1999,10 @@
             <div class="set-pane" id="pane-changelog">
               <div class="set-subhead">更新日誌</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.28</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>Discord 卡片封面修復：封面改由程式直接讀取檔案、裁成正方形縮圖後上載，不再經畫布轉圖而靜默失敗；圖床會依序嘗試 Litterbox、Uguu 與 tmpfiles，任何一個連接失敗都會改用下一個，圖片連結會先驗證為真正的圖片才交給 Discord。上載成功或失敗的原因會顯示在「設定 → 診斷 → Discord 連接」。</li><li>暫停歌曲時 Discord 卡片會即時清除：清除指令改為直接送出並讀取 Discord 回應驗證，更新次序亦會核對，舊的播放更新不會令已清除的卡片重新出現；如清除被 Discord 更新限速丟棄，會在限速時間過後自動再清除。定時更新不再重複送出同一張卡片，避免佔用 Discord 更新額度。</li></ul></div></div></div>
               <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.27</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>系統媒體工作階段（SMTC）資料更完整：未揀歌時不掛空工作階段，播放時先寫齊歌名、歌手、專輯、封面與進度才送出播放狀態，外部程式較易偵測到目前播放的歌曲；診斷頁會顯示最近送出的工作階段內容。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>收起或展開左邊播放清單欄恢復平滑動畫：側欄與主畫面會一齊伸縮，右邊的格式、時長與按鈕同時不再震動（兩個介面版本相同）。</li><li>Discord 播放狀態即時更新：切歌、暫停、繼續播放與跳轉進度時會立即送出新狀態，不再等下一次定時更新；暫停且設定為不顯示時會即時清除卡片。時間戳只在歌曲長度有效時送出，不再停留在 0:00。</li><li>「設定 → Discord」新增「圖片 Asset Key」：填入已上載到 Discord 應用程式的圖片 Key 後卡片會顯示該圖片；留空不送圖片。卡片顯示「?」代表該 Discord 應用程式未設定 App Icon，需在 Discord 開發者頁面上載。</li><li>Discord 卡片可顯示目前歌曲的專輯封面：切換歌曲時封面會縮小並上載到臨時圖床（連結約 1 小時後失效），每首歌曲顯示自己的封面；可在「設定 → Discord → 上載封面到圖床」關閉，私隱說明見該設定。Client ID 留空會使用內置 Discord 應用程式，無需自行建立；填入自己的 Client ID 可覆寫，且不會明文顯示。</li><li>Discord 進度與播放狀態同步：暫停時卡片計時即時停止（設定為暫停不顯示時即時清除），繼續播放時由暫停位置重新計時；播放速度不是 1× 時進度條按實際速度計算；播放到清單結尾自動停止或重播目前歌曲時，卡片亦會即時同步。</li><li>Discord 卡片改為歌名、歌手、專輯分行顯示：專輯名稱獨立顯示在歌手下方，不再與歌手併在同一行；未填圖片 Asset Key 時亦會送出專輯名稱，卡片圖片仍只能使用已上載到 Discord 應用程式的圖片。</li></ul></div></div></div>
               <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.26</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>選取大量歌曲拖動摺疊更流暢：畫面外歌曲不再同時播放摺疊與讓位動畫，拖起與放下展開時不再卡頓，畫面內的動畫照常。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲列表捲軸時滑塊全程跟隨指標，不再與指標分開錯位；點按捲軸軌道亦可直接拖動。</li><li>開啟隨機播放而循環關閉時，持續隨機播放不再停下：佇列接近播完時會預先生成下一輪隨機佇列接在後面，目前歌曲播完會直接接下一首，不用開啟循環模式。</li><li>修復 Discord 連接失敗並顯示「等 READY 超時或失敗：管道正關閉中 (os error 232)」：非阻塞管道沒有資料時會被誤判為連接失敗，現已正確等待 Discord 回應，並逐一嘗試本機 Discord 管道；連接失敗時診斷會顯示具體原因。</li><li>收起或展開左邊播放清單欄時，右邊的格式、時長與按鈕不再震動（兩個介面版本相同）。</li><li>「設定 → 診斷 → 背景狀態」不再停留在「讀取中…」，開啟診斷頁即顯示目前背景模式；不會因此在後台持續輪詢。</li></ul></div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.25</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>隨機播放改為真正隨機洗牌：歌曲數目較多的歌手不再佔據佇列前段的大部分位置，各歌手的歌曲會按比例散佈於整條佇列，並盡量避免連續播放同一歌手。開啟隨機播放而循環關閉時，每輪佇列播完會自動重新洗牌生成新佇列，持續隨機播放，不會停下。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>多選拖動的層疊標題卡重新顯示：拖起多首歌曲時，下方半透明卡逐層露出其餘歌曲的歌名與歌手，下方歌曲上移補回的位置不再留下一段空白。ui_V2 多張專輯拖動的疊層亦一併修復。</li><li>沒有同步時間的純文字歌詞，切換歌曲後一律由最開頭顯示，不再停留在上一首歌曲捲動到的位置。</li><li>正在播放歌曲的專輯名稱不再移位：播放指示條的位置會預先保留，專輯欄與右邊的格式、時長與其他歌曲保持對齊。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.25</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>隨機播放改為真正隨機洗牌：歌曲數目較多的歌手不再佔據佇列前段的大部分位置，各歌手的歌曲會按比例散佈於整條佇列，並盡量避免連續播放同一歌手。開啟隨機播放而循環關閉時，每輪佇列播完會自動重新洗牌生成新佇列，持續隨機播放，不會停下。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>多選拖動的層疊標題卡重新顯示：拖起多首歌曲時，下方半透明卡逐層露出其餘歌曲的歌名與歌手，下方歌曲上移補回的位置不再留下一段空白。ui_V2 多張專輯拖動的疊層亦一併修復。</li><li>沒有同步時間的純文字歌詞，切換歌曲後一律由最開頭顯示，不再停留在上一首歌曲捲動到的位置。</li><li>正在播放歌曲的專輯名稱不再移位：播放指示條的位置會預先保留，專輯欄與右邊的格式、時長與其他歌曲保持對齊。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.24</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>全面檢查與優化：收起或展開側邊欄時，歌曲右邊的格式、時長與按鈕不再抖動；大歌庫查歌與播放清單封面拼圖改用快取，拖放落點計算改為每幀最多一次，啟動與背景工作減少重複讀取。</li><li>多選拖動改為層疊標題卡：拖起多首歌曲時，下方以半透明卡逐層露出其餘歌曲的歌名與歌手；下方歌曲即時上移補回摺疊留空的位置，不再留下一大段空白，放下時再展開還原。ui_V2 多選拖動時，下方專輯亦會即時上移補位；多張專輯拖動的疊層不會遮住下方專輯。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>設定視窗不再被底部播放器遮住底部：設定視窗完整顯示於播放器上方，左邊選單與右邊內容捲動到底部都看得見，播放器在設定開啟期間仍可使用。</li><li>雙擊頂部標題列可最大化視窗，最大化時雙擊可還原；拖動標題列移動視窗照常，最大化時拖動會先還原再移動。</li><li>視窗最大化後還原縮小，指標位置與畫面重新對齊，點按不再偏移。</li><li>全面檢查修復：更新下載失敗後可再次檢查更新；播放失敗後備不會在未要求播放時自動出聲，快速切歌的舊錯誤不會誤判新歌；切換輸出裝置、匯入播放清單、歌詞編輯與手動載入歌詞的競態已修復；拖入大資料夾改在背景掃描，視窗不再凍結；檔案路徑只改大小寫時保留歌詞、偏移、排序與釘選封面。</li></ul></div></div></div>
                 <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.23</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>使用頂部返回／前進按鈕（或滑鼠側鍵）在頁面之間移動時，會回到離開該頁時的位置：歌曲清單回到當時畫面頂部的歌曲，設定回到當時的分頁與捲動位置，「接下來播放」清單亦會回到當時的捲動位置，不再回到最頂。</li><li>「接下來播放」清單捲軸改為與主清單相同的自訂捲軸：滑塊加長加粗、容易拖動，沒有軌道黑底與上下箭嘴。主清單捲軸亦不再有黑色槽位，滑塊直接浮在清單右邊緣。</li><li>音樂庫面板捲動到中間時，四角仍保持圓角，與側欄一致。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲或專輯調整次序時，被拖起的歌曲或專輯不會再超出清單範圍無限向下或向上移動；將指標停留在清單頂部或底部邊緣時仍會自動捲動，可拖到清單最前或最後。</li><li>在 ui_V1 與 ui_V2 之間切換介面版本時，清單會停留在切換前的位置，畫面頂部的歌曲保持在同一位置，不再向下移。</li><li>全屏播放頁背景會跟隨目前歌曲封面更新，不再停留在上一首歌的背景。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.22</span><span class="cl-date">2026-12-14</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>效能改善：設定頁沒有開啟時不再輪詢診斷與資源讀數，Discord 預覽只在該設定頁開啟時更新，背景與閒置時更省電。</li><li>封面快取改為相同封面只存一份，並以縮圖顯示列表；全屏封面仍使用原圖。封面快取上限 200 MB，超過時自動清除最舊的快取。</li><li>解碼快取設上限 512 MB，超過時自動清除最舊的檔案，播放中的檔案會保留；被清除的歌曲下次播放時會重新解碼。</li><li>ui_V2 選取多張專輯後可拖動標題將整批專輯一併換位；拖動時其他專輯會摺疊成標題卡疊起，放下後整批展開。</li><li>ui_V2「歌手」分類的組別封面改為拼圖顯示，與播放清單封面相同：以首四張不同封面拼合，只有一張不同封面時全幅顯示。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>Windows 音量混音程式正確顯示「Music Player」名稱與程式圖示，只顯示一項；切歌、暫停再播或切換輸出裝置後亦不會變回其他名稱。</li><li>迷你播放器關閉或展開返回主視窗後，底部迷你播放器按鈕與設定開關會正確回復未開啟狀態，不再保持亮起。</li><li>歌曲行封面上的播放按鈕改為跟隨封面定位，介面調整後不再偏移。</li><li>拖動歌曲時保持原本歌曲行外觀，不再縮小；多選拖動的下層只露出卡片邊緣，不再重疊文字。拖動單張專輯時只顯示標題卡，不再出現重疊標題。</li><li>按住 Shift 點按第三首歌曲或第三張專輯時，中間的歌曲與專輯會一併選取；點按封面後選取起點不會被清除。</li><li>將檔案或資料夾拖入音樂庫時，歌曲會插入放下位置，不再一律排到最底；ui_V2 以整張專輯為單位對齊插入位置，插入線橫跨專輯組並顯示於組與組之間。拖放提示框邊界改為貼合清單可見範圍，上下不再超出畫面。</li></ul></div></div></div>
@@ -2915,7 +2916,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.27";
+      var MP_UI_VERSION = "1.0.28";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -12892,76 +12893,144 @@
           setDiscordStatus("未能連接本機 Discord：此瀏覽器不允許此連接。設定與預覽會保留，Windows 版可直接使用 Discord RPC。");
         }
       }
-      /* 封面上載臨時圖床：Discord 讀唔到本機封面，要將封面縮到
-         512px JPEG 上載去 Litterbox（連結約 1 小時失效），拎連結
-         做卡片 large_image，先做到每首歌唔同封面。快取跟封面
-         來源，50 分鐘內重用唔重複上載；上載失敗 5 分鐘內唔再試，
-         照送冇圖卡片，唔阻播放同歌名更新。開關預設跟 Rich
-         Presence（預設開），用戶可喺設定閂，私隱說明喺設定頁。 */
+      /* 封面上載臨時圖床：Discord 讀唔到本機封面，要將封面
+         上載去臨時圖床拎直圖連結做卡片 large_image，先做到每首
+         歌唔同封面。v1.0.28 修「都係冇圖」：優先俾封面檔路徑
+         Rust 直接讀檔裁切（前端 canvas 讀 asset.localhost 封面
+         冇 crossOrigin 會被污染、toBlob 靜默失敗）；Rust 逐個
+         圖床試（Litterbox → Uguu → tmpfiles），連結驗證真係
+         圖片先用，成功 / 失敗原因寫入診斷，唔再靜默。
+         快取跟封面來源，TTL 跟圖床（tmpfiles 直圖簽名短）；
+         上載失敗 60 秒後可再試，照送冇圖卡片，唔阻播放。 */
       var __discordCoverCache = {};
       var __discordCoverPending = {};
+      var __discordSeq = 0;
+      var __discordLastFrameAt = 0;
+      var __discordLastClearAt = 0;
+      var __discordClearedState = false;
+      var __discordTrailingTimer = null;
+      var __discordForceGen = 0;
+      function nextDiscordSeq(){ return ++__discordSeq; }
+      function discordCoverPathFor(tr){
+        if(!tr) return null;
+        if(tr._pinnedCoverPath) return tr._pinnedCoverPath;
+        if(tr._coverPath) return tr._coverPath;
+        var u = String(tr.cover || "");
+        var m = u.match(/asset\.localhost\/(.+)$/);
+        if(m){
+          try{
+            var path = decodeURIComponent(m[1].split("?")[0]);
+            /* convertFileSrc Windows 路徑可能帶前導斜線 /C:/... */
+            if(/^\/[A-Za-z]:\//.test(path)) path = path.slice(1);
+            return path;
+          }catch(e){ return null; }
+        }
+        return null;
+      }
+      function discordCoverKeyFor(tr){
+        if(!tr) return null;
+        return discordCoverPathFor(tr) || tr.cover || null;
+      }
       function discordCoverUrlFor(tr){
-        if(!discordCoverUploadOn || !discordShowCover || !tr || !tr.cover) return null;
-        var e = __discordCoverCache[tr.cover];
-        if(e && e.url && Date.now() - e.at < 50 * 60 * 1000) return e.url;
+        if(!discordCoverUploadOn || !discordShowCover || !tr) return null;
+        var key = discordCoverKeyFor(tr);
+        if(!key) return null;
+        var e = __discordCoverCache[key];
+        if(e && e.url && Date.now() - e.at < (e.ttlMs || 50 * 60 * 1000)) return e.url;
         return null;
       }
       function ensureDiscordCoverUpload(tr){
-        if(!discordOn || !discordCoverUploadOn || !discordShowCover || !tr || !tr.cover) return;
+        if(!discordOn || !discordCoverUploadOn || !discordShowCover || !tr) return;
         if(!isNativeMode() || !window.MusicPlayerNative || !window.MusicPlayerNative.discordUploadCover) return;
-        var src = tr.cover;
-        var e = __discordCoverCache[src];
-        if(e && Date.now() - e.at < (e.url ? 50 : 5) * 60 * 1000) return;
-        if(__discordCoverPending[src]) return;
-        __discordCoverPending[src] = true;
+        var key = discordCoverKeyFor(tr);
+        if(!key) return;
+        var e = __discordCoverCache[key];
+        if(e && Date.now() - e.at < (e.url ? (e.ttlMs || 50 * 60 * 1000) : 60 * 1000)) return;
+        if(__discordCoverPending[key]) return;
+        __discordCoverPending[key] = true;
+        function done(result, err){
+          __discordCoverPending[key] = false;
+          var url = result && result.url ? String(result.url) : null;
+          __discordCoverCache[key] = {
+            url: url,
+            at: Date.now(),
+            ttlMs: result && result.ttl_secs ? result.ttl_secs * 1000 : 50 * 60 * 1000
+          };
+          if(url){
+            updateDiscordDiagLine("Discord 封面：已上載到 " + (result.host || "圖床") + "，正在送出卡片圖片");
+            if(tracks[current] && discordCoverKeyFor(tracks[current]) === key && !audio.paused) sendDiscordActivity(true);
+          } else {
+            updateDiscordDiagLine("Discord 封面：上載失敗——" + (err && err.message ? err.message : err || "圖床沒有回傳連結") + "（卡片照顯示歌名，60 秒後再試）");
+          }
+        }
+        var coverPath = discordCoverPathFor(tr);
+        if(coverPath){
+          window.MusicPlayerNative.discordUploadCover(coverPath, null)
+            .then(function(r){ done(r, null); })
+            .catch(function(err){ done(null, err); });
+          return;
+        }
+        /* 冇檔路徑（blob 封面）先至行 canvas；crossOrigin 要
+           喺 src 之前 set，否則畫布被污染、toBlob 靜默失敗。 */
         var img = new Image();
+        img.crossOrigin = "anonymous";
         img.onload = function(){
           try{
-            var scale = Math.min(1, 512 / Math.max(img.naturalWidth || 512, img.naturalHeight || 512));
+            var side = Math.min(img.naturalWidth || 512, img.naturalHeight || 512);
             var cv = document.createElement("canvas");
-            cv.width = Math.max(1, Math.round((img.naturalWidth || 512) * scale));
-            cv.height = Math.max(1, Math.round((img.naturalHeight || 512) * scale));
-            cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+            cv.width = 512; cv.height = 512;
+            cv.getContext("2d").drawImage(
+              img,
+              ((img.naturalWidth || side) - side) / 2,
+              ((img.naturalHeight || side) - side) / 2,
+              side, side, 0, 0, 512, 512
+            );
             cv.toBlob(function(blob){
-              if(!blob){ __discordCoverPending[src] = false; __discordCoverCache[src] = { url: null, at: Date.now() }; return; }
+              if(!blob){ done(null, new Error("封面轉圖失敗")); return; }
               blob.arrayBuffer().then(function(buf){
                 var bytes = new Uint8Array(buf), bin = "";
                 for(var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-                return window.MusicPlayerNative.discordUploadCover(btoa(bin));
-              }).then(function(url){
-                __discordCoverPending[src] = false;
-                __discordCoverCache[src] = { url: url || null, at: Date.now() };
-                if(url && tracks[current] && tracks[current].cover === src) sendDiscordActivity(true);
-              }).catch(function(){
-                __discordCoverPending[src] = false;
-                __discordCoverCache[src] = { url: null, at: Date.now() };
-              });
+                return window.MusicPlayerNative.discordUploadCover(null, btoa(bin));
+              }).then(function(r){ done(r, null); })
+                .catch(function(err){ done(null, err); });
             }, "image/jpeg", 0.85);
-          }catch(err){
-            __discordCoverPending[src] = false;
-            __discordCoverCache[src] = { url: null, at: Date.now() };
-          }
+          }catch(err){ done(null, err); }
         };
-        img.onerror = function(){
-          __discordCoverPending[src] = false;
-          __discordCoverCache[src] = { url: null, at: Date.now() };
-        };
-        img.src = src;
+        img.onerror = function(){ done(null, new Error("封面圖片讀不到")); };
+        img.src = tr.cover;
       }
-      function doSendDiscordActivity(force){
+      function doSendDiscordActivity(force, isTrailing){
         if(isMiniWindow) return; /* 迷你視窗唔好清走主視窗 presence */
-        /* v1.0.5：Windows 版經 Rust 原生路徑送 presence（命名管道），
-           前端唔再經 WebSocket。Rust 嗰邊會自己節流（15 秒）同重試
-           連接（Discord 後開，切歌 / 播放 / 暫停嗰陣會自動再連）。 */
         if(isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.updateDiscord){
           var tr = tracks[current];
-          if(!discordOn || !tr){
-            if(!window.__mpDiscordCleared && window.MusicPlayerNative.discordClear) window.MusicPlayerNative.discordClear().catch(function(){});
-            window.__mpDiscordCleared = true;
+          var seq = nextDiscordSeq();
+          /* 暫停且設定不顯示 / 關閉 Rich Presence / 冇歌：
+             直接叫 Rust 清除，唔再經 set_activity 轉一手。
+             清除重試最少隔 16 秒：Discord 對 presence 更新
+             有約 15 秒限速，每 5 秒密密送清除只會食額度，
+             第一次俾丟棄就等限速窗過咗再清。 */
+          if(!discordOn || !tr || (audio.paused && !discordShowPaused)){
+            var nowMs = Date.now();
+            if(__discordClearedState && nowMs - __discordLastClearAt < 16000) return;
+            __discordClearedState = true;
+            __discordLastClearAt = nowMs;
+            __discordLastFrameAt = nowMs;
+            if(window.MusicPlayerNative.discordClear){
+              window.MusicPlayerNative.discordClear(seq).then(function(st){
+                var code = discordStatusText(st);
+                discordConnected = (code === "connected");
+                updateDiscordDiagLine(code === "connected"
+                  ? "Discord：已連接——暫停，活動已清除"
+                  : "Discord：清除活動未成功（" + code + "），16 秒後自動再試");
+              }).catch(function(){});
+            }
             return;
           }
-          window.__mpDiscordCleared = false;
+          __discordClearedState = false;
           var dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : (tr.duration || 0);
+          var coverUrl = discordCoverUrlFor(tr);
+          if(!coverUrl) ensureDiscordCoverUpload(tr);
+          __discordLastFrameAt = Date.now();
           window.MusicPlayerNative.updateDiscord({
             title: tr.title || "", artist: tr.artist || "", album: tr.album || null,
             duration_secs: dur > 0 ? dur : null, position_secs: audio.currentTime || 0, playback_rate: audio.playbackRate || 1,
@@ -12972,14 +13041,30 @@
             line3: discordHideDetails ? null : (discordField($("discordLine3").value, tr) || null),
             show_album_cover: discordShowCover, show_time: discordShowTime,
             large_image_key: discordShowCover ? (($("discordAssetKey") && $("discordAssetKey").value || "").trim() || null) : null,
-            large_image_url: (function(){ var u = discordCoverUrlFor(tr); if(!u) ensureDiscordCoverUpload(tr); return u; })()
-          }, !!force).then(function(st){
+            large_image_url: coverUrl
+          }, !!force, seq).then(function(st){
             var code = discordStatusText(st);
             var was = discordConnected;
             discordConnected = (code === "connected");
             if(discordConnected && !was) updateDiscordConnUI();
-            if(code === "connected") updateDiscordDiagLine("Discord：已連接——正在顯示目前歌曲");
+            if(code === "connected"){
+              updateDiscordDiagLine(coverUrl
+                ? "Discord：已連接——正在顯示目前歌曲（封面連結已送出）"
+                : "Discord：已連接——正在顯示目前歌曲（封面" + (discordCoverUploadOn && discordShowCover ? "上載中或失敗，見封面診斷" : "上載已關閉") + "）");
+            }
           }).catch(function(){});
+          /* Discord presence 約 15 秒限速一次：即時送出之後
+             16 秒再補送最新狀態一次，確保切歌 / 封面連結 /
+             暫停清除俾限速靜默丟棄嗰陣最終都會生效。補送
+             本身唔再排下一次，唔會無限密送。 */
+          if(force && !isTrailing){
+            var gen = ++__discordForceGen;
+            if(__discordTrailingTimer) clearTimeout(__discordTrailingTimer);
+            __discordTrailingTimer = setTimeout(function(){
+              __discordTrailingTimer = null;
+              if(gen === __discordForceGen) doSendDiscordActivity(true, true);
+            }, 16000);
+          }
           return;
         }
         if(!discordConnected || !discordWs || discordWs.readyState !== 1) return;
@@ -12988,11 +13073,10 @@
           discordWs.send(JSON.stringify({ cmd: "SET_ACTIVITY", args: { pid: 0, activity: act || undefined }, nonce: "mp-" + Date.now() }));
         }catch(e){}
       }
-      /* 即時更新：切歌 / 播放 / 暫停 / seek 都會叫 sendDiscordActivity(true)，
-         但同一刻可能連叫幾次（loadTrack + play + loadedmetadata），
-         Discord 對 presence 更新有頻率限制，連續送會俾佢忽略之後
-         嗰啲、卡片停喺舊歌。呢度合併 250ms 內嘅更新，淨送最新
-         狀態一次；暫停清除唔等，即刻送。 */
+      /* 即時更新：切歌 / 播放 / 暫停 / seek 都會叫
+         sendDiscordActivity(true)，但同一刻可能連叫幾次
+         （loadTrack + play + loadedmetadata），合併 250ms
+         內嘅更新淨送最新狀態一次；暫停清除唔等，即刻送。 */
       var __discordSendTimer = null;
       function sendDiscordActivity(force){
         if(isMiniWindow) return;
@@ -13003,12 +13087,20 @@
           doSendDiscordActivity(true);
           return;
         }
-        if(!force){ doSendDiscordActivity(false); return; }
+        if(!force){
+          /* 定時檢查：封面連結過期要重新上載、清除要重試、
+             未連接要重連，先至送；同一張卡唔好每 5 秒重送
+             食 Discord 限速額度。 */
+          var coverUrl = discordCoverUrlFor(tr);
+          if(!coverUrl && discordCoverUploadOn && discordShowCover) ensureDiscordCoverUpload(tr);
+          if(!discordConnected || Date.now() - __discordLastFrameAt > 60000) doSendDiscordActivity(false);
+          return;
+        }
         if(__discordSendTimer) clearTimeout(__discordSendTimer);
         __discordSendTimer = setTimeout(function(){ __discordSendTimer = null; doSendDiscordActivity(true); }, 250);
       }
       $("discordAssetKey").addEventListener("input", function(){ sendDiscordActivity(true); });
-      bindSwitch("swDiscord", true, function(v){ discordOn = v; updateDiscordPreview(); if(!v && discordWs){ try{ discordWs.close(); }catch(e){} } if(!v && isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.discordClear){ window.MusicPlayerNative.discordClear().catch(function(){}); } if(v) sendDiscordActivity(true); });
+      bindSwitch("swDiscord", true, function(v){ discordOn = v; updateDiscordPreview(); if(!v && discordWs){ try{ discordWs.close(); }catch(e){} } if(!v && isNativeMode() && window.MusicPlayerNative && window.MusicPlayerNative.discordClear){ window.MusicPlayerNative.discordClear(nextDiscordSeq()).catch(function(){}); __discordClearedState = true; __discordLastClearAt = Date.now(); } if(v){ __discordClearedState = false; sendDiscordActivity(true); } });
       bindSwitch("swDiscordPaused", false, function(v){ discordShowPaused = v; updateDiscordPreview(); sendDiscordActivity(true); });
       bindSwitch("swDiscordHide", false, function(v){ discordHideDetails = v; updateDiscordPreview(); sendDiscordActivity(true); });
       bindSwitch("swDiscordCover", true, function(v){ discordShowCover = v; updateDiscordPreview(); sendDiscordActivity(true); });

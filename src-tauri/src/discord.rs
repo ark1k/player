@@ -75,6 +75,10 @@ impl<T: Read + Write + Send> IpcStream for T {}
 const BUILTIN_CLIENT_ID: &str = "1581058465831325840";
 
 pub struct DiscordClient {
+    /// 串行化 connect / set / clear：Tauri async command 可以並行，
+    /// 舊版兩個 connect 競態會開兩條管道、互相覆寫 stream，activity
+    /// 可能送去之後被丟棄嗰條連線，暫停清除就清唔到顯示緊嗰張卡。
+    operation_lock: Mutex<()>,
     stream: Mutex<Option<Box<dyn IpcStream>>>,
     client_id: Mutex<String>,
     last_sent_at: Mutex<u64>,
@@ -83,6 +87,20 @@ pub struct DiscordClient {
     last_status: Mutex<DiscordStatus>,
     /// 同上嘅人話原因，例如「Discord 未開啟」。
     last_detail: Mutex<String>,
+    /// 封面上載診斷（圖床 / 失敗原因），同連接狀態一齊顯示。
+    last_cover_detail: Mutex<String>,
+    /// 前端狀態序號：async command 到達次序唔保證，舊嘅播放更新
+    /// 遲過暫停清除到達嗰陣要丟棄，唔好令已清除卡片復活。
+    last_seq: Mutex<u64>,
+    activity_visible: Mutex<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CoverUpload {
+    pub url: String,
+    pub host: String,
+    pub ttl_secs: u64,
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -502,12 +520,16 @@ fn send_and_verify(
 impl DiscordClient {
     pub fn new() -> Self {
         Self {
+            operation_lock: Mutex::new(()),
             stream: Mutex::new(None),
             client_id: Mutex::new(String::new()),
             last_sent_at: Mutex::new(0),
             last_activity_key: Mutex::new(String::new()),
             last_status: Mutex::new(DiscordStatus::DiscordNotRunning),
             last_detail: Mutex::new("未連接".to_string()),
+            last_cover_detail: Mutex::new(String::new()),
+            last_seq: Mutex::new(0),
+            activity_visible: Mutex::new(false),
         }
     }
 
@@ -533,6 +555,25 @@ impl DiscordClient {
         }
     }
 
+    pub fn note_cover(&self, detail: &str) {
+        if let Ok(mut d) = self.last_cover_detail.lock() {
+            *d = detail.to_string();
+        }
+    }
+
+    fn accept_seq(&self, seq: Option<u64>) -> bool {
+        let Some(seq) = seq.filter(|v| *v > 0) else {
+            return true;
+        };
+        if let Ok(mut last) = self.last_seq.lock() {
+            if seq < *last {
+                return false;
+            }
+            *last = seq;
+        }
+        true
+    }
+
     /// 診斷用：最後一次狀態 + 人話原因。
     pub fn status_detail(&self) -> (DiscordStatus, String) {
         let s = self
@@ -545,7 +586,16 @@ impl DiscordClient {
             .lock()
             .map(|d| d.clone())
             .unwrap_or_default();
-        (s, d)
+        let cover = self
+            .last_cover_detail
+            .lock()
+            .map(|d| d.clone())
+            .unwrap_or_default();
+        if cover.is_empty() {
+            (s, d)
+        } else {
+            (s, format!("{}；封面：{}", d, cover))
+        }
     }
 
     /// 嘗試連接本機 Discord。一定要收到 READY 訊框先算連接成功——
@@ -554,6 +604,11 @@ impl DiscordClient {
     /// 逐條管道試握手：第一條開到但唔回 READY（殘留 / 另一版本
     /// Discord）就試下一條，全部失敗先報最後一條嘅原因入診斷。
     pub fn connect(&self) -> DiscordStatus {
+        let _op = self.operation_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.connect_locked()
+    }
+
+    fn connect_locked(&self) -> DiscordStatus {
         let client_id = self.client_id.lock().map(|c| c.clone()).unwrap_or_default();
         let client_id = if client_id.trim().is_empty() {
             BUILTIN_CLIENT_ID.to_string()
@@ -681,16 +736,33 @@ impl DiscordClient {
     /// 未連接時會即時重試連接（切歌 / 播放 / 暫停 / 每 15 秒都會試），
     /// 所以 Discord 後開都唔使重開播放器。
     pub fn set_activity(&self, activity: &Activity, force: bool) -> DiscordStatus {
+        self.set_activity_seq(activity, force, None)
+    }
+
+    pub fn set_activity_seq(
+        &self,
+        activity: &Activity,
+        force: bool,
+        seq: Option<u64>,
+    ) -> DiscordStatus {
+        let _op = self.operation_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.accept_seq(seq) {
+            return self.status_detail().0;
+        }
+        self.set_activity_locked(activity, force)
+    }
+
+    fn set_activity_locked(&self, activity: &Activity, force: bool) -> DiscordStatus {
         let key = format!(
             "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}|{}|{}|{:?}",
             activity.title,
             activity.artist,
             activity.paused,
-            activity
-                .position_secs
-                .filter(|p| p.is_finite())
-                .map(|p| (p / 10.0) as u64)
-                .unwrap_or(0),
+            // 位置唔入 key：timestamps 會自己行，非強制定時更新
+            // 唔應該每 10 秒重送同一張卡，食 Discord 更新額度，
+            // 令之後嘅暫停清除俾限速丟棄。seek / 播放 / 暫停
+            // 都係 force，照即刻送。
+            0u64,
             activity.album, activity.line1, activity.line2, activity.line3,
             activity.status_text.as_deref().unwrap_or(""),
             activity.show_time,
@@ -716,8 +788,10 @@ impl DiscordClient {
                 .lock()
                 .map(|k| k.clone())
                 .unwrap_or_default();
-            // 非強制更新：同一活動 15 秒內不重送。
-            if !force && last_key == key && now_secs().saturating_sub(last) < 15 {
+            // 非強制更新：同一活動不重送（force 事件同前端
+            // 16 秒後備重送會處理俾限速丟棄嘅更新）。
+            let _ = last;
+            if !force && last_key == key {
                 return if self.is_connected() {
                     DiscordStatus::Connected
                 } else {
@@ -726,7 +800,7 @@ impl DiscordClient {
             }
         }
         if !self.is_connected() {
-            let st = self.connect();
+            let st = self.connect_locked();
             if st != DiscordStatus::Connected {
                 return st;
             }
@@ -813,9 +887,11 @@ impl DiscordClient {
                     .as_deref()
                     .map(|u| u.trim())
                     .filter(|u| {
-                        u.len() <= 256
+                        u.len() <= 512
                             && (u.starts_with("https://litter.catbox.moe/")
-                                || u.starts_with("https://tmpfiles.org/dl/"))
+                                || u.starts_with("https://tmpfiles.org/dl/")
+                                || u.starts_with("https://uguu.se/")
+                                || u.starts_with("https://a.uguu.se/"))
                             && u.chars().all(|c| !c.is_whitespace() && c != '"' && c != '<' && c != '>')
                     })
                 {
@@ -851,7 +927,7 @@ impl DiscordClient {
         }
         if activity.paused && !activity.show_when_paused {
             // 設定為暫停時不顯示：清除活動。
-            return self.clear_activity();
+            return self.clear_activity_locked();
         }
         // Discord details/state 上限 128 字元，超長成個 presence 會俾丟棄。
         for field in ["details", "state"] {
@@ -871,11 +947,11 @@ impl DiscordClient {
             if !drain_responses(stream.as_mut()) {
                 *guard = None;
                 drop(guard);
-                let st = self.connect();
+                let st = self.connect_locked();
                 if st != DiscordStatus::Connected {
                     return st;
                 }
-                return self.set_activity(activity, true);
+                return self.set_activity_locked(activity, true);
             }
             // 送出並驗證回應。俾 Discord 拒絕（例如 Asset Key 未
             // 上載、timestamps 唔啱）嗰陣，剝走 assets / timestamps
@@ -960,6 +1036,9 @@ impl DiscordClient {
                     if let Ok(mut k) = self.last_activity_key.lock() {
                         *k = key;
                     }
+                    if let Ok(mut v) = self.activity_visible.lock() {
+                        *v = true;
+                    }
                     let st = DiscordStatus::Connected;
                     if stripped_note.is_empty() {
                         self.note(st.clone(), "已連接 Discord，正在顯示目前歌曲");
@@ -989,13 +1068,28 @@ impl DiscordClient {
     }
 
     pub fn clear_activity(&self) -> DiscordStatus {
+        self.clear_activity_seq(None)
+    }
+
+    pub fn clear_activity_seq(&self, seq: Option<u64>) -> DiscordStatus {
+        let _op = self.operation_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.accept_seq(seq) {
+            return self.status_detail().0;
+        }
+        self.clear_activity_locked()
+    }
+
+    fn clear_activity_locked(&self) -> DiscordStatus {
         if let Ok(mut k) = self.last_activity_key.lock() { k.clear(); }
-        if let Ok(mut t) = self.last_sent_at.lock() { *t = 0; }
-        let payload = json!({
-        "cmd": "SET_ACTIVITY",
-        "args": { "pid": std::process::id(), "activity": null},
-        "nonce": nonce(),
-        });
+        // 未連接但之前送過卡：先重連再清除，唔好直接當冇事。
+        if !self.is_connected()
+            && self.activity_visible.lock().map(|v| *v).unwrap_or(false)
+        {
+            let st = self.connect_locked();
+            if st != DiscordStatus::Connected {
+                return st;
+            }
+        }
         let mut guard = match self.stream.lock() {
             Ok(g) => g,
             Err(_) => return DiscordStatus::Error("discord lock poisoned".into()),
@@ -1004,14 +1098,25 @@ impl DiscordClient {
             if !drain_responses(stream.as_mut()) {
                 *guard = None;
                 drop(guard);
-                self.note(DiscordStatus::DiscordNotRunning, "Discord 管道已斷開");
+                self.note(DiscordStatus::DiscordNotRunning, "Discord 管道已斷開，活動會隨連接斷開清除");
+                if let Ok(mut v) = self.activity_visible.lock() { *v = false; }
                 return DiscordStatus::DiscordNotRunning;
             }
-            match write_frame(stream.as_mut(), 1, &payload) {
-                Ok(()) => {
+            // 同 set 一樣讀回應驗證：舊版淨寫唔讀，Discord 拒絕 /
+            // 限速丟棄都扮成功，診斷完全睇唔到。
+            match send_and_verify(stream.as_mut(), &serde_json::Value::Null) {
+                Ok(None) => {
+                    if let Ok(mut t) = self.last_sent_at.lock() { *t = now_secs(); }
+                    if let Ok(mut v) = self.activity_visible.lock() { *v = false; }
                     let st = DiscordStatus::Connected;
                     drop(guard);
-                    self.note(st.clone(), "已連接 Discord（活動已清除）");
+                    self.note(st.clone(), "已連接 Discord（暫停，活動已清除）");
+                    st
+                }
+                Ok(Some(msg)) => {
+                    let st = DiscordStatus::Error(msg.clone());
+                    drop(guard);
+                    self.note(st.clone(), &format!("清除活動被 Discord 拒絕：{}", msg));
                     st
                 }
                 Err(e) => {
@@ -1023,26 +1128,76 @@ impl DiscordClient {
                 }
             }
         } else {
+            if let Ok(mut v) = self.activity_visible.lock() { *v = false; }
             DiscordStatus::DiscordNotRunning
         }
     }
 }
 
-/// 將封面 JPEG（base64）上載去臨時圖床 Litterbox，連結約 1 小時
-/// 後失效，俾 Discord 卡片用外部圖片連結顯示每首歌嘅封面。
-/// 淨係上載前端縮好嘅封面圖，唔上載歌曲或任何其他資料；
-/// 失敗就回 Err，前端照送冇圖卡片，唔影響播放。
-pub fn upload_cover_jpeg(base64: &str) -> Result<String, String> {
+/// 封面上載臨時圖床，俾 Discord 卡片用外部圖片連結顯示每首歌
+/// 封面。v1.0.28 修「都係冇圖」三個根因：
+/// 1) 前端 canvas 讀 asset.localhost 封面冇 crossOrigin，畫布
+///    被污染、toBlob 靜默失敗——而家優先由 Rust 直接讀封面檔，
+///    中心裁正方形、縮 512px、轉 JPEG，唔經 canvas。
+/// 2) Litterbox 連接錯誤（逾時 / 重置）舊版直接 return，寫明
+///    嘅 tmpfiles 後備根本行唔到——而家逐個圖床試，任何錯誤
+///    都去下一個。
+/// 3) tmpfiles 回傳嘅係檢視頁，舊版自己砌 /dl/ 連結其實會
+///    302 返檢視頁 HTML，Discord 讀唔到圖——而家去檢視頁攞
+///    真正直圖連結，兼且每個候選連結都要驗證回傳真係圖片
+///    （content-type image/*）先至交俾 Discord。
+/// 淨係上載封面圖，唔上載歌曲或任何其他資料；全部圖床失敗
+/// 就回 Err（寫明每個原因入診斷），前端照送冇圖卡片。
+pub fn upload_cover_from_path(path: &str) -> Result<CoverUpload, String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("封面檔讀不到：{}", e))?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > 32 * 1024 * 1024 {
+        return Err("封面檔大小不合規格".into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("封面檔讀不到：{}", e))?;
+    let jpeg = cover_to_square_jpeg(&bytes)?;
+    upload_cover_bytes(&jpeg)
+}
+
+pub fn upload_cover_jpeg(base64: &str) -> Result<CoverUpload, String> {
     let bytes = decode_base64(base64).ok_or("封面資料格式錯誤")?;
-    if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+    if bytes.is_empty() || bytes.len() > 8 * 1024 * 1024 {
         return Err("封面圖大小不合規格".into());
     }
-    if !bytes.starts_with(&[0xFF, 0xD8]) {
-        return Err("封面圖不是 JPEG".into());
+    let jpeg = cover_to_square_jpeg(&bytes)?;
+    upload_cover_bytes(&jpeg)
+}
+
+/// 中心裁正方形 + 縮至 512×512 + JPEG：Discord 外部圖片要求
+/// 尺寸合規，非正方形封面有機會俾佢丟棄，統一正方形最穩。
+fn cover_to_square_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let img = image::load_from_memory(bytes).map_err(|e| format!("封面圖解碼失敗：{}", e))?;
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        return Err("封面圖尺寸不合規格".into());
     }
+    let side = w.min(h);
+    let cropped = img.crop_imm((w - side) / 2, (h - side) / 2, side, side);
+    let resized = cropped.resize_exact(512, 512, image::imageops::FilterType::Triangle);
+    let mut out = std::io::Cursor::new(Vec::new());
+    resized
+        .to_rgb8()
+        .write_to(&mut out, image::ImageFormat::Jpeg)
+        .map_err(|e| format!("封面圖轉 JPEG 失敗：{}", e))?;
+    Ok(out.into_inner())
+}
+
+fn upload_agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+}
+
+const COVER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MusicPlayer/1.0";
+
+fn multipart_body(fields: &[(&str, &str)], file_field: &str, bytes: &[u8]) -> (String, Vec<u8>) {
     let boundary = format!("----MusicPlayerCover{}", nonce());
     let mut body: Vec<u8> = Vec::with_capacity(bytes.len() + 512);
-    let field = |body: &mut Vec<u8>, name: &str, value: &str| {
+    for (name, value) in fields {
         body.extend_from_slice(
             format!(
                 "--{}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n{}\r\n",
@@ -1050,85 +1205,196 @@ pub fn upload_cover_jpeg(base64: &str) -> Result<String, String> {
             )
             .as_bytes(),
         );
-    };
-    field(&mut body, "reqtype", "fileupload");
-    field(&mut body, "time", "1h");
-    body.extend_from_slice(
-        format!(
-            "--{}\r\nContent-Disposition: form-data; name=\"fileToUpload\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n",
-            boundary
-        )
-        .as_bytes(),
-    );
-    body.extend_from_slice(&bytes);
-    body.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(20))
-        .build();
-    let resp = agent
-        .post("https://litterbox.catbox.moe/resources/internals/api.php")
-        .set(
-            "Content-Type",
-            &format!("multipart/form-data; boundary={}", boundary),
-        )
-        .set("User-Agent", "MusicPlayer/1.0")
-        .send_bytes(&body)
-        .map_err(|e| format!("封面上載失敗：{}", e))?;
-    let text = resp
-        .into_string()
-        .map_err(|e| format!("封面上載回應讀取失敗：{}", e))?;
-    let url = text.trim().to_string();
-    if url.starts_with("https://litter.catbox.moe/") && url.len() <= 256 {
-        return Ok(url);
     }
-    // Litterbox 連唔到（部分網絡會擋）就改用 tmpfiles 後備，
-    // 同樣係臨時圖床、約 1 小時失效，唔用永久圖床。
-    upload_cover_tmpfiles(&bytes)
-}
-
-fn upload_cover_tmpfiles(bytes: &[u8]) -> Result<String, String> {
-    let boundary = format!("----MusicPlayerCover{}", nonce());
-    let mut body: Vec<u8> = Vec::with_capacity(bytes.len() + 256);
     body.extend_from_slice(
         format!(
-            "--{}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n",
-            boundary
+            "--{}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n",
+            boundary, file_field
         )
         .as_bytes(),
     );
     body.extend_from_slice(bytes);
     body.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(20))
-        .build();
-    let resp = agent
-        .post("https://tmpfiles.org/api/v1/upload")
+    (boundary, body)
+}
+
+fn post_multipart(
+    url: &str,
+    fields: &[(&str, &str)],
+    file_field: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
+    let (boundary, body) = multipart_body(fields, file_field, bytes);
+    let resp = upload_agent()
+        .post(url)
         .set(
             "Content-Type",
             &format!("multipart/form-data; boundary={}", boundary),
         )
-        .set("User-Agent", "MusicPlayer/1.0")
+        .set("User-Agent", COVER_UA)
         .send_bytes(&body)
-        .map_err(|e| format!("封面上載失敗：{}", e))?;
-    let text = resp
-        .into_string()
-        .map_err(|e| format!("封面上載回應讀取失敗：{}", e))?;
+        .map_err(|e| e.to_string())?;
+    resp.into_string().map_err(|e| e.to_string())
+}
+
+/// 驗證候選連結真係回傳圖片，唔係檢視頁 HTML / 錯誤頁。
+/// Discord 讀唔到圖嗰陣只會顯示「?」，唔會報錯，所以送出
+/// 之前自己驗一次，唔合格就試下一個圖床。
+fn verify_image_url(url: &str) -> Result<(), String> {
+    let resp = upload_agent()
+        .get(url)
+        .set("User-Agent", COVER_UA)
+        .set("Range", "bytes=0-2047")
+        .call()
+        .map_err(|e| e.to_string())?;
+    let ct = resp
+        .header("content-type")
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ct.starts_with("image/") {
+        Ok(())
+    } else {
+        Err(format!("連結回傳的不是圖片（content-type: {}）", ct))
+    }
+}
+
+fn upload_cover_bytes(bytes: &[u8]) -> Result<CoverUpload, String> {
+    let mut errors: Vec<String> = Vec::new();
+
+    // 1) Litterbox：1 小時失效，直圖連結。
+    match post_multipart(
+        "https://litterbox.catbox.moe/resources/internals/api.php",
+        &[("reqtype", "fileupload"), ("time", "1h")],
+        "fileToUpload",
+        bytes,
+    ) {
+        Ok(text) => {
+            let url = text.trim().to_string();
+            if url.starts_with("https://litter.catbox.moe/") && url.len() <= 256 {
+                match verify_image_url(&url) {
+                    Ok(()) => {
+                        return Ok(CoverUpload {
+                            url,
+                            host: "Litterbox".into(),
+                            ttl_secs: 50 * 60,
+                            detail: "已上載到 Litterbox 並驗證為圖片連結".into(),
+                        })
+                    }
+                    Err(e) => errors.push(format!("Litterbox 連結驗證失敗：{}", e)),
+                }
+            } else {
+                errors.push(format!(
+                    "Litterbox 沒有回傳有效連結（{}）",
+                    text.trim().chars().take(80).collect::<String>()
+                ));
+            }
+        }
+        Err(e) => errors.push(format!("Litterbox 上載失敗：{}", e)),
+    }
+
+    // 2) Uguu：約 3 小時失效，直圖連結。
+    match post_multipart(
+        "https://uguu.se/upload?output=text",
+        &[],
+        "files[]",
+        bytes,
+    ) {
+        Ok(text) => {
+            let url = text
+                .lines()
+                .map(|l| l.trim())
+                .find(|l| l.starts_with("https://"))
+                .unwrap_or("")
+                .to_string();
+            if (url.starts_with("https://uguu.se/") || url.starts_with("https://a.uguu.se/"))
+                && url.len() <= 512
+            {
+                match verify_image_url(&url) {
+                    Ok(()) => {
+                        return Ok(CoverUpload {
+                            url,
+                            host: "Uguu".into(),
+                            ttl_secs: 50 * 60,
+                            detail: "已上載到 Uguu 並驗證為圖片連結".into(),
+                        })
+                    }
+                    Err(e) => errors.push(format!("Uguu 連結驗證失敗：{}", e)),
+                }
+            } else {
+                errors.push(format!(
+                    "Uguu 沒有回傳有效連結（{}）",
+                    text.trim().chars().take(80).collect::<String>()
+                ));
+            }
+        }
+        Err(e) => errors.push(format!("Uguu 上載失敗：{}", e)),
+    }
+
+    // 3) tmpfiles：回傳檢視頁，要入頁攞帶簽名嘅直圖連結
+    //    （簽名約 5 分鐘有效，Discord 即時抓圖做代理；
+    //    前端快取只留 4 分鐘，仲播緊會重新上載換連結）。
+    match upload_cover_tmpfiles(bytes) {
+        Ok(url) => match verify_image_url(&url) {
+            Ok(()) => {
+                return Ok(CoverUpload {
+                    url,
+                    host: "tmpfiles".into(),
+                    ttl_secs: 4 * 60,
+                    detail: "已上載到 tmpfiles 並驗證為圖片連結".into(),
+                })
+            }
+            Err(e) => errors.push(format!("tmpfiles 連結驗證失敗：{}", e)),
+        },
+        Err(e) => errors.push(format!("tmpfiles 上載失敗：{}", e)),
+    }
+
+    Err(errors.join("；"))
+}
+
+fn upload_cover_tmpfiles(bytes: &[u8]) -> Result<String, String> {
+    let text = post_multipart(
+        "https://tmpfiles.org/api/v1/upload",
+        &[],
+        "file",
+        bytes,
+    )?;
     let v: serde_json::Value =
         serde_json::from_str(&text).map_err(|_| "圖床沒有回傳有效連結".to_string())?;
-    let url = v
+    let view_url = v
         .get("data")
         .and_then(|d| d.get("url"))
         .and_then(|u| u.as_str())
         .unwrap_or("")
         .trim()
         .to_string();
-    // 回傳係檢視頁連結，要轉做直連先至俾 Discord 讀到圖片本身。
-    if let Some(rest) = url.strip_prefix("https://tmpfiles.org/") {
-        if !rest.is_empty() && rest.len() <= 200 && !rest.contains(char::is_whitespace) {
-            return Ok(format!("https://tmpfiles.org/dl/{}", rest));
-        }
+    if !view_url.starts_with("https://tmpfiles.org/") || view_url.len() > 256 {
+        return Err("圖床沒有回傳有效連結".into());
     }
-    Err("圖床沒有回傳有效連結".into())
+    // 檢視頁入面有帶簽名嘅 /dl/<expiry>.<hash>/... 直圖連結；
+    // 自己砌 /dl/<id>/<file> 只會 302 返檢視頁，唔係圖。
+    let html = upload_agent()
+        .get(&view_url)
+        .set("User-Agent", COVER_UA)
+        .call()
+        .map_err(|e| e.to_string())?
+        .into_string()
+        .map_err(|e| e.to_string())?;
+    let marker = "https://tmpfiles.org/dl/";
+    let mut search_from = 0usize;
+    while let Some(pos) = html[search_from..].find(marker) {
+        let start = search_from + pos;
+        let rest = &html[start..];
+        let end = rest
+            .find(|c: char| c == '"' || c == '\'' || c == '<' || c.is_whitespace())
+            .unwrap_or(rest.len());
+        let candidate = rest[..end].replace("&amp;", "&");
+        // 直圖連結格式 /dl/<expiry>.<hash>/<id>/<file>，至少三段。
+        if candidate.matches('/').count() >= 6 && candidate.len() <= 512 {
+            return Ok(candidate);
+        }
+        search_from = start + marker.len();
+    }
+    Err("檢視頁找不到直圖連結".into())
 }
 
 fn decode_base64(input: &str) -> Option<Vec<u8>> {

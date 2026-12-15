@@ -81,8 +81,8 @@
   }
 
   // Discord 活動更新（由前端播放狀態改變時呼叫；背景時 Rust 會節流至 15 秒）。
-  function updateDiscord(activity, force) {
-    return invoke('discord_set_activity_cmd', { activity: activity, force: !!force })
+  function updateDiscord(activity, force, seq) {
+    return invoke('discord_set_activity_cmd', { activity: activity, force: !!force, seq: seq || null })
       .catch(function () { return { status: 'discord_not_running' }; });
   }
 
@@ -130,8 +130,8 @@
     loadSettings: function () { return invoke('load_settings_cmd'); },
     discordConnect: function (clientId) { return invoke('discord_connect_cmd', { clientId: clientId }); },
     discordStatus: function () { return invoke('discord_status_cmd'); },
-    discordClear: function () { return invoke('discord_clear_cmd'); },
-    discordUploadCover: function (base64) { return invoke('discord_upload_cover_cmd', { base64: base64 }); },
+    discordClear: function (seq) { return invoke('discord_clear_cmd', { seq: seq || null }); },
+    discordUploadCover: function (coverPath, base64) { return invoke('discord_upload_cover_cmd', { coverPath: coverPath || null, base64: base64 || null }); },
     // 自訂背景圖：data URL → Rust 複製到 %APPDATA%/Music Player/backgrounds/ 永久儲存。
     saveBackgroundImage: function (dataUrl) { return invoke('save_background_image_cmd', { dataUrl: dataUrl }); },
     savePlaylistCover: function (id, dataUrl) { return invoke('save_playlist_cover_cmd', { playlistId: id, dataUrl: dataUrl }); },

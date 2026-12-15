@@ -20,7 +20,7 @@ mod smtc;
 mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
-use discord::{Activity, DiscordClient, DiscordStatus};
+use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
 use library::{is_deduped_cover_path, list_folder_images, prune_cover_cache, read_track_meta, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
@@ -864,23 +864,49 @@ fn discord_connect_cmd(client_id: String, state: State<AppState>) -> Result<Disc
 }
 
 #[tauri::command(async)]
-fn discord_set_activity_cmd(activity: Activity, force: bool, state: State<AppState>) -> Result<DiscordStatus, String> {
-    // 背景節流在 discord.rs 內再守一次（15 秒），此處不再重送。
+fn discord_set_activity_cmd(
+    activity: Activity,
+    force: bool,
+    seq: Option<u64>,
+    state: State<AppState>,
+) -> Result<DiscordStatus, String> {
+    // 背景節流在 discord.rs 內再守一次，此處不再重送。
     let _ = state.perf.discord_throttle_secs();
-    Ok(state.discord.set_activity(&activity, force))
+    Ok(state.discord.set_activity_seq(&activity, force, seq))
 }
 
-/// 封面上載臨時圖床（約 1 小時失效），回傳 Discord 卡片用嘅圖片連結。
+/// 封面上載臨時圖床，回傳 Discord 卡片用嘅圖片連結。
+/// 優先俾封面檔路徑，Rust 直接讀檔裁切縮圖，唔經前端 canvas
+/// （asset 封面冇 CORS 標記嗰陣 canvas 會被污染、靜默失敗）；
+/// 冇路徑（blob 封面）先至用 base64。結果 / 失敗原因寫入
+/// Discord 診斷，唔再靜默冇圖。
 #[tauri::command(async)]
-async fn discord_upload_cover_cmd(base64: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || discord::upload_cover_jpeg(&base64))
-        .await
-        .map_err(|e| e.to_string())?
+async fn discord_upload_cover_cmd(
+    cover_path: Option<String>,
+    base64: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<CoverUpload, String> {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        if let Some(path) = cover_path.filter(|p| !p.trim().is_empty()) {
+            discord::upload_cover_from_path(&path)
+        } else if let Some(b64) = base64.filter(|b| !b.is_empty()) {
+            discord::upload_cover_jpeg(&b64)
+        } else {
+            Err("沒有封面可上載".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    match &result {
+        Ok(up) => state.discord.note_cover(&up.detail),
+        Err(e) => state.discord.note_cover(&format!("上載失敗：{}", e)),
+    }
+    result
 }
 
-#[tauri::command]
-fn discord_clear_cmd(state: State<AppState>) -> Result<DiscordStatus, String> {
-    Ok(state.discord.clear_activity())
+#[tauri::command(async)]
+fn discord_clear_cmd(seq: Option<u64>, state: State<AppState>) -> Result<DiscordStatus, String> {
+    Ok(state.discord.clear_activity_seq(seq))
 }
 
 #[tauri::command]
