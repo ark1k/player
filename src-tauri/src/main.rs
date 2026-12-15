@@ -870,7 +870,7 @@ fn discord_set_activity_cmd(
     seq: Option<u64>,
     state: State<AppState>,
 ) -> Result<DiscordStatus, String> {
-    // 背景節流在 discord.rs 內再守一次，此處不再重送。
+    // 切歌 / 暫停 / 續播即時送出，背景模式唔節流 Discord。
     let _ = state.perf.discord_throttle_secs();
     Ok(state.discord.set_activity_seq(&activity, force, seq))
 }
@@ -1409,7 +1409,9 @@ fn main() {
                     }
                 });
             }
-            audio_devices::start_audio_session_identity_thread();
+            audio_devices::start_audio_session_identity_thread(
+                app.state::<AppState>().perf.background.clone(),
+            );
             // ---- 系統匣 ----
             let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
             let show = MenuItem::with_id(app, "show", "顯示播放器", true, None::<&str>)?;

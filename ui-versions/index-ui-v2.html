@@ -827,7 +827,7 @@
          anchoring，歸零先至企得穩（主清單 .main-col 一早已經咁做）。
          純文字歌詞亦唔使同步歌詞嗰 34vh 頂 padding（嗰個係俾
          第一句置中用），由最頂開始顯示。 */
-      .lyric-box{overscroll-behavior:contain;overflow-anchor:none}
+      .lyric-box{overscroll-behavior:contain;overflow-anchor:none;will-change:scroll-position}
       .lyric-box.plain{padding-top:24px}
       .np-body:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
       .np-body:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
@@ -858,6 +858,21 @@
       /* 全屏播放頁開緊嗰陣，背後主畫面鎖住唔可以捲動：滾輪只會捲
          全屏頁自己嘅內容（例如歌詞），唔會郁到背後嘅歌單。 */
       body.np-open{overflow:hidden}
+      /* v1.0.30 效能：全屏頁滑入完成（.np-settled）之後，背後主畫面
+         完全俾不透明全屏頁遮住——成個主畫面連背景層 visibility
+         hidden，唔再合成、唔再跑清單 EQ 動畫同 backdrop blur；
+         捲動位置照保留，收起嗰陣先還原再滑落。背景漂移全屏
+         開住期間暫停，唔好喺遮住嗰陣照郁。 */
+      body.np-open #bgLayer{animation-play-state:paused}
+      body.np-settled .app,body.np-settled #panelFrame,body.np-settled #bgLayer,body.np-settled #bgVeil{visibility:hidden}
+      /* 背景／最小化／隱藏（html.mp-hidden，見 visibilitychange）：
+         只保留播歌、佇列、Discord、SMTC——動畫暫停、過渡即停、
+         backdrop blur 同即時模糊全部卸走，唔佔 GPU；還原即刻
+         還原樣式同同步畫面。 */
+      html.mp-hidden *,html.mp-hidden *::before,html.mp-hidden *::after{animation-play-state:paused !important;transition:none !important}
+      html.mp-hidden #playerBar,html.mp-hidden #panelFrame,html.mp-hidden .sidebar,html.mp-hidden .card{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+      html.mp-hidden #npBg.live{filter:none}
+      html.mp-hidden .app,html.mp-hidden #panelFrame,html.mp-hidden #bgLayer,html.mp-hidden #bgVeil{visibility:hidden}
       /* 任何彈窗開緊嗰陣，背後主畫面同樣鎖住：滾輪只會捲彈窗自己
          嘅內容，唔會郁到後面（設定 / 加入清單 / 歌詞編輯器 /
          播放裝置都係同一把鎖，見 lockBgScroll / unlockBgScroll；
@@ -1144,11 +1159,16 @@
         display:none;flex-direction:column;overflow:hidden;
         transform:translateY(103%);
         transition:transform .55s var(--ease-out);
-        will-change:transform;
       }
       #nowOverlay.displayed{display:flex}
       #nowOverlay.open{transform:translateY(0)}
-      #npBg{position:absolute;inset:-40px;z-index:-2;background-size:cover;background-position:center;filter:blur(46px) saturate(1.35);transform:scale(1.12);opacity:.85;background-image:linear-gradient(155deg,#241047,#120826)}
+      /* v1.0.30 效能：全屏背景預先喺 canvas 縮細模糊（見 setNpBg），
+         唔再用原圖加全視窗 filter:blur(46px) 即時模糊——嗰層又大
+         又要 GPU 每幀合成，歌詞捲動嗰陣最食資源。預模糊圖本身
+         已經軟晒，唔使 inset 負邊同 scale 遮邊。canvas 被污染
+         嗰陣先退返 .live 即時模糊（舊行為）。 */
+      #npBg{position:absolute;inset:0;z-index:-2;background-size:cover;background-position:center;opacity:.85;background-image:linear-gradient(155deg,#241047,#120826)}
+      #npBg.live{inset:-40px;filter:blur(46px) saturate(1.35) brightness(.8);transform:scale(1.12)}
       #npVeil{position:absolute;inset:0;z-index:-1;background:rgba(5,3,16,.68)}
       body.light #npVeil{background:rgba(255,255,255,.45)}
       body.light #nowOverlay{background:#f2eef8}
@@ -1403,8 +1423,7 @@
       body.mat-acrylic{--surface:rgba(24,18,46,.42)}
       body.light.mat-mica{--surface:rgba(255,255,255,.85)}
       body.light.mat-acrylic{--surface:rgba(255,255,255,.5)}
-      #npBg{filter:blur(46px) saturate(1.35) brightness(.8)}
-      body.no-dim-cover #npBg{filter:blur(46px) saturate(1.35) brightness(1.05)}
+      body.no-dim-cover #npBg.live{filter:blur(46px) saturate(1.35) brightness(1.05)}
       @media (max-width:760px){
         /* v1.0.24：窄窗高度跟 modal 容器（已扣底部播放器），唔再用
            95vh 溢出落播放器；選單最多佔四成高自己捲，內容區保底。 */
@@ -1999,9 +2018,10 @@
             <div class="set-pane" id="pane-changelog">
               <div class="set-subhead">更新日誌</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.30</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>全螢幕歌詞與背景播放效能：全螢幕模糊背景改為預先渲染的縮小模糊圖，不再即時模糊全視窗；全螢幕開啟後背後主畫面停止合成與動畫。視窗最小化、隱藏或收起時只保留播放、切歌佇列、Discord 狀態與系統媒體控制，停止畫面動畫、頻譜、歌詞光暈與捲動、模糊效果及進度畫面更新，診斷與預覽輪詢一併停止，大封面改用縮圖釋放解碼記憶體；Discord 切歌、暫停與續播仍即時更新，不受背景計時器節流影響，還原視窗時畫面即刻同步。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>隨機播放開啟全部循環時，會沿目前這一輪的隨機次序循環播放：播完本輪回到本輪開頭，按相同次序重播，不會重新洗牌，也不會回到原本歌單次序。中途開啟全部循環亦一樣，預先生成的下一輪隨機佇列會被捨棄，目前歌曲與播放位置不受影響；關閉循環後恢復持續隨機播放，接近播完時再生成新一輪。「接下來播放」會顯示本輪的循環次序。</li></ul></div></div></div>
               <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.29</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>Discord Rich Presence 預設開啟、「暫停時顯示」預設關閉：暫停歌曲時卡片會即時消失；已儲存的開關選擇不受影響。「Discord 卡」第 3 行設定移至第 1、2 行旁邊，不再隔著封面與徽章設定。</li><li>「設定 → Discord → 圖片 Asset Key」預設填入內置 Discord 應用程式的圖片：歌曲封面未上載完成、沒有封面或關閉封面上載時，卡片會顯示該固定圖片，不再只顯示預設圖；已儲存的 Asset Key 不受影響，留空可不送固定圖片。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>「設定 → Discord → 應用程式名稱」現在會真正套用到 Discord 卡片頂行：輸入名稱後即時送出並顯示自訂名稱；留空則顯示 Discord 應用程式的註冊名稱。如 Discord 拒絕自訂名稱，卡片會改回註冊名稱照常顯示歌曲，原因會寫入診斷。</li></ul></div></div></div>
               <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.28</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>Discord 卡片封面修復：封面改由程式直接讀取檔案、裁成正方形縮圖後上載，不再經畫布轉圖而靜默失敗；圖床會依序嘗試 Litterbox、Uguu 與 tmpfiles，任何一個連接失敗都會改用下一個，圖片連結會先驗證為真正的圖片才交給 Discord。上載成功或失敗的原因會顯示在「設定 → 診斷 → Discord 連接」。</li><li>暫停歌曲時 Discord 卡片會即時清除：清除指令改為直接送出並讀取 Discord 回應驗證，更新次序亦會核對，舊的播放更新不會令已清除的卡片重新出現；如清除被 Discord 更新限速丟棄，會在限速時間過後自動再清除。定時更新不再重複送出同一張卡片，避免佔用 Discord 更新額度。</li></ul></div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.27</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>系統媒體工作階段（SMTC）資料更完整：未揀歌時不掛空工作階段，播放時先寫齊歌名、歌手、專輯、封面與進度才送出播放狀態，外部程式較易偵測到目前播放的歌曲；診斷頁會顯示最近送出的工作階段內容。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>收起或展開左邊播放清單欄恢復平滑動畫：側欄與主畫面會一齊伸縮，右邊的格式、時長與按鈕同時不再震動（兩個介面版本相同）。</li><li>Discord 播放狀態即時更新：切歌、暫停、繼續播放與跳轉進度時會立即送出新狀態，不再等下一次定時更新；暫停且設定為不顯示時會即時清除卡片。時間戳只在歌曲長度有效時送出，不再停留在 0:00。</li><li>「設定 → Discord」新增「圖片 Asset Key」：填入已上載到 Discord 應用程式的圖片 Key 後卡片會顯示該圖片；留空不送圖片。卡片顯示「?」代表該 Discord 應用程式未設定 App Icon，需在 Discord 開發者頁面上載。</li><li>Discord 卡片可顯示目前歌曲的專輯封面：切換歌曲時封面會縮小並上載到臨時圖床（連結約 1 小時後失效），每首歌曲顯示自己的封面；可在「設定 → Discord → 上載封面到圖床」關閉，私隱說明見該設定。Client ID 留空會使用內置 Discord 應用程式，無需自行建立；填入自己的 Client ID 可覆寫，且不會明文顯示。</li><li>Discord 進度與播放狀態同步：暫停時卡片計時即時停止（設定為暫停不顯示時即時清除），繼續播放時由暫停位置重新計時；播放速度不是 1× 時進度條按實際速度計算；播放到清單結尾自動停止或重播目前歌曲時，卡片亦會即時同步。</li><li>Discord 卡片改為歌名、歌手、專輯分行顯示：專輯名稱獨立顯示在歌手下方，不再與歌手併在同一行；未填圖片 Asset Key 時亦會送出專輯名稱，卡片圖片仍只能使用已上載到 Discord 應用程式的圖片。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.27</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>系統媒體工作階段（SMTC）資料更完整：未揀歌時不掛空工作階段，播放時先寫齊歌名、歌手、專輯、封面與進度才送出播放狀態，外部程式較易偵測到目前播放的歌曲；診斷頁會顯示最近送出的工作階段內容。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>收起或展開左邊播放清單欄恢復平滑動畫：側欄與主畫面會一齊伸縮，右邊的格式、時長與按鈕同時不再震動（兩個介面版本相同）。</li><li>Discord 播放狀態即時更新：切歌、暫停、繼續播放與跳轉進度時會立即送出新狀態，不再等下一次定時更新；暫停且設定為不顯示時會即時清除卡片。時間戳只在歌曲長度有效時送出，不再停留在 0:00。</li><li>「設定 → Discord」新增「圖片 Asset Key」：填入已上載到 Discord 應用程式的圖片 Key 後卡片會顯示該圖片；留空不送圖片。卡片顯示「?」代表該 Discord 應用程式未設定 App Icon，需在 Discord 開發者頁面上載。</li><li>Discord 卡片可顯示目前歌曲的專輯封面：切換歌曲時封面會縮小並上載到臨時圖床（連結約 1 小時後失效），每首歌曲顯示自己的封面；可在「設定 → Discord → 上載封面到圖床」關閉，私隱說明見該設定。Client ID 留空會使用內置 Discord 應用程式，無需自行建立；填入自己的 Client ID 可覆寫，且不會明文顯示。</li><li>Discord 進度與播放狀態同步：暫停時卡片計時即時停止（設定為暫停不顯示時即時清除），繼續播放時由暫停位置重新計時；播放速度不是 1× 時進度條按實際速度計算；播放到清單結尾自動停止或重播目前歌曲時，卡片亦會即時同步。</li><li>Discord 卡片改為歌名、歌手、專輯分行顯示：專輯名稱獨立顯示在歌手下方，不再與歌手併在同一行；未填圖片 Asset Key 時亦會送出專輯名稱，卡片圖片仍只能使用已上載到 Discord 應用程式的圖片。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.26</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>選取大量歌曲拖動摺疊更流暢：畫面外歌曲不再同時播放摺疊與讓位動畫，拖起與放下展開時不再卡頓，畫面內的動畫照常。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲列表捲軸時滑塊全程跟隨指標，不再與指標分開錯位；點按捲軸軌道亦可直接拖動。</li><li>開啟隨機播放而循環關閉時，持續隨機播放不再停下：佇列接近播完時會預先生成下一輪隨機佇列接在後面，目前歌曲播完會直接接下一首，不用開啟循環模式。</li><li>修復 Discord 連接失敗並顯示「等 READY 超時或失敗：管道正關閉中 (os error 232)」：非阻塞管道沒有資料時會被誤判為連接失敗，現已正確等待 Discord 回應，並逐一嘗試本機 Discord 管道；連接失敗時診斷會顯示具體原因。</li><li>收起或展開左邊播放清單欄時，右邊的格式、時長與按鈕不再震動（兩個介面版本相同）。</li><li>「設定 → 診斷 → 背景狀態」不再停留在「讀取中…」，開啟診斷頁即顯示目前背景模式；不會因此在後台持續輪詢。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.25</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>隨機播放改為真正隨機洗牌：歌曲數目較多的歌手不再佔據佇列前段的大部分位置，各歌手的歌曲會按比例散佈於整條佇列，並盡量避免連續播放同一歌手。開啟隨機播放而循環關閉時，每輪佇列播完會自動重新洗牌生成新佇列，持續隨機播放，不會停下。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>多選拖動的層疊標題卡重新顯示：拖起多首歌曲時，下方半透明卡逐層露出其餘歌曲的歌名與歌手，下方歌曲上移補回的位置不再留下一段空白。ui_V2 多張專輯拖動的疊層亦一併修復。</li><li>沒有同步時間的純文字歌詞，切換歌曲後一律由最開頭顯示，不再停留在上一首歌曲捲動到的位置。</li><li>正在播放歌曲的專輯名稱不再移位：播放指示條的位置會預先保留，專輯欄與右邊的格式、時長與其他歌曲保持對齊。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.24</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>全面檢查與優化：收起或展開側邊欄時，歌曲右邊的格式、時長與按鈕不再抖動；大歌庫查歌與播放清單封面拼圖改用快取，拖放落點計算改為每幀最多一次，啟動與背景工作減少重複讀取。</li><li>多選拖動改為層疊標題卡：拖起多首歌曲時，下方以半透明卡逐層露出其餘歌曲的歌名與歌手；下方歌曲即時上移補回摺疊留空的位置，不再留下一大段空白，放下時再展開還原。ui_V2 多選拖動時，下方專輯亦會即時上移補位；多張專輯拖動的疊層不會遮住下方專輯。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>設定視窗不再被底部播放器遮住底部：設定視窗完整顯示於播放器上方，左邊選單與右邊內容捲動到底部都看得見，播放器在設定開啟期間仍可使用。</li><li>雙擊頂部標題列可最大化視窗，最大化時雙擊可還原；拖動標題列移動視窗照常，最大化時拖動會先還原再移動。</li><li>視窗最大化後還原縮小，指標位置與畫面重新對齊，點按不再偏移。</li><li>全面檢查修復：更新下載失敗後可再次檢查更新；播放失敗後備不會在未要求播放時自動出聲，快速切歌的舊錯誤不會誤判新歌；切換輸出裝置、匯入播放清單、歌詞編輯與手動載入歌詞的競態已修復；拖入大資料夾改在背景掃描，視窗不再凍結；檔案路徑只改大小寫時保留歌詞、偏移、排序與釘選封面。</li></ul></div></div></div>
@@ -2373,6 +2393,14 @@
          嘅原本次序（目前歌單）。 */
       var playQueueIds = [];
       var queuePos = -1;
+      /* v1.0.30：滾動佇列入面每一輪隨機次序嘅長度（queueRoundLens）
+         同目前歌曲屬於邊一輪（queueRoundIdx）。循環關閉嗰陣下一輪
+         會預先接喺佇列尾，playQueueIds 因此同時裝住幾輪；冇記低
+         本輪邊界嘅話，開全部循環會連預接嘅下一輪一齊循環，唔再係
+         「跟返目前 random 左嘅歌單播」。有邊界先可以喺開全部循環
+         嗰陣捨棄未來輪次、只沿本輪次序循環。 */
+      var queueRoundLens = [];
+      var queueRoundIdx = 0;
       var queueBaseIds = [];
       var queueBasePlaylistId = null;
       var queueDirty = false;   // 接下來清單未顯示嗰陣唔 render，開頁先補
@@ -2459,6 +2487,9 @@
       var __mpLastEmit = 0;
       function emitMpState(force){
         if(isMiniWindow || !isNativeMode()) return;
+        /* 迷你視窗冇開就唔使每半秒送狀態去冇人聽嘅事件；
+           開迷你嗰陣 toggle 路徑會 force 送一次最新狀態。 */
+        if(!force && !(typeof miniOn !== "undefined" && miniOn)) return;
         var now = Date.now();
         if(!force && now - __mpLastEmit < 500) return;
         __mpLastEmit = now;
@@ -2917,7 +2948,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.29";
+      var MP_UI_VERSION = "1.0.30";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -3796,6 +3827,13 @@
       }
       var __mpDiagTimer = null, __mpDiscordPreviewTimer = null;
       function refreshIdleTimers(){
+        /* 隱藏／最小化嗰陣診斷同 Discord 預覽輪詢全部停，
+           還原嗰陣 visibilitychange 會再叫 refreshIdleTimers。 */
+        if(document.hidden){
+          if(__mpDiagTimer){ clearInterval(__mpDiagTimer); __mpDiagTimer = null; }
+          if(__mpDiscordPreviewTimer){ clearInterval(__mpDiscordPreviewTimer); __mpDiscordPreviewTimer = null; }
+          return;
+        }
         if(settingsPaneVisible("diag")){
           if(!__mpDiagTimer){ pollAppDiag(); __mpDiagTimer = setInterval(pollAppDiag, 3000); }
         } else if(__mpDiagTimer){ clearInterval(__mpDiagTimer); __mpDiagTimer = null; }
@@ -3810,7 +3848,7 @@
         try{ return new Date(secs * 1000).toLocaleTimeString("zh-HK", { hour12: false }); }catch(e){ return ""; }
       }
       function pollAppDiag(){
-        if(isMiniWindow || !isNativeMode()) return;
+        if(document.hidden || isMiniWindow || !isNativeMode()) return;
         var N = window.MusicPlayerNative;
         if(!N || !N.getAppDiag) return;
         N.getAppDiag().then(function(d){
@@ -5554,19 +5592,73 @@
          切歌即刻換走舊圖（載入中短暫透出底色），唔等新圖載完
          先換，免得舊背景賴住唔走。 */
       var npBgGen = 0;
+      var npBgLast = null;
+      /* v1.0.30 效能：全屏模糊背景預先渲染——用縮圖（fallbackUrl，
+         512px，底 bar 已經解碼緊）喺 144px canvas 中心裁切縮細，
+         焗埋 saturate / brightness，輸出細 JPEG 做背景，靠瀏覽器
+         放大平滑即係模糊效果，視覺同舊版 blur(46px) 基本一樣，
+         但唔再有全視窗即時 filter 層，歌詞捲動唔使重模糊成版。
+         canvas 被污染（asset 跨源）就試 CORS，兩樣都唔得先退返
+         .live 即時模糊原圖（舊行為，含原圖失敗退縮圖）。 */
       function setNpBg(url, fallbackUrl){
         var el = $("npBg"); if(!el) return;
         var gen = ++npBgGen;
-        if(!url){ el.style.backgroundImage = "linear-gradient(155deg,#241047,#120826)"; return; }
-        el.style.backgroundImage = "url(" + JSON.stringify(String(url)) + ")";
-        if(fallbackUrl && fallbackUrl !== url){
-          var probe = new Image();
-          probe.onerror = function(){
-            if(gen !== npBgGen) return;
-            el.style.backgroundImage = "url(" + JSON.stringify(String(fallbackUrl)) + ")";
-          };
-          probe.src = url;
+        npBgLast = url ? { url: url, fallback: fallbackUrl || null } : null;
+        if(!url){
+          el.classList.remove("live");
+          el.style.backgroundImage = "linear-gradient(155deg,#241047,#120826)";
+          return;
         }
+        var src = fallbackUrl || url;
+        function liveFallback(){
+          if(gen !== npBgGen) return;
+          el.classList.add("live");
+          el.style.backgroundImage = "url(" + JSON.stringify(String(url)) + ")";
+          if(fallbackUrl && fallbackUrl !== url){
+            var probe = new Image();
+            probe.onerror = function(){
+              if(gen !== npBgGen) return;
+              el.style.backgroundImage = "url(" + JSON.stringify(String(fallbackUrl)) + ")";
+            };
+            probe.src = url;
+          }
+        }
+        function attempt(crossOrigin){
+          var img = new Image();
+          img.onload = function(){
+            if(gen !== npBgGen) return;
+            try{
+              var S = 144;
+              var c = document.createElement("canvas");
+              c.width = S; c.height = S;
+              var cx = c.getContext("2d");
+              var bright = document.body.classList.contains("no-dim-cover") ? 1.05 : 0.8;
+              try{ cx.filter = "saturate(1.35) brightness(" + bright + ")"; }catch(e){}
+              var side = Math.min(img.naturalWidth, img.naturalHeight) || S;
+              var sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
+              cx.drawImage(img, sx, sy, side, side, 0, 0, S, S);
+              var dataUrl = c.toDataURL("image/jpeg", 0.82);
+              if(gen !== npBgGen) return;
+              el.classList.remove("live");
+              el.style.backgroundImage = "url(" + JSON.stringify(dataUrl) + ")";
+            }catch(e){
+              if(!crossOrigin) attempt(true); else liveFallback();
+            }
+          };
+          img.onerror = function(){
+            if(gen !== npBgGen) return;
+            if(crossOrigin) liveFallback();
+            else if(src !== url){ src = url; attempt(false); }
+            else liveFallback();
+          };
+          if(crossOrigin) img.crossOrigin = "anonymous";
+          img.src = src;
+        }
+        attempt(false);
+      }
+      /* 封面變暗開關切換嗰陣，預模糊圖焗住舊亮度，要重渲染一次。 */
+      function refreshNpBg(){
+        if(npBgLast) setNpBg(npBgLast.url, npBgLast.fallback);
       }
       function coverDedupeKey(tr){
         var url = String(tr.cover || "");
@@ -5669,7 +5761,7 @@
       function deletePlaylist(pl){
         if(!pl || pl.liked) return;
         playlists = playlists.filter(function(p){ return p.id !== pl.id; });
-        if(queueBasePlaylistId === pl.id){ queueBasePlaylistId = null; playQueueIds = []; queueBaseIds = []; queuePos = -1; if(shuffle && tracks.length) buildShuffleQueue(); }
+        if(queueBasePlaylistId === pl.id){ queueBasePlaylistId = null; playQueueIds = []; queueBaseIds = []; queuePos = -1; queueRoundLens = []; queueRoundIdx = 0; if(shuffle && tracks.length) buildShuffleQueue(); }
         if(view.type === "playlist" && view.id === pl.id) view = { type:"all", id:null };
         renderSidebar(); renderPlaylist();
         persistPlaylists();
@@ -7523,15 +7615,20 @@
         if(shuffle){
           syncShuffleQueue();
           var idSet = new Set(valid);
-          playQueueIds = playQueueIds.filter(function(id, pos){
+          /* 剔走目標舊位置嗰陣要同步重算 queuePos 同本輪邊界，
+             唔可以用 indexOf 搵返目前歌曲——滾動佇列入面同一首
+             歌會喺唔同輪次出現兩次，indexOf 會跳返去上一輪。 */
+          filterQueueIds(function(id, pos){
             return pos === queuePos || !idSet.has(id);
           });
           if(playQueueIds[queuePos] !== currentTrackId()) queuePos = playQueueIds.indexOf(currentTrackId());
+          updateQueueRoundIdxFromPos();
           var insertAt = queuePos < 0 ? 0 : Math.min(queuePos + 1, playQueueIds.length);
           if(queuePos < 0) queuePos = 0;
-          /* 目前播緊嗰首本身唔使再排入下一首。 */
+          /* 目前播緊嗰首本身唔使再排入下一首。插入嘅歌屬於本輪，
+             全部循環嗰陣會跟本輪次序一齊循環。 */
           var toInsert = valid.filter(function(id){ return id !== currentTrackId(); });
-          playQueueIds.splice.apply(playQueueIds, [insertAt, 0].concat(toInsert));
+          insertIntoQueueRound(insertAt, queueRoundIdx, toInsert);
           queueBaseIds = queueBaseIds.filter(function(id){ return !idSet.has(id) || id === currentTrackId(); });
           toInsert.forEach(function(id){ manualShuffleIds.add(id); if(queueBaseIds.indexOf(id) < 0) queueBaseIds.push(id); });
         } else {
@@ -8368,7 +8465,9 @@
         $("queueNote").textContent = shuffle
           ? (repeatMode === 0
               ? "隨機播放已開啟，以下為本輪隨機佇列的次序（由目前歌曲開始）；接近播完時會預先生成下一輪隨機佇列接住，持續隨機播放不會停下。點按一下選擇，點按兩下播放。"
-              : "隨機播放已開啟，以下為隨機佇列的次序（由目前歌曲開始），點按一下選擇，點按兩下播放。")
+              : (repeatMode === 1
+                ? "隨機播放與全部循環已開啟，以下為本輪隨機佇列的次序（由目前歌曲開始）；播完本輪會回到本輪開頭，按相同次序循環播放。點按一下選擇，點按兩下播放。"
+                : "隨機播放已開啟，以下為隨機佇列的次序（由目前歌曲開始），點按一下選擇，點按兩下播放。"))
           : "依照歌曲列表的次序排列，點按一下選擇歌曲，點按兩下即可播放。";
         if(!orderIds.length && !manualQueueIds.length) return;
         /* 用 Map 查 index，唔好逐首 trackIndexById 線性掃（O(n²)）。 */
@@ -8583,6 +8682,7 @@
         }
       }
       var npHideTimer = null;
+      var npSettleTimer = null;
       /* ---------- 彈窗背景捲動鎖（設定 / 加入清單 / 歌詞編輯器 /
          播放裝置）----------
          根因：呢啲彈窗只係 toggle hidden，背後主畫面（html / body）
@@ -8616,6 +8716,13 @@
            內容（例如歌詞），唔會郁到背後嘅歌單。 */
         document.body.classList.add("np-open");
         document.documentElement.style.overflow = "hidden";
+        /* 滑入完成先收起背後主畫面（.np-settled，見 CSS）：滑入
+           嗰陣仲要見到主畫面做背景，之後完全遮住就唔再合成。 */
+        if(npSettleTimer) clearTimeout(npSettleTimer);
+        npSettleTimer = setTimeout(function(){
+          npSettleTimer = null;
+          if($("nowOverlay").classList.contains("open")) document.body.classList.add("np-settled");
+        }, document.documentElement.classList.contains("no-anim") ? 0 : Math.round(580 * 100 / Math.max(25, animSpeedPct)));
         setPane(npPane);
         syncExpandUI();
         startVizIfNeeded();
@@ -8624,6 +8731,8 @@
       function closeNow(){
         stopVizLoop(); // the spectrum never draws behind a closed player
         var ov = $("nowOverlay");
+        if(npSettleTimer){ clearTimeout(npSettleTimer); npSettleTimer = null; }
+        document.body.classList.remove("np-settled");
         ov.classList.remove("open");
         syncExpandUI();
         navRecord();
@@ -8826,6 +8935,93 @@
         }
         return seq;
       }
+      /* ---- v1.0.30 本輪隨機次序邊界 ----
+         queueRoundLens 將 playQueueIds 切成一輪輪隨機次序，
+         queueRoundIdx 係目前歌曲嗰輪。所有增刪佇列嘅操作都要
+         經呢度同步邊界，唔好直接 splice / filter / push。 */
+      function normalizeQueueRounds(){
+        var sum = 0;
+        queueRoundLens.forEach(function(n){ sum += n; });
+        if(sum !== playQueueIds.length){
+          queueRoundLens = playQueueIds.length ? [playQueueIds.length] : [];
+          queueRoundIdx = 0;
+        }
+        if(queueRoundIdx < 0) queueRoundIdx = 0;
+        if(queueRoundIdx >= queueRoundLens.length) queueRoundIdx = Math.max(0, queueRoundLens.length - 1);
+      }
+      function queueRoundBounds(idx){
+        normalizeQueueRounds();
+        var start = 0;
+        for(var i = 0; i < idx && i < queueRoundLens.length; i++) start += queueRoundLens[i];
+        var len = (idx >= 0 && idx < queueRoundLens.length) ? queueRoundLens[idx] : 0;
+        return [start, start + len];
+      }
+      function updateQueueRoundIdxFromPos(){
+        normalizeQueueRounds();
+        if(queuePos < 0 || !queueRoundLens.length) return;
+        var start = 0;
+        for(var i = 0; i < queueRoundLens.length; i++){
+          if(queuePos < start + queueRoundLens[i]){ queueRoundIdx = i; return; }
+          start += queueRoundLens[i];
+        }
+        queueRoundIdx = queueRoundLens.length - 1;
+      }
+      function setQueueSingleRound(){
+        queueRoundLens = playQueueIds.length ? [playQueueIds.length] : [];
+        queueRoundIdx = 0;
+      }
+      /* 按 keepFn(id, pos) 過濾佇列，同時重算每一輪長度同
+         queuePos（保留目前歌曲嗰個出現位置，唔用 indexOf
+         跳去另一輪嘅同一首歌）。 */
+      function filterQueueIds(keepFn){
+        normalizeQueueRounds();
+        var segOfPos = [];
+        queueRoundLens.forEach(function(len, seg){
+          for(var i = 0; i < len; i++) segOfPos.push(seg);
+        });
+        var kept = [], newLens = queueRoundLens.map(function(){ return 0; });
+        var newPos = -1;
+        playQueueIds.forEach(function(id, pos){
+          if(!keepFn(id, pos)) return;
+          if(pos === queuePos) newPos = kept.length;
+          kept.push(id);
+          newLens[segOfPos[pos]]++;
+        });
+        playQueueIds = kept;
+        queueRoundLens = newLens.filter(function(n){ return n > 0; });
+        if(newPos >= 0) queuePos = newPos;
+        else if(queuePos >= playQueueIds.length) queuePos = playQueueIds.length - 1;
+        updateQueueRoundIdxFromPos();
+      }
+      /* 將 ids 插入佇列 insertAt 位置，並計入第 seg 輪。 */
+      function insertIntoQueueRound(insertAt, seg, ids){
+        if(!ids.length) return;
+        normalizeQueueRounds();
+        if(!queueRoundLens.length){ queueRoundLens = [0]; seg = 0; }
+        if(seg < 0 || seg >= queueRoundLens.length) seg = queueRoundIdx;
+        playQueueIds.splice.apply(playQueueIds, [insertAt, 0].concat(ids));
+        queueRoundLens[seg] += ids.length;
+      }
+      /* 開全部循環：捨棄預先接上嘅未來輪次（同之前輪次嘅歷史），
+         佇列淨返本輪隨機次序，之後播完 / 手動下一首到尾都繞返
+         本輪開頭、按同一份次序循環，唔重新洗牌、唔跟原本次序。
+         目前歌曲同位置唔受影響。已經係單一輪就乜都唔做。 */
+      function truncateQueueToCurrentRound(){
+        normalizeQueueRounds();
+        updateQueueRoundIdxFromPos();
+        if(queueRoundLens.length <= 1) return false;
+        var bounds = queueRoundBounds(queueRoundIdx);
+        var discarded = playQueueIds.length - (bounds[1] - bounds[0]);
+        playQueueIds = playQueueIds.slice(bounds[0], bounds[1]);
+        if(queuePos >= 0) queuePos -= bounds[0];
+        setQueueSingleRound();
+        if(typeof updateDiagLine === "function"){
+          updateDiagLine("隨機佇列診斷：隨機開、全部循環，已捨棄預先接上嘅其他輪次（" +
+            discarded + " 首），沿本輪隨機次序循環（位置 " +
+            (queuePos + 1) + " / " + playQueueIds.length + "）");
+        }
+        return true;
+      }
       function buildShuffleQueue(){
         var pl = viewPlaylist();
         var curId = currentTrackId();
@@ -8836,6 +9032,7 @@
         queueBaseIds = baseOrderIds();
         playQueueIds = shuffleIds(queueBaseIds, curId);
         queuePos = curId ? 0 : -1;
+        setQueueSingleRound();
         ensureEndlessShuffleQueue(false);
       }
       /* 開隨機 + 循環關閉 = 無限隨機：佇列播到尾就用同一批歌
@@ -8851,6 +9048,7 @@
         queueBaseIds = base;
         playQueueIds = shuffleIds(base, null, lastId);
         queuePos = 0;
+        setQueueSingleRound();
         return playQueueIds;
       }
       /* v1.0.26 無限隨機改滾動佇列：舊版等佇列播到最後一首、
@@ -8868,10 +9066,20 @@
       function ensureEndlessShuffleQueue(force){
         if(!shuffle || repeatMode !== 0) return false;
         if(!playQueueIds.length || queueBaseIds.length < 2) return false;
+        normalizeQueueRounds();
         if(queuePos > 200){
           var trim = queuePos - 100;
           playQueueIds.splice(0, trim);
           queuePos -= trim;
+          /* 修剪前段嗰陣同步扣減輪次長度，邊界唔好移位。 */
+          var left = trim;
+          while(left > 0 && queueRoundLens.length){
+            var take = Math.min(left, queueRoundLens[0]);
+            queueRoundLens[0] -= take;
+            left -= take;
+            if(queueRoundLens[0] === 0){ queueRoundLens.shift(); if(queueRoundIdx > 0) queueRoundIdx--; }
+          }
+          updateQueueRoundIdxFromPos();
         }
         var remaining = playQueueIds.length - 1 - queuePos;
         var threshold = Math.min(queueBaseIds.length, 20);
@@ -8882,6 +9090,7 @@
         var cycle = shuffleIds(base, null, lastId);
         if(!cycle.length) return false;
         playQueueIds = playQueueIds.concat(cycle);
+        queueRoundLens.push(cycle.length);
         if(typeof updateDiagLine === "function"){
           updateDiagLine("隨機佇列診斷：隨機開、循環關，已預先接下一輪隨機佇列（位置 " +
             (queuePos + 1) + " / " + playQueueIds.length + "，目前歌曲後面仲有 " +
@@ -8909,18 +9118,26 @@
         function keepId(id){
           return trackIdSet.has(id) && (!allowedSet || allowedSet.has(id) || id === curId || manualShuffleIds.has(id));
         }
-        playQueueIds = playQueueIds.filter(keepId);
+        updateQueueRoundIdxFromPos();
+        filterQueueIds(keepId);
         queueBaseIds = queueBaseIds.filter(keepId);
         var inBase = new Set(queueBaseIds);
         var candidates = allowedSet ? Array.from(allowedSet) : (queueBasePlaylistId ? [] : tracks.map(function(t){ return t.id; }));
+        var newIds = [];
         candidates.forEach(function(id){
           if(!trackIdSet.has(id)) return;
           /* v1.0.26：淨係真新歌（唔喺 queueBaseIds 入面）先排入
-             佇列尾。滾動佇列修剪咗嘅已播歌曲仍然喺 base 入面，
+             佇列。滾動佇列修剪咗嘅已播歌曲仍然喺 base 入面，
              舊版用「唔喺佇列」判斷會將佢哋當新歌按歌庫原本次序
-             排返去尾，播落去就變返原本次序、同一歌手連住播。 */
-          if(!inBase.has(id)){ playQueueIds.push(id); queueBaseIds.push(id); inBase.add(id); }
+             排返去尾，播落去就變返原本次序、同一歌手連住播。
+             v1.0.30：新歌排入本輪尾（預接嘅下一輪之前），全部
+             循環嗰陣會跟本輪一齊循環，唔會跌出循環之外。 */
+          if(!inBase.has(id)){ newIds.push(id); queueBaseIds.push(id); inBase.add(id); }
         });
+        if(newIds.length){
+          var roundEnd = queueRoundBounds(queueRoundIdx)[1];
+          insertIntoQueueRound(roundEnd, queueRoundIdx, newIds);
+        }
         if(curId && playQueueIds[queuePos] !== curId){
           /* v1.0.26 滾動佇列跨輪會有同一首歌出現兩次（今輪同
              下一輪）：目前位置已經對準目前歌曲就唔好用 indexOf
@@ -8929,6 +9146,11 @@
           if(p >= 0) queuePos = p;
         }
         if(queuePos >= playQueueIds.length) queuePos = playQueueIds.length - 1;
+        updateQueueRoundIdxFromPos();
+        /* v1.0.30 不變式：隨機 + 全部循環，佇列永遠淨係本輪
+           隨機次序。邊條路開咗全部循環（撳掣、還原設定）都喺
+           度捨棄預接嘅未來輪次，播完繞返本輪開頭同一份次序。 */
+        if(repeatMode === 1) truncateQueueToCurrentRound();
       }
       /* 目前生效嘅播放次序：開隨機係固定佇列，閂隨機係原本歌單。 */
       function activeOrderIds(){
@@ -9065,6 +9287,7 @@
             var qp = playQueueIds.indexOf(tr.id);
             if(qp >= 0) queuePos = qp; else buildShuffleQueue();
           }
+          updateQueueRoundIdxFromPos();
           ensureEndlessShuffleQueue(false);
         }
         if(isNativeMode() && tr.path) saveNativeSetting("player.last_track", tr.path);
@@ -9194,10 +9417,13 @@
             var el = $(id); if(el) el.setAttribute("data-cover-track", tr.id);
           });
           var fullCover = fullCoverUrl(tr);
-          $("coverImg").src = fullCover; $("coverImg").style.display = "block";
+          /* 隱藏／最小化嗰陣大封面用縮圖，唔好解碼原圖佔記憶體；
+             還原全屏嗰陣 visibilitychange 會換返原圖。 */
+          var bigCover = document.hidden ? tr.cover : fullCover;
+          $("coverImg").src = bigCover; $("coverImg").style.display = "block";
           $("coverFallback").style.display = "none";
-          if($("lyrCoverImg")){ $("lyrCoverImg").src = fullCover; $("lyrCoverImg").style.display = "block"; $("lyrCoverFallback").style.display = "none"; }
-          if($("qCoverImg")){ $("qCoverImg").src = fullCover; $("qCoverImg").style.display = "block"; $("qCoverFallback").style.display = "none"; }
+          if($("lyrCoverImg")){ $("lyrCoverImg").src = bigCover; $("lyrCoverImg").style.display = "block"; $("lyrCoverFallback").style.display = "none"; }
+          if($("qCoverImg")){ $("qCoverImg").src = bigCover; $("qCoverImg").style.display = "block"; $("qCoverFallback").style.display = "none"; }
           $("barThumb").src = tr.cover; $("barThumb").style.display = "block";
           $("barThumbFallback").style.display = "none";
           setNpBg(fullCover, tr.cover);
@@ -9427,7 +9653,11 @@
            後強制接新一輪隨機佇列播下一首，唔好停低等用戶撳。
            用戶自己暫停會清 __wantPlay，唔會俾呢度搶返嚟播。 */
         if(shuffle && repeatMode === 0 && endedId){
-          setTimeout(function(){
+          /* 即刻試一次先：隱藏／最小化嗰陣 setTimeout 會俾
+             WebView2 節流，唔可以靠 0.8 秒計時器先接歌；
+             計時器留做後備，兩次都有 currentTrackId 守衛，
+             唔會跳兩首。 */
+          var __endedWatchdog = function(){
             if(!shuffle || repeatMode !== 0 || !__wantPlay) return;
             if(currentTrackId() !== endedId || !audio.paused) return;
             ensureEndlessShuffleQueue(true);
@@ -9442,7 +9672,9 @@
             if(n < 0) return;
             queuePos = np;
             loadTrack(n, true);
-          }, 800);
+          };
+          __endedWatchdog();
+          setTimeout(__endedWatchdog, 800);
         }
       });
       syncPlayIcon();
@@ -9454,6 +9686,17 @@
         if(typeof sendDiscordActivity === "function") sendDiscordActivity(true);
       });
       audio.addEventListener("timeupdate", function(){
+        /* 背景／最小化／隱藏：只保留播歌、佇列、Discord、SMTC。
+           進度條 / 時間文字 / 歌詞畫面唔更新（還原嗰陣一次過
+           同步返，見 visibilitychange）；SMTC 同淡入淡出 / 跳過
+           靜音嗰啲播放邏輯照行。迷你視窗開住嗰陣照送狀態，
+           佢係獨立視窗，主視窗隱藏唔代表佢隱藏。 */
+        if(document.hidden){
+          syncSmtc(false);
+          if(typeof miniOn !== "undefined" && miniOn) emitMpState();
+          playbackFx();
+          return;
+        }
         if(isFinite(audio.duration) && audio.duration > 0){
           var pct = (audio.currentTime / audio.duration) * 1000;
           var seek = $("seek");
@@ -9464,7 +9707,8 @@
              拖動旗標 __seekScrubbing：拖緊嗰陣先唔搶位置，放開即刻跟返。 */
           if(!__seekScrubbing){ seek.value = pct; setFill(seek, audio.currentTime / audio.duration * 100); }
         }
-        $("timeCur").textContent = fmtTime(audio.currentTime);
+        var __tc = fmtTime(audio.currentTime);
+        if($("timeCur").textContent !== __tc) $("timeCur").textContent = __tc;
         syncSmtc(false);
         emitMpState();
         syncLyrics();
@@ -9562,7 +9806,7 @@
            閂隨機丟棄佇列，之後跟返原本歌單次序，由目前歌曲嘅位置
            繼續行。再開一次就係主動重新洗牌，生成一份新佇列。 */
         if(shuffle) buildShuffleQueue();
-        else { playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1; }
+        else { playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1; queueRoundLens = []; queueRoundIdx = 0; }
         renderQueue();
         toast(shuffle ? "隨機播放：已開啟" : "隨機播放：已關閉");
         saveNativeSetting("player.shuffle", shuffle ? "true" : "false");
@@ -9577,6 +9821,9 @@
       $("btnRepeat").addEventListener("click", function(){
         repeatMode = (repeatMode + 1) % 3;
         syncRepeatBtn();
+        /* v1.0.30：中途開全部循環即捨棄預接嘅未來輪次，沿目前
+           呢輪隨機次序循環；閂返循環就恢復無限隨機預接下一輪。 */
+        if(shuffle && repeatMode === 1){ syncShuffleQueue(); truncateQueueToCurrentRound(); }
         if(shuffle && repeatMode === 0) ensureEndlessShuffleQueue(false);
         /* 循環模式影響接下來清單點顯示（關閉只顯示到佇列尾、
            開隨機 + 關閉會註明播完一輪自動重新洗牌），即時刷新。 */
@@ -10008,7 +10255,47 @@
       /* 視窗由背景返嚟前景、歌詞頁開緊嗰陣，一次過 snap 定位，
          唔好等下一個 timeupdate 先至長距離追。 */
       document.addEventListener("visibilitychange", function(){
-        if(!document.hidden && isLyricsVisible()){ syncLyrics(true); }
+        /* 背景／最小化／隱藏：html.mp-hidden 卸走動畫同模糊
+           （見 CSS），歌詞捲動 rAF 取消；播歌、佇列、Discord、
+           SMTC 照行（Discord 隱藏時即刻送，唔等計時器）。
+           還原嗰陣一次過同步進度、時間、播放圖示同歌詞位置，
+           Discord 若果耐冇送過（補送俾節流咗）即刻補送最新
+           狀態，唔使等下一個定時檢查。 */
+        document.documentElement.classList.toggle("mp-hidden", document.hidden);
+        if(document.hidden){
+          if(lyricScrollRaf){ cancelAnimationFrame(lyricScrollRaf); lyricScrollRaf = null; }
+          if(window.__mpRefreshIdleTimers) window.__mpRefreshIdleTimers();
+          /* 釋放原圖封面解碼：大封面換返縮圖，還原先換返原圖。 */
+          var __htr = tracks[current];
+          if(__htr && __htr.cover){
+            ["coverImg","lyrCoverImg","qCoverImg"].forEach(function(id){
+              var el = $(id); if(el && el.src) el.src = __htr.cover;
+            });
+          }
+          return;
+        }
+        if(window.__mpRefreshIdleTimers) window.__mpRefreshIdleTimers();
+        var __vtr = tracks[current];
+        if(__vtr && __vtr.cover && $("nowOverlay").classList.contains("open")){
+          var __full = fullCoverUrl(__vtr);
+          ["coverImg","lyrCoverImg","qCoverImg"].forEach(function(id){
+            var el = $(id); if(el && el.style.display !== "none") el.src = __full;
+          });
+        }
+        if(isFinite(audio.duration) && audio.duration > 0 && !__seekScrubbing){
+          $("seek").value = (audio.currentTime / audio.duration) * 1000;
+          setFill($("seek"), audio.currentTime / audio.duration * 100);
+        }
+        $("timeCur").textContent = fmtTime(audio.currentTime);
+        if(isFinite(audio.duration)) $("timeDur").textContent = fmtTime(audio.duration);
+        syncPlayIcon();
+        updateMiniPlayer();
+        if(isLyricsVisible()){ syncLyrics(true); }
+        if(typeof sendDiscordActivity === "function"
+            && typeof __discordLastFrameAt !== "undefined"
+            && Date.now() - __discordLastFrameAt > 16000){
+          sendDiscordActivity(true);
+        }
       });
       /* 同步歌詞跟隨捲動圓形掣（v1.0.12）：純文字歌詞自動捲動
          功能已刪除（設定開關 / 速度 slider / 捲動 code 一併移除），
@@ -11185,7 +11472,7 @@
         $("lyricEditor").hidden = false;
         lockBgScroll("lyricEditor");
         if(lyricEdTimer) clearInterval(lyricEdTimer);
-        lyricEdTimer = setInterval(function(){ $("lyricEdNow").textContent = fmtClockShort(audio.currentTime || 0); }, 250);
+        lyricEdTimer = setInterval(function(){ if(!document.hidden) $("lyricEdNow").textContent = fmtClockShort(audio.currentTime || 0); }, 250);
       }
       function renderLyricEdRows(keepScrollTop){
         var box = $("lyricEdRows");
@@ -11341,7 +11628,7 @@
         tracks.forEach(function(tr){ if(tr.url && tr.url.indexOf("blob:") === 0) URL.revokeObjectURL(tr.url); if(tr.cover && !tr.coverIsFolder && tr.cover.indexOf("blob:") === 0) URL.revokeObjectURL(tr.cover); });
         lyricFetchSeq++;
         tracks = []; current = -1; selected = -1; lastTapIdx = -1; multiSelIds.clear(); setMultiAnchor(null); manualQueueIds = [];
-        playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1;
+        playQueueIds = []; queueBaseIds = []; queueBasePlaylistId = null; queuePos = -1; queueRoundLens = []; queueRoundIdx = 0;
         playlists.forEach(function(p){ p.trackIds = []; });
         audio.pause(); audio.removeAttribute("src"); audio.load();
         updateNowPlaying(); clearLyricsView("");
@@ -12283,7 +12570,8 @@
           resumeGraph();
         }
         var pf = $("miniProgFill");
-        if(pf) pf.style.width = (isFinite(audio.duration) && audio.duration > 0) ? (audio.currentTime / audio.duration * 100) + "%" : "0%";
+        var __mpEl = $("miniPlayer");
+        if(pf && __mpEl && !__mpEl.hidden && !document.hidden) pf.style.width = (isFinite(audio.duration) && audio.duration > 0) ? (audio.currentTime / audio.duration * 100) + "%" : "0%";
         if(masterGain && actx){
           var target = 1;
           if(fadeOn && isFinite(audio.duration) && audio.duration > 0){
@@ -12621,7 +12909,7 @@
       });
       bindSwitch("swFrost", true, function(v){ document.body.classList.toggle("no-frost", !v); });
       bindSwitch("swBeatPulse", false, function(v){ beatPulseOn = v; if(!v) $("bgLayer").style.transform = ""; });
-      bindSwitch("swDimCover", true, function(v){ document.body.classList.toggle("no-dim-cover", !v); });
+      bindSwitch("swDimCover", true, function(v){ document.body.classList.toggle("no-dim-cover", !v); if(typeof refreshNpBg === "function") refreshNpBg(); });
       function applySmoothScroll(){
         var v = $("swSmoothScroll").getAttribute("aria-checked") === "true";
         lyricSmoothOn = v;
@@ -13103,7 +13391,11 @@
           if(!discordConnected || Date.now() - __discordLastFrameAt > 60000) doSendDiscordActivity(false);
           return;
         }
-        if(__discordSendTimer) clearTimeout(__discordSendTimer);
+        if(__discordSendTimer){ clearTimeout(__discordSendTimer); __discordSendTimer = null; }
+        /* 背景／最小化嗰陣計時器會俾 WebView2 節流（耐隱藏
+           可以慢到一分鐘一次），切歌 / 暫停 / 續播唔可以等
+           合併計時器——隱藏狀態即刻送，唔靠任何 timer。 */
+        if(document.hidden){ doSendDiscordActivity(true); return; }
         __discordSendTimer = setTimeout(function(){ __discordSendTimer = null; doSendDiscordActivity(true); }, 250);
       }
       $("discordAssetKey").addEventListener("input", function(){ sendDiscordActivity(true); });
@@ -13434,6 +13726,7 @@
           }catch(e){}
         };
         function tickClock(){
+          if(document.hidden) return;
           var d = new Date();
           var h = d.getHours(), ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
           $("iconPreviewClock").textContent = h + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes() + " " + ap;
@@ -13782,6 +14075,7 @@
              進度線會一格格跳。迷你視窗每 250ms 按收到狀態嘅時間
              推算目前位置，播停/切歌嗰陣新狀態即刻校正。 */
           setInterval(function(){
+            if(document.hidden) return;
             var st = mpMiniState;
             if(!st || !st.hasTrack || st.paused || !(st.duration > 0)) return;
             var t = st.currentTime + (Date.now() - __mpStateAt) / 1000;

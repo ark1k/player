@@ -171,6 +171,7 @@
   // 兩邊唔再重複。背景模式一樣照問（讀數就係俾人睇背景
   // 省唔省電），但淨限效能頁開住嗰陣。
   function perfPaneVisible() {
+    if (document.hidden) return false;
     var modal = document.getElementById('settingsModal');
     if (!modal || modal.hidden) return false;
     var pane = document.getElementById('pane-perf');
