@@ -827,7 +827,7 @@
          anchoring，歸零先至企得穩（主清單 .main-col 一早已經咁做）。
          純文字歌詞亦唔使同步歌詞嗰 34vh 頂 padding（嗰個係俾
          第一句置中用），由最頂開始顯示。 */
-      .lyric-box{overscroll-behavior:contain;overflow-anchor:none;will-change:scroll-position}
+      .lyric-box{overscroll-behavior:contain;overflow-anchor:none}
       .lyric-box.plain{padding-top:24px}
       .np-body:hover,.set-side:hover,.set-panes:hover,.pl-sheet-list:hover,.lyric-editor-rows:hover,.sidebar:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
       .np-body:focus-within,.set-side:focus-within,.set-panes:focus-within,.pl-sheet-list:focus-within,.lyric-editor-rows:focus-within,.sidebar:focus-within{scrollbar-color:rgba(255,255,255,.55) transparent}
@@ -858,21 +858,6 @@
       /* 全屏播放頁開緊嗰陣，背後主畫面鎖住唔可以捲動：滾輪只會捲
          全屏頁自己嘅內容（例如歌詞），唔會郁到背後嘅歌單。 */
       body.np-open{overflow:hidden}
-      /* v1.0.30 效能：全屏頁滑入完成（.np-settled）之後，背後主畫面
-         完全俾不透明全屏頁遮住——成個主畫面連背景層 visibility
-         hidden，唔再合成、唔再跑清單 EQ 動畫同 backdrop blur；
-         捲動位置照保留，收起嗰陣先還原再滑落。背景漂移全屏
-         開住期間暫停，唔好喺遮住嗰陣照郁。 */
-      body.np-open #bgLayer{animation-play-state:paused}
-      body.np-settled .app,body.np-settled #panelFrame,body.np-settled #bgLayer,body.np-settled #bgVeil{visibility:hidden}
-      /* 背景／最小化／隱藏（html.mp-hidden，見 visibilitychange）：
-         只保留播歌、佇列、Discord、SMTC——動畫暫停、過渡即停、
-         backdrop blur 同即時模糊全部卸走，唔佔 GPU；還原即刻
-         還原樣式同同步畫面。 */
-      html.mp-hidden *,html.mp-hidden *::before,html.mp-hidden *::after{animation-play-state:paused !important;transition:none !important}
-      html.mp-hidden #playerBar,html.mp-hidden #panelFrame,html.mp-hidden .sidebar,html.mp-hidden .card{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
-      html.mp-hidden #npBg.live{filter:none}
-      html.mp-hidden .app,html.mp-hidden #panelFrame,html.mp-hidden #bgLayer,html.mp-hidden #bgVeil{visibility:hidden}
       /* 任何彈窗開緊嗰陣，背後主畫面同樣鎖住：滾輪只會捲彈窗自己
          嘅內容，唔會郁到後面（設定 / 加入清單 / 歌詞編輯器 /
          播放裝置都係同一把鎖，見 lockBgScroll / unlockBgScroll；
@@ -1159,16 +1144,11 @@
         display:none;flex-direction:column;overflow:hidden;
         transform:translateY(103%);
         transition:transform .55s var(--ease-out);
+        will-change:transform;
       }
       #nowOverlay.displayed{display:flex}
       #nowOverlay.open{transform:translateY(0)}
-      /* v1.0.30 效能：全屏背景預先喺 canvas 縮細模糊（見 setNpBg），
-         唔再用原圖加全視窗 filter:blur(46px) 即時模糊——嗰層又大
-         又要 GPU 每幀合成，歌詞捲動嗰陣最食資源。預模糊圖本身
-         已經軟晒，唔使 inset 負邊同 scale 遮邊。canvas 被污染
-         嗰陣先退返 .live 即時模糊（舊行為）。 */
-      #npBg{position:absolute;inset:0;z-index:-2;background-size:cover;background-position:center;opacity:.85;background-image:linear-gradient(155deg,#241047,#120826)}
-      #npBg.live{inset:-40px;filter:blur(46px) saturate(1.35) brightness(.8);transform:scale(1.12)}
+      #npBg{position:absolute;inset:-40px;z-index:-2;background-size:cover;background-position:center;filter:blur(46px) saturate(1.35);transform:scale(1.12);opacity:.85;background-image:linear-gradient(155deg,#241047,#120826)}
       #npVeil{position:absolute;inset:0;z-index:-1;background:rgba(5,3,16,.68)}
       body.light #npVeil{background:rgba(255,255,255,.45)}
       body.light #nowOverlay{background:#f2eef8}
@@ -1416,6 +1396,24 @@
       #miniPlayer:hover .mini-ctls-extra,#miniPlayer:focus-within .mini-ctls-extra{opacity:1;pointer-events:auto}
       html.no-anim *,html.no-anim *::before,html.no-anim *::after{animation:none !important;transition:none !important}
       body.no-frost .card,body.no-frost #panelFrame,body.no-frost #playerBar,body.no-frost #miniPlayer{backdrop-filter:none;-webkit-backdrop-filter:none}
+      /* v1.0.31「設定 → 效能 → 關閉 GPU 效果」：html.mp-no-gpu
+         由 performance.js 即時切換。只卸走 GPU 重效果，唔改版面
+         同功能；個別設定值保留，閂返開關即回復原本外觀。 */
+      html.mp-no-gpu *,html.mp-no-gpu *::before,html.mp-no-gpu *::after{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;animation:none !important;transition:none !important;text-shadow:none !important;will-change:auto !important}
+      html.mp-no-gpu body{--surface:rgba(24,18,46,.94)}
+      html.mp-no-gpu body.light{--surface:rgba(255,255,255,.96)}
+      html.mp-no-gpu body.mat-mica,html.mp-no-gpu body.mat-acrylic{--surface:rgba(24,18,46,.94)}
+      html.mp-no-gpu body.light.mat-mica,html.mp-no-gpu body.light.mat-acrylic{--surface:rgba(255,255,255,.96)}
+      html.mp-no-gpu #npBg{filter:none !important;transform:none;opacity:.32}
+      html.mp-no-gpu #npVeil{background:rgba(5,3,16,.84)}
+      html.mp-no-gpu body.light #npVeil{background:rgba(255,255,255,.68)}
+      html.mp-no-gpu #bgLayer{filter:none !important;transform:none !important}
+      html.mp-no-gpu .lyric-line{filter:none !important}
+      html.mp-no-gpu .eq span{height:9px}
+      html.mp-no-gpu .eq span:nth-child(2){height:14px}
+      html.mp-no-gpu .eq span:nth-child(3){height:7px}
+      html.mp-no-gpu .viz{visibility:hidden}
+      html.mp-no-gpu .card,html.mp-no-gpu #panelFrame,html.mp-no-gpu .cover,html.mp-no-gpu .cover-fallback,html.mp-no-gpu .album-cover,html.mp-no-gpu #miniPlayer{box-shadow:none !important}
       body.animated-bg #bgLayer{animation:bgDrift 26s ease-in-out infinite alternate}
       @keyframes bgDrift{from{transform:scale(1.05) translate(0,0)}to{transform:scale(1.13) translate(-14px,10px)}}
       body.center-search .search-input{max-width:520px;margin-left:auto;margin-right:auto;display:block;width:100%}
@@ -1423,7 +1421,8 @@
       body.mat-acrylic{--surface:rgba(24,18,46,.42)}
       body.light.mat-mica{--surface:rgba(255,255,255,.85)}
       body.light.mat-acrylic{--surface:rgba(255,255,255,.5)}
-      body.no-dim-cover #npBg.live{filter:blur(46px) saturate(1.35) brightness(1.05)}
+      #npBg{filter:blur(46px) saturate(1.35) brightness(.8)}
+      body.no-dim-cover #npBg{filter:blur(46px) saturate(1.35) brightness(1.05)}
       @media (max-width:760px){
         /* v1.0.24：窄窗高度跟 modal 容器（已扣底部播放器），唔再用
            95vh 溢出落播放器；選單最多佔四成高自己捲，內容區保底。 */
@@ -1971,6 +1970,7 @@
                  狀態經 perf.* 設定存入 SQLite，重開記得) -->
             <div class="set-pane" id="pane-perf">
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">資源使用情況</div><div class="set-row-desc" id="mp-perf-readout">讀取中…</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">關閉 GPU 效果</div><div class="set-row-desc">一鍵關閉較耗用 GPU 的畫面效果：面板與彈窗的背景模糊、全屏播放頁的即時模糊封面背景（改為壓暗的靜態封面）、歌詞光暈與非唱句模糊、背景漂移與其他動畫及過渡、播放指示條動畫與視覺化頻譜。介面會變得較平面，但播放、歌詞同步與捲動、封面顯示與所有功能不受影響。其他效果設定（例如歌詞光暈數值）會保留，關閉此開關即回復原本外觀。預設關閉，開啟後即時生效，無需重新啟動。</div></div><button class="switch" id="mp-perf-nogpu" type="button" role="switch" aria-checked="false" aria-label="關閉 GPU 效果"></button></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">省電 / 背景模式</div><div class="set-row-desc">視窗最小化或隱藏時，自動進入省電模式，減少 CPU 與記憶體佔用。</div></div><button class="switch" id="mp-perf-power" type="button" role="switch" aria-checked="true" aria-label="省電 / 背景模式"></button></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時停用頻譜</div><div class="set-row-desc">程式在背景時停止繪畫頻譜，播歌不受影響。</div></div><button class="switch" id="mp-perf-spectrum" type="button" role="switch" aria-checked="true" aria-label="後台時停用頻譜"></button></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時降低更新頻率</div><div class="set-row-desc">背景時歌詞與進度改為每 1 秒更新一次。</div></div><button class="switch" id="mp-perf-lowupdate" type="button" role="switch" aria-checked="true" aria-label="後台時降低更新頻率"></button></div>
@@ -2018,9 +2018,10 @@
             <div class="set-pane" id="pane-changelog">
               <div class="set-subhead">更新日誌</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.30</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>全螢幕歌詞與背景播放效能：全螢幕模糊背景改為預先渲染的縮小模糊圖，不再即時模糊全視窗；全螢幕開啟後背後主畫面停止合成與動畫。視窗最小化、隱藏或收起時只保留播放、切歌佇列、Discord 狀態與系統媒體控制，停止畫面動畫、頻譜、歌詞光暈與捲動、模糊效果及進度畫面更新，診斷與預覽輪詢一併停止，大封面改用縮圖釋放解碼記憶體；Discord 切歌、暫停與續播仍即時更新，不受背景計時器節流影響，還原視窗時畫面即刻同步。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>隨機播放開啟全部循環時，會沿目前這一輪的隨機次序循環播放：播完本輪回到本輪開頭，按相同次序重播，不會重新洗牌，也不會回到原本歌單次序。中途開啟全部循環亦一樣，預先生成的下一輪隨機佇列會被捨棄，目前歌曲與播放位置不受影響；關閉循環後恢復持續隨機播放，接近播完時再生成新一輪。「接下來播放」會顯示本輪的循環次序。</li></ul></div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.31</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 效能」新增「關閉 GPU 效果」開關，預設關閉：開啟後一鍵關閉面板與彈窗的背景模糊、全屏播放頁的即時模糊封面背景（改為壓暗的靜態封面）、歌詞光暈與非唱句模糊、背景漂移與其他動畫及過渡、播放指示條動畫與視覺化頻譜，減少 GPU 佔用；介面會變得較平面，播放、歌詞同步與捲動、封面顯示與所有功能不受影響。其他效果設定會保留，關閉開關即回復原本外觀，開啟或關閉均即時生效，無需重新啟動。</li></ul></div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.30</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>隨機播放開啟全部循環時，會沿目前這一輪的隨機次序循環播放：播完本輪回到本輪開頭，按相同次序重播，不會重新洗牌，也不會回到原本歌單次序。中途開啟全部循環亦一樣，預先生成的下一輪隨機佇列會被捨棄，目前歌曲與播放位置不受影響；關閉循環後恢復持續隨機播放，接近播完時再生成新一輪。「接下來播放」會顯示本輪的循環次序。</li></ul></div></div></div>
               <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.29</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>Discord Rich Presence 預設開啟、「暫停時顯示」預設關閉：暫停歌曲時卡片會即時消失；已儲存的開關選擇不受影響。「Discord 卡」第 3 行設定移至第 1、2 行旁邊，不再隔著封面與徽章設定。</li><li>「設定 → Discord → 圖片 Asset Key」預設填入內置 Discord 應用程式的圖片：歌曲封面未上載完成、沒有封面或關閉封面上載時，卡片會顯示該固定圖片，不再只顯示預設圖；已儲存的 Asset Key 不受影響，留空可不送固定圖片。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>「設定 → Discord → 應用程式名稱」現在會真正套用到 Discord 卡片頂行：輸入名稱後即時送出並顯示自訂名稱；留空則顯示 Discord 應用程式的註冊名稱。如 Discord 拒絕自訂名稱，卡片會改回註冊名稱照常顯示歌曲，原因會寫入診斷。</li></ul></div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.28</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>Discord 卡片封面修復：封面改由程式直接讀取檔案、裁成正方形縮圖後上載，不再經畫布轉圖而靜默失敗；圖床會依序嘗試 Litterbox、Uguu 與 tmpfiles，任何一個連接失敗都會改用下一個，圖片連結會先驗證為真正的圖片才交給 Discord。上載成功或失敗的原因會顯示在「設定 → 診斷 → Discord 連接」。</li><li>暫停歌曲時 Discord 卡片會即時清除：清除指令改為直接送出並讀取 Discord 回應驗證，更新次序亦會核對，舊的播放更新不會令已清除的卡片重新出現；如清除被 Discord 更新限速丟棄，會在限速時間過後自動再清除。定時更新不再重複送出同一張卡片，避免佔用 Discord 更新額度。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.28</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>Discord 卡片封面修復：封面改由程式直接讀取檔案、裁成正方形縮圖後上載，不再經畫布轉圖而靜默失敗；圖床會依序嘗試 Litterbox、Uguu 與 tmpfiles，任何一個連接失敗都會改用下一個，圖片連結會先驗證為真正的圖片才交給 Discord。上載成功或失敗的原因會顯示在「設定 → 診斷 → Discord 連接」。</li><li>暫停歌曲時 Discord 卡片會即時清除：清除指令改為直接送出並讀取 Discord 回應驗證，更新次序亦會核對，舊的播放更新不會令已清除的卡片重新出現；如清除被 Discord 更新限速丟棄，會在限速時間過後自動再清除。定時更新不再重複送出同一張卡片，避免佔用 Discord 更新額度。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.27</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>系統媒體工作階段（SMTC）資料更完整：未揀歌時不掛空工作階段，播放時先寫齊歌名、歌手、專輯、封面與進度才送出播放狀態，外部程式較易偵測到目前播放的歌曲；診斷頁會顯示最近送出的工作階段內容。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>收起或展開左邊播放清單欄恢復平滑動畫：側欄與主畫面會一齊伸縮，右邊的格式、時長與按鈕同時不再震動（兩個介面版本相同）。</li><li>Discord 播放狀態即時更新：切歌、暫停、繼續播放與跳轉進度時會立即送出新狀態，不再等下一次定時更新；暫停且設定為不顯示時會即時清除卡片。時間戳只在歌曲長度有效時送出，不再停留在 0:00。</li><li>「設定 → Discord」新增「圖片 Asset Key」：填入已上載到 Discord 應用程式的圖片 Key 後卡片會顯示該圖片；留空不送圖片。卡片顯示「?」代表該 Discord 應用程式未設定 App Icon，需在 Discord 開發者頁面上載。</li><li>Discord 卡片可顯示目前歌曲的專輯封面：切換歌曲時封面會縮小並上載到臨時圖床（連結約 1 小時後失效），每首歌曲顯示自己的封面；可在「設定 → Discord → 上載封面到圖床」關閉，私隱說明見該設定。Client ID 留空會使用內置 Discord 應用程式，無需自行建立；填入自己的 Client ID 可覆寫，且不會明文顯示。</li><li>Discord 進度與播放狀態同步：暫停時卡片計時即時停止（設定為暫停不顯示時即時清除），繼續播放時由暫停位置重新計時；播放速度不是 1× 時進度條按實際速度計算；播放到清單結尾自動停止或重播目前歌曲時，卡片亦會即時同步。</li><li>Discord 卡片改為歌名、歌手、專輯分行顯示：專輯名稱獨立顯示在歌手下方，不再與歌手併在同一行；未填圖片 Asset Key 時亦會送出專輯名稱，卡片圖片仍只能使用已上載到 Discord 應用程式的圖片。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.26</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>選取大量歌曲拖動摺疊更流暢：畫面外歌曲不再同時播放摺疊與讓位動畫，拖起與放下展開時不再卡頓，畫面內的動畫照常。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>拖動歌曲列表捲軸時滑塊全程跟隨指標，不再與指標分開錯位；點按捲軸軌道亦可直接拖動。</li><li>開啟隨機播放而循環關閉時，持續隨機播放不再停下：佇列接近播完時會預先生成下一輪隨機佇列接在後面，目前歌曲播完會直接接下一首，不用開啟循環模式。</li><li>修復 Discord 連接失敗並顯示「等 READY 超時或失敗：管道正關閉中 (os error 232)」：非阻塞管道沒有資料時會被誤判為連接失敗，現已正確等待 Discord 回應，並逐一嘗試本機 Discord 管道；連接失敗時診斷會顯示具體原因。</li><li>收起或展開左邊播放清單欄時，右邊的格式、時長與按鈕不再震動（兩個介面版本相同）。</li><li>「設定 → 診斷 → 背景狀態」不再停留在「讀取中…」，開啟診斷頁即顯示目前背景模式；不會因此在後台持續輪詢。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.25</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>隨機播放改為真正隨機洗牌：歌曲數目較多的歌手不再佔據佇列前段的大部分位置，各歌手的歌曲會按比例散佈於整條佇列，並盡量避免連續播放同一歌手。開啟隨機播放而循環關閉時，每輪佇列播完會自動重新洗牌生成新佇列，持續隨機播放，不會停下。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>多選拖動的層疊標題卡重新顯示：拖起多首歌曲時，下方半透明卡逐層露出其餘歌曲的歌名與歌手，下方歌曲上移補回的位置不再留下一段空白。ui_V2 多張專輯拖動的疊層亦一併修復。</li><li>沒有同步時間的純文字歌詞，切換歌曲後一律由最開頭顯示，不再停留在上一首歌曲捲動到的位置。</li><li>正在播放歌曲的專輯名稱不再移位：播放指示條的位置會預先保留，專輯欄與右邊的格式、時長與其他歌曲保持對齊。</li></ul></div></div></div>
@@ -2487,9 +2488,6 @@
       var __mpLastEmit = 0;
       function emitMpState(force){
         if(isMiniWindow || !isNativeMode()) return;
-        /* 迷你視窗冇開就唔使每半秒送狀態去冇人聽嘅事件；
-           開迷你嗰陣 toggle 路徑會 force 送一次最新狀態。 */
-        if(!force && !(typeof miniOn !== "undefined" && miniOn)) return;
         var now = Date.now();
         if(!force && now - __mpLastEmit < 500) return;
         __mpLastEmit = now;
@@ -2948,7 +2946,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.30";
+      var MP_UI_VERSION = "1.0.31";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -3827,13 +3825,6 @@
       }
       var __mpDiagTimer = null, __mpDiscordPreviewTimer = null;
       function refreshIdleTimers(){
-        /* 隱藏／最小化嗰陣診斷同 Discord 預覽輪詢全部停，
-           還原嗰陣 visibilitychange 會再叫 refreshIdleTimers。 */
-        if(document.hidden){
-          if(__mpDiagTimer){ clearInterval(__mpDiagTimer); __mpDiagTimer = null; }
-          if(__mpDiscordPreviewTimer){ clearInterval(__mpDiscordPreviewTimer); __mpDiscordPreviewTimer = null; }
-          return;
-        }
         if(settingsPaneVisible("diag")){
           if(!__mpDiagTimer){ pollAppDiag(); __mpDiagTimer = setInterval(pollAppDiag, 3000); }
         } else if(__mpDiagTimer){ clearInterval(__mpDiagTimer); __mpDiagTimer = null; }
@@ -3848,7 +3839,7 @@
         try{ return new Date(secs * 1000).toLocaleTimeString("zh-HK", { hour12: false }); }catch(e){ return ""; }
       }
       function pollAppDiag(){
-        if(document.hidden || isMiniWindow || !isNativeMode()) return;
+        if(isMiniWindow || !isNativeMode()) return;
         var N = window.MusicPlayerNative;
         if(!N || !N.getAppDiag) return;
         N.getAppDiag().then(function(d){
@@ -5592,73 +5583,19 @@
          切歌即刻換走舊圖（載入中短暫透出底色），唔等新圖載完
          先換，免得舊背景賴住唔走。 */
       var npBgGen = 0;
-      var npBgLast = null;
-      /* v1.0.30 效能：全屏模糊背景預先渲染——用縮圖（fallbackUrl，
-         512px，底 bar 已經解碼緊）喺 144px canvas 中心裁切縮細，
-         焗埋 saturate / brightness，輸出細 JPEG 做背景，靠瀏覽器
-         放大平滑即係模糊效果，視覺同舊版 blur(46px) 基本一樣，
-         但唔再有全視窗即時 filter 層，歌詞捲動唔使重模糊成版。
-         canvas 被污染（asset 跨源）就試 CORS，兩樣都唔得先退返
-         .live 即時模糊原圖（舊行為，含原圖失敗退縮圖）。 */
       function setNpBg(url, fallbackUrl){
         var el = $("npBg"); if(!el) return;
         var gen = ++npBgGen;
-        npBgLast = url ? { url: url, fallback: fallbackUrl || null } : null;
-        if(!url){
-          el.classList.remove("live");
-          el.style.backgroundImage = "linear-gradient(155deg,#241047,#120826)";
-          return;
-        }
-        var src = fallbackUrl || url;
-        function liveFallback(){
-          if(gen !== npBgGen) return;
-          el.classList.add("live");
-          el.style.backgroundImage = "url(" + JSON.stringify(String(url)) + ")";
-          if(fallbackUrl && fallbackUrl !== url){
-            var probe = new Image();
-            probe.onerror = function(){
-              if(gen !== npBgGen) return;
-              el.style.backgroundImage = "url(" + JSON.stringify(String(fallbackUrl)) + ")";
-            };
-            probe.src = url;
-          }
-        }
-        function attempt(crossOrigin){
-          var img = new Image();
-          img.onload = function(){
+        if(!url){ el.style.backgroundImage = "linear-gradient(155deg,#241047,#120826)"; return; }
+        el.style.backgroundImage = "url(" + JSON.stringify(String(url)) + ")";
+        if(fallbackUrl && fallbackUrl !== url){
+          var probe = new Image();
+          probe.onerror = function(){
             if(gen !== npBgGen) return;
-            try{
-              var S = 144;
-              var c = document.createElement("canvas");
-              c.width = S; c.height = S;
-              var cx = c.getContext("2d");
-              var bright = document.body.classList.contains("no-dim-cover") ? 1.05 : 0.8;
-              try{ cx.filter = "saturate(1.35) brightness(" + bright + ")"; }catch(e){}
-              var side = Math.min(img.naturalWidth, img.naturalHeight) || S;
-              var sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
-              cx.drawImage(img, sx, sy, side, side, 0, 0, S, S);
-              var dataUrl = c.toDataURL("image/jpeg", 0.82);
-              if(gen !== npBgGen) return;
-              el.classList.remove("live");
-              el.style.backgroundImage = "url(" + JSON.stringify(dataUrl) + ")";
-            }catch(e){
-              if(!crossOrigin) attempt(true); else liveFallback();
-            }
+            el.style.backgroundImage = "url(" + JSON.stringify(String(fallbackUrl)) + ")";
           };
-          img.onerror = function(){
-            if(gen !== npBgGen) return;
-            if(crossOrigin) liveFallback();
-            else if(src !== url){ src = url; attempt(false); }
-            else liveFallback();
-          };
-          if(crossOrigin) img.crossOrigin = "anonymous";
-          img.src = src;
+          probe.src = url;
         }
-        attempt(false);
-      }
-      /* 封面變暗開關切換嗰陣，預模糊圖焗住舊亮度，要重渲染一次。 */
-      function refreshNpBg(){
-        if(npBgLast) setNpBg(npBgLast.url, npBgLast.fallback);
       }
       function coverDedupeKey(tr){
         var url = String(tr.cover || "");
@@ -8682,7 +8619,6 @@
         }
       }
       var npHideTimer = null;
-      var npSettleTimer = null;
       /* ---------- 彈窗背景捲動鎖（設定 / 加入清單 / 歌詞編輯器 /
          播放裝置）----------
          根因：呢啲彈窗只係 toggle hidden，背後主畫面（html / body）
@@ -8716,13 +8652,6 @@
            內容（例如歌詞），唔會郁到背後嘅歌單。 */
         document.body.classList.add("np-open");
         document.documentElement.style.overflow = "hidden";
-        /* 滑入完成先收起背後主畫面（.np-settled，見 CSS）：滑入
-           嗰陣仲要見到主畫面做背景，之後完全遮住就唔再合成。 */
-        if(npSettleTimer) clearTimeout(npSettleTimer);
-        npSettleTimer = setTimeout(function(){
-          npSettleTimer = null;
-          if($("nowOverlay").classList.contains("open")) document.body.classList.add("np-settled");
-        }, document.documentElement.classList.contains("no-anim") ? 0 : Math.round(580 * 100 / Math.max(25, animSpeedPct)));
         setPane(npPane);
         syncExpandUI();
         startVizIfNeeded();
@@ -8731,8 +8660,6 @@
       function closeNow(){
         stopVizLoop(); // the spectrum never draws behind a closed player
         var ov = $("nowOverlay");
-        if(npSettleTimer){ clearTimeout(npSettleTimer); npSettleTimer = null; }
-        document.body.classList.remove("np-settled");
         ov.classList.remove("open");
         syncExpandUI();
         navRecord();
@@ -9417,13 +9344,10 @@
             var el = $(id); if(el) el.setAttribute("data-cover-track", tr.id);
           });
           var fullCover = fullCoverUrl(tr);
-          /* 隱藏／最小化嗰陣大封面用縮圖，唔好解碼原圖佔記憶體；
-             還原全屏嗰陣 visibilitychange 會換返原圖。 */
-          var bigCover = document.hidden ? tr.cover : fullCover;
-          $("coverImg").src = bigCover; $("coverImg").style.display = "block";
+          $("coverImg").src = fullCover; $("coverImg").style.display = "block";
           $("coverFallback").style.display = "none";
-          if($("lyrCoverImg")){ $("lyrCoverImg").src = bigCover; $("lyrCoverImg").style.display = "block"; $("lyrCoverFallback").style.display = "none"; }
-          if($("qCoverImg")){ $("qCoverImg").src = bigCover; $("qCoverImg").style.display = "block"; $("qCoverFallback").style.display = "none"; }
+          if($("lyrCoverImg")){ $("lyrCoverImg").src = fullCover; $("lyrCoverImg").style.display = "block"; $("lyrCoverFallback").style.display = "none"; }
+          if($("qCoverImg")){ $("qCoverImg").src = fullCover; $("qCoverImg").style.display = "block"; $("qCoverFallback").style.display = "none"; }
           $("barThumb").src = tr.cover; $("barThumb").style.display = "block";
           $("barThumbFallback").style.display = "none";
           setNpBg(fullCover, tr.cover);
@@ -9653,11 +9577,7 @@
            後強制接新一輪隨機佇列播下一首，唔好停低等用戶撳。
            用戶自己暫停會清 __wantPlay，唔會俾呢度搶返嚟播。 */
         if(shuffle && repeatMode === 0 && endedId){
-          /* 即刻試一次先：隱藏／最小化嗰陣 setTimeout 會俾
-             WebView2 節流，唔可以靠 0.8 秒計時器先接歌；
-             計時器留做後備，兩次都有 currentTrackId 守衛，
-             唔會跳兩首。 */
-          var __endedWatchdog = function(){
+          setTimeout(function(){
             if(!shuffle || repeatMode !== 0 || !__wantPlay) return;
             if(currentTrackId() !== endedId || !audio.paused) return;
             ensureEndlessShuffleQueue(true);
@@ -9672,9 +9592,7 @@
             if(n < 0) return;
             queuePos = np;
             loadTrack(n, true);
-          };
-          __endedWatchdog();
-          setTimeout(__endedWatchdog, 800);
+          }, 800);
         }
       });
       syncPlayIcon();
@@ -9686,17 +9604,6 @@
         if(typeof sendDiscordActivity === "function") sendDiscordActivity(true);
       });
       audio.addEventListener("timeupdate", function(){
-        /* 背景／最小化／隱藏：只保留播歌、佇列、Discord、SMTC。
-           進度條 / 時間文字 / 歌詞畫面唔更新（還原嗰陣一次過
-           同步返，見 visibilitychange）；SMTC 同淡入淡出 / 跳過
-           靜音嗰啲播放邏輯照行。迷你視窗開住嗰陣照送狀態，
-           佢係獨立視窗，主視窗隱藏唔代表佢隱藏。 */
-        if(document.hidden){
-          syncSmtc(false);
-          if(typeof miniOn !== "undefined" && miniOn) emitMpState();
-          playbackFx();
-          return;
-        }
         if(isFinite(audio.duration) && audio.duration > 0){
           var pct = (audio.currentTime / audio.duration) * 1000;
           var seek = $("seek");
@@ -9707,8 +9614,7 @@
              拖動旗標 __seekScrubbing：拖緊嗰陣先唔搶位置，放開即刻跟返。 */
           if(!__seekScrubbing){ seek.value = pct; setFill(seek, audio.currentTime / audio.duration * 100); }
         }
-        var __tc = fmtTime(audio.currentTime);
-        if($("timeCur").textContent !== __tc) $("timeCur").textContent = __tc;
+        $("timeCur").textContent = fmtTime(audio.currentTime);
         syncSmtc(false);
         emitMpState();
         syncLyrics();
@@ -10255,47 +10161,7 @@
       /* 視窗由背景返嚟前景、歌詞頁開緊嗰陣，一次過 snap 定位，
          唔好等下一個 timeupdate 先至長距離追。 */
       document.addEventListener("visibilitychange", function(){
-        /* 背景／最小化／隱藏：html.mp-hidden 卸走動畫同模糊
-           （見 CSS），歌詞捲動 rAF 取消；播歌、佇列、Discord、
-           SMTC 照行（Discord 隱藏時即刻送，唔等計時器）。
-           還原嗰陣一次過同步進度、時間、播放圖示同歌詞位置，
-           Discord 若果耐冇送過（補送俾節流咗）即刻補送最新
-           狀態，唔使等下一個定時檢查。 */
-        document.documentElement.classList.toggle("mp-hidden", document.hidden);
-        if(document.hidden){
-          if(lyricScrollRaf){ cancelAnimationFrame(lyricScrollRaf); lyricScrollRaf = null; }
-          if(window.__mpRefreshIdleTimers) window.__mpRefreshIdleTimers();
-          /* 釋放原圖封面解碼：大封面換返縮圖，還原先換返原圖。 */
-          var __htr = tracks[current];
-          if(__htr && __htr.cover){
-            ["coverImg","lyrCoverImg","qCoverImg"].forEach(function(id){
-              var el = $(id); if(el && el.src) el.src = __htr.cover;
-            });
-          }
-          return;
-        }
-        if(window.__mpRefreshIdleTimers) window.__mpRefreshIdleTimers();
-        var __vtr = tracks[current];
-        if(__vtr && __vtr.cover && $("nowOverlay").classList.contains("open")){
-          var __full = fullCoverUrl(__vtr);
-          ["coverImg","lyrCoverImg","qCoverImg"].forEach(function(id){
-            var el = $(id); if(el && el.style.display !== "none") el.src = __full;
-          });
-        }
-        if(isFinite(audio.duration) && audio.duration > 0 && !__seekScrubbing){
-          $("seek").value = (audio.currentTime / audio.duration) * 1000;
-          setFill($("seek"), audio.currentTime / audio.duration * 100);
-        }
-        $("timeCur").textContent = fmtTime(audio.currentTime);
-        if(isFinite(audio.duration)) $("timeDur").textContent = fmtTime(audio.duration);
-        syncPlayIcon();
-        updateMiniPlayer();
-        if(isLyricsVisible()){ syncLyrics(true); }
-        if(typeof sendDiscordActivity === "function"
-            && typeof __discordLastFrameAt !== "undefined"
-            && Date.now() - __discordLastFrameAt > 16000){
-          sendDiscordActivity(true);
-        }
+        if(!document.hidden && isLyricsVisible()){ syncLyrics(true); }
       });
       /* 同步歌詞跟隨捲動圓形掣（v1.0.12）：純文字歌詞自動捲動
          功能已刪除（設定開關 / 速度 slider / 捲動 code 一併移除），
@@ -11472,7 +11338,7 @@
         $("lyricEditor").hidden = false;
         lockBgScroll("lyricEditor");
         if(lyricEdTimer) clearInterval(lyricEdTimer);
-        lyricEdTimer = setInterval(function(){ if(!document.hidden) $("lyricEdNow").textContent = fmtClockShort(audio.currentTime || 0); }, 250);
+        lyricEdTimer = setInterval(function(){ $("lyricEdNow").textContent = fmtClockShort(audio.currentTime || 0); }, 250);
       }
       function renderLyricEdRows(keepScrollTop){
         var box = $("lyricEdRows");
@@ -12453,6 +12319,7 @@
       function vizWanted(){
         if(!vizOn || audio.paused || document.hidden) return false;
         if(window.__perfSpectrumAllowed === false) return false;
+        if(window.__perfNoGpuEffects) return false; // 關閉 GPU 效果：唔畫頻譜
         if(npPane !== "cover") return false;
         var ov = $("nowOverlay");
         if(!ov || !ov.classList.contains("open")) return false;
@@ -12570,8 +12437,7 @@
           resumeGraph();
         }
         var pf = $("miniProgFill");
-        var __mpEl = $("miniPlayer");
-        if(pf && __mpEl && !__mpEl.hidden && !document.hidden) pf.style.width = (isFinite(audio.duration) && audio.duration > 0) ? (audio.currentTime / audio.duration * 100) + "%" : "0%";
+        if(pf) pf.style.width = (isFinite(audio.duration) && audio.duration > 0) ? (audio.currentTime / audio.duration * 100) + "%" : "0%";
         if(masterGain && actx){
           var target = 1;
           if(fadeOn && isFinite(audio.duration) && audio.duration > 0){
@@ -12909,7 +12775,7 @@
       });
       bindSwitch("swFrost", true, function(v){ document.body.classList.toggle("no-frost", !v); });
       bindSwitch("swBeatPulse", false, function(v){ beatPulseOn = v; if(!v) $("bgLayer").style.transform = ""; });
-      bindSwitch("swDimCover", true, function(v){ document.body.classList.toggle("no-dim-cover", !v); if(typeof refreshNpBg === "function") refreshNpBg(); });
+      bindSwitch("swDimCover", true, function(v){ document.body.classList.toggle("no-dim-cover", !v); });
       function applySmoothScroll(){
         var v = $("swSmoothScroll").getAttribute("aria-checked") === "true";
         lyricSmoothOn = v;
@@ -13391,11 +13257,7 @@
           if(!discordConnected || Date.now() - __discordLastFrameAt > 60000) doSendDiscordActivity(false);
           return;
         }
-        if(__discordSendTimer){ clearTimeout(__discordSendTimer); __discordSendTimer = null; }
-        /* 背景／最小化嗰陣計時器會俾 WebView2 節流（耐隱藏
-           可以慢到一分鐘一次），切歌 / 暫停 / 續播唔可以等
-           合併計時器——隱藏狀態即刻送，唔靠任何 timer。 */
-        if(document.hidden){ doSendDiscordActivity(true); return; }
+        if(__discordSendTimer) clearTimeout(__discordSendTimer);
         __discordSendTimer = setTimeout(function(){ __discordSendTimer = null; doSendDiscordActivity(true); }, 250);
       }
       $("discordAssetKey").addEventListener("input", function(){ sendDiscordActivity(true); });
@@ -13726,7 +13588,6 @@
           }catch(e){}
         };
         function tickClock(){
-          if(document.hidden) return;
           var d = new Date();
           var h = d.getHours(), ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
           $("iconPreviewClock").textContent = h + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes() + " " + ap;
@@ -14075,7 +13936,6 @@
              進度線會一格格跳。迷你視窗每 250ms 按收到狀態嘅時間
              推算目前位置，播停/切歌嗰陣新狀態即刻校正。 */
           setInterval(function(){
-            if(document.hidden) return;
             var st = mpMiniState;
             if(!st || !st.hasTrack || st.paused || !(st.duration > 0)) return;
             var t = st.currentTime + (Date.now() - __mpStateAt) / 1000;

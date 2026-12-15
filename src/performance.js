@@ -20,6 +20,7 @@
   'use strict';
 
   var DEFAULTS = {
+    disableGpuEffects: false,     // 關閉 GPU 效果（預設關，效果照常）
     powerSaving: true,            // 省電 / 背景模式
     spectrumInBackground: false,  // 後台時停用頻譜（預設停用）
     lowUpdateInBackground: true,  // 後台時降低更新頻率
@@ -48,12 +49,21 @@
     // 同步到 Rust 後端持久化（%APPDATA%/Music Player/library.db），重開後保留。
     Object.keys(state).forEach(function (k) {
       tauriInvoke('save_setting_cmd', { key: 'perf.' + ({
+        disableGpuEffects: 'disable_gpu_effects',
         powerSaving: 'power_saving',
         spectrumInBackground: 'spectrum_in_background',
         lowUpdateInBackground: 'low_update_in_background',
         pauseAnimationsWhenIdle: 'pause_animations_when_idle'
       })[k], value: String(state[k]) }).catch(function () {});
     });
+  }
+
+  // 「關閉 GPU 效果」：html.mp-no-gpu 由 index.html CSS 卸走
+  // backdrop blur / 全屏即時模糊 / 歌詞光暈 / 動畫過渡；
+  // 頻譜經 __perfNoGpuEffects 旗標停畫（vizWanted 把關）。
+  function applyGpuClass() {
+    document.documentElement.classList.toggle('mp-no-gpu', !!state.disableGpuEffects);
+    window.__perfNoGpuEffects = !!state.disableGpuEffects;
   }
 
   function applyBackgroundClass() {
@@ -141,6 +151,7 @@
     tauriInvoke('load_settings_cmd').then(function (settings) {
       if (!settings) return;
       var map = {
+        'perf.disable_gpu_effects': 'disableGpuEffects',
         'perf.power_saving': 'powerSaving',
         'perf.spectrum_in_background': 'spectrumInBackground',
         'perf.low_update_in_background': 'lowUpdateInBackground',
@@ -155,6 +166,7 @@
       });
       if (changed) {
         try { localStorage.setItem('mp-perf-settings', JSON.stringify(state)); } catch (e) {}
+        applyGpuClass();
         applyBackgroundClass();
         restartResourceTimer();
         syncPerfSwitches();
@@ -171,7 +183,6 @@
   // 兩邊唔再重複。背景模式一樣照問（讀數就係俾人睇背景
   // 省唔省電），但淨限效能頁開住嗰陣。
   function perfPaneVisible() {
-    if (document.hidden) return false;
     var modal = document.getElementById('settingsModal');
     if (!modal || modal.hidden) return false;
     var pane = document.getElementById('pane-perf');
@@ -221,6 +232,7 @@
   // 入面嘅開關（.switch，aria-checked）、資源讀數同快取行；
   // 開關狀態經 save() 存入 SQLite perf.* + localStorage，重開記得。
   var PERF_SWITCHES = [
+    { id: 'mp-perf-nogpu',     key: 'disableGpuEffects',     invert: false },
     { id: 'mp-perf-power',     key: 'powerSaving',           invert: false },
     { id: 'mp-perf-spectrum',  key: 'spectrumInBackground',  invert: true },
     { id: 'mp-perf-lowupdate', key: 'lowUpdateInBackground', invert: false },
@@ -259,7 +271,16 @@
         el.setAttribute('aria-checked', now ? 'true' : 'false');
         state[cfg.key] = cfg.invert ? !now : now;
         save();
+        applyGpuClass();
         applyBackgroundClass();
+        if (cfg.key === 'disableGpuEffects') {
+          // 即時生效：開咗即停頻譜繪畫；閂返通知主程式，
+          // 下一次切頁 / 播放狀態變化時 vizWanted 會重新放行。
+          document.dispatchEvent(new CustomEvent(state.disableGpuEffects ? 'mp-spectrum-stop' : 'mp-spectrum-resume'));
+          if (!state.disableGpuEffects) {
+            document.dispatchEvent(new Event('visibilitychange'));
+          }
+        }
         restartResourceTimer();
         if (cfg.key === 'spectrumInBackground') {
           // 立即重新評估頻譜是否可畫（唔經 setBackground，避免
@@ -337,6 +358,21 @@
     updateIntervalMs: function () { return (isBackground && state.lowUpdateInBackground) ? 1000 : 100; }
   };
 
+  // 迷你播放器等其他視窗：主視窗改開關經 localStorage 同步過嚟，
+  // 即時跟住切換，唔使重開嗰個視窗。
+  window.addEventListener('storage', function (e) {
+    if (e.key !== 'mp-perf-settings' || !e.newValue) return;
+    try {
+      var incoming = JSON.parse(e.newValue);
+      if (typeof incoming.disableGpuEffects === 'boolean') {
+        state.disableGpuEffects = incoming.disableGpuEffects;
+        applyGpuClass();
+        syncPerfSwitches();
+      }
+    } catch (err) {}
+  });
+
+  applyGpuClass();
   applyBackgroundClass();
   restartResourceTimer();
 })();

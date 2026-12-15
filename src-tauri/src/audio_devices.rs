@@ -888,17 +888,12 @@ pub fn set_app_user_model_id() {
 /// 先修復，冇被覆寫嗰陣零寫入，混音程式唔會不停刷新，
 /// 被覆寫就即刻修返，用戶唔會再見到 WebView2 名／通用圖示，
 /// 亦唔會重複出幾項。非 Windows 唔做嘢。
-pub fn start_audio_session_identity_thread(background: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+pub fn start_audio_session_identity_thread() {
     #[cfg(windows)]
     {
-        std::thread::spawn(move || loop {
+        std::thread::spawn(|| loop {
             win::set_audio_session_identity();
-            // 前景每秒核對（新串流覆寫即刻修返）；背景／最小化
-            // 減到 5 秒一次，閒置收起唔好每秒行 COM 列舉。
-            let secs = if background.load(std::sync::atomic::Ordering::Relaxed) { 5 } else { 1 };
-            std::thread::sleep(std::time::Duration::from_secs(secs));
+            std::thread::sleep(std::time::Duration::from_secs(1));
         });
     }
-    #[cfg(not(windows))]
-    let _ = background;
 }

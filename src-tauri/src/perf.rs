@@ -12,7 +12,7 @@
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -26,7 +26,7 @@ pub enum PowerMode {
 
 pub struct PerfState {
     pub power_saving: AtomicBool,
-    pub background: Arc<AtomicBool>,
+    pub background: AtomicBool,
     pub spectrum_in_background: AtomicBool,
     pub low_update_in_background: AtomicBool,
     pub pause_animations_when_idle: AtomicBool,
@@ -39,7 +39,7 @@ impl Default for PerfState {
     fn default() -> Self {
         Self {
             power_saving: AtomicBool::new(true),
-            background: Arc::new(AtomicBool::new(false)),
+            background: AtomicBool::new(false),
             spectrum_in_background: AtomicBool::new(false),
             low_update_in_background: AtomicBool::new(true),
             pause_animations_when_idle: AtomicBool::new(true),
@@ -83,8 +83,8 @@ impl PerfState {
         }
     }
 
-    /// Discord 補送間隔參考值。切歌 / 暫停 / 續播即時送出，
-    /// 唔受背景模式節流（前端隱藏時即刻送，唔等計時器）。
+    /// Discord 節流：背景時同一活動 15 秒內不重送（discord.rs 亦有同樣守則，
+    /// 雙重保障）。
     pub fn discord_throttle_secs(&self) -> u64 {
         match self.mode() {
             PowerMode::Background => 15,
