@@ -17,6 +17,15 @@
 //! 另外 Discord「設定 → 活動隱私 → 以狀態訊息顯示目前活動」要開住。
 //!
 //!
+//! v1.0.26 修 READY「超時」os error 232：PIPE_NOWAIT 冇資料時
+//! ReadFile 回 ERROR_NO_DATA (232)，std 唔會將佢映射做 WouldBlock
+//! （舊註解寫錯），read_frame_timeout 一讀就當致命錯誤即刻失敗，
+//! Discord 其實未回 READY 之前就斷咗。而家 232 明確映射做
+//! WouldBlock 輪詢等 READY；逐條 discord-ipc-0…9 試握手（第一條
+//! 開到但唔回應 / 回 ERROR 就試下一條），ERROR / CLOSE 訊框嘅
+//! code / message 寫入診斷；SET_ACTIVITY 前 drain 之前嘅回應，
+//! 唔俾管道緩衝塞滿。
+//!
 //! 舊版送 `assets.large_image: "cover" / "app-icon"`——呢啲圖片 key
 //! 從來冇上載去任何 Discord Application，無效嘅 key 可以令 Discord
 //! 成個 presence 丟棄。而家唔送 assets，只送 details / state /
@@ -87,11 +96,13 @@ fn write_frame(
     payload: &serde_json::Value,
 ) -> io::Result<()> {
     let data = serde_json::to_vec(payload).unwrap_or_default();
-    let mut header = Vec::with_capacity(8);
-    header.extend_from_slice(&opcode.to_le_bytes());
-    header.extend_from_slice(&(data.len() as u32).to_le_bytes());
-    stream.write_all(&header)?;
-    stream.write_all(&data)?;
+    // 標頭 + payload 一次寫入：分開寫喺 message-mode 管道會變兩個
+    // message，Discord 讀到半個訊框就可能斷線。
+    let mut frame = Vec::with_capacity(8 + data.len());
+    frame.extend_from_slice(&opcode.to_le_bytes());
+    frame.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    frame.extend_from_slice(&data);
+    stream.write_all(&frame)?;
     stream.flush()
 }
 
@@ -99,7 +110,7 @@ fn write_frame(
 fn read_frame_timeout(
     stream: &mut dyn IpcStream,
     budget: Duration,
-) -> io::Result<serde_json::Value> {
+) -> io::Result<(u32, serde_json::Value)> {
     let start = std::time::Instant::now();
     let mut header = [0u8; 8];
     let mut got = 0usize;
@@ -124,6 +135,7 @@ fn read_frame_timeout(
             Err(e) => return Err(e),
         }
     }
+    let opcode = u32::from_le_bytes(header[0..4].try_into().unwrap());
     let len = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
     if len > 1024 * 1024 {
         return Err(io::Error::new(
@@ -154,7 +166,23 @@ fn read_frame_timeout(
             Err(e) => return Err(e),
         }
     }
-    Ok(serde_json::from_slice(&buf).unwrap_or(json!({})))
+    Ok((opcode, serde_json::from_slice(&buf).unwrap_or(json!({}))))
+}
+
+/// Drain 之前 SET_ACTIVITY 嘅回應（Discord 每個指令都 echo 一個
+/// 回應訊框，唔讀走管道緩衝遲早塞滿、之後寫入失敗）。串流係
+/// 非阻塞嘅，讀到 WouldBlock 為止；回傳 false 表示管道已斷。
+fn drain_responses(stream: &mut dyn IpcStream) -> bool {
+    let mut buf = [0u8; 8192];
+    for _ in 0..64 {
+        match stream.read(&mut buf) {
+            Ok(0) => return false,
+            Ok(_) => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return true,
+            Err(_) => return false,
+        }
+    }
+    true
 }
 
 #[cfg(windows)]
@@ -204,6 +232,7 @@ mod pipe {
             lp_number_of_bytes_written: *mut u32,
             lp_overlapped: *mut u8,
         ) -> i32;
+        fn WaitNamedPipeW(lp_named_pipe_name: *const u16, n_time_out: u32) -> i32;
         fn SetNamedPipeHandleState(
             h_named_pipe: RawHandle,
             lp_mode: *const u32,
@@ -222,17 +251,31 @@ mod pipe {
                 .encode_wide()
                 .chain(std::iter::once(0))
                 .collect();
-            let handle = unsafe {
-                CreateFileW(
-                    wide.as_ptr(),
-                    GENERIC_READ | GENERIC_WRITE,
-                    0,
-                    null_mut(),
-                    OPEN_EXISTING,
-                    0,
-                    null_mut(),
-                )
-            };
+            // ERROR_PIPE_BUSY (231)：Discord 嘅管道實例暫時全部有人用
+            // （例如另一個程式啱啱連緊），等一陣再試，唔好即刻當
+            // Discord 未開啟。
+            let mut handle = INVALID_HANDLE;
+            for attempt in 0..10 {
+                handle = unsafe {
+                    CreateFileW(
+                        wide.as_ptr(),
+                        GENERIC_READ | GENERIC_WRITE,
+                        0,
+                        null_mut(),
+                        OPEN_EXISTING,
+                        0,
+                        null_mut(),
+                    )
+                };
+                if !handle.is_null() && handle != INVALID_HANDLE {
+                    break;
+                }
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() != Some(231) || attempt == 9 {
+                    return Err(err);
+                }
+                unsafe { WaitNamedPipeW(wide.as_ptr(), 200) };
+            }
             if handle.is_null() || handle == INVALID_HANDLE {
                 return Err(io::Error::last_os_error());
             }
@@ -240,11 +283,15 @@ mod pipe {
             // 所有權歸 OwnedHandle，drop 時自動 CloseHandle，唔可以再
             // 手動 close，否則 double-close。
             let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
-            // 非阻塞讀：冇資料時 ReadFile 回傳 ERROR_NO_DATA，std 會對應
-            // 成 WouldBlock，read_frame_timeout 輪詢等 READY。
+            // 非阻塞讀：冇資料時 ReadFile 回 ERROR_NO_DATA (232)，
+            // read() 入面明確映射做 WouldBlock，read_frame_timeout
+            // 先至可以輪詢等 READY（std 唔會自動映射 232）。
             let mode = PIPE_NOWAIT;
-            unsafe {
-                SetNamedPipeHandleState(handle.as_raw_handle(), &mode, null_mut(), null_mut());
+            let ok = unsafe {
+                SetNamedPipeHandleState(handle.as_raw_handle(), &mode, null_mut(), null_mut())
+            };
+            if ok == 0 {
+                return Err(io::Error::last_os_error());
             }
             Ok(Self { handle })
         }
@@ -263,7 +310,20 @@ mod pipe {
                 )
             };
             if ok == 0 {
-                return Err(io::Error::last_os_error());
+                let err = io::Error::last_os_error();
+                return Err(match err.raw_os_error() {
+                    // ERROR_NO_DATA：PIPE_NOWAIT 冇資料可讀，唔係錯誤，
+                    // 係「未有」——映射做 WouldBlock 等呼叫方輪詢。
+                    // v1.0.26 之前冇映射，握手一讀就以 os error 232
+                    // 失敗，畫面寫「等 READY 超時」其實係即刻斷。
+                    Some(232) => io::Error::new(io::ErrorKind::WouldBlock, err),
+                    // ERROR_BROKEN_PIPE / ERROR_PIPE_NOT_CONNECTED：
+                    // Discord 已關閉管道，當 EOF 處理。
+                    Some(109) | Some(233) => {
+                        io::Error::new(io::ErrorKind::UnexpectedEof, err)
+                    }
+                    _ => err,
+                });
             }
             Ok(read as usize)
         }
@@ -282,7 +342,14 @@ mod pipe {
                 )
             };
             if ok == 0 {
-                return Err(io::Error::last_os_error());
+                let err = io::Error::last_os_error();
+                return Err(match err.raw_os_error() {
+                    Some(232) => io::Error::new(io::ErrorKind::WouldBlock, err),
+                    Some(109) | Some(233) => {
+                        io::Error::new(io::ErrorKind::UnexpectedEof, err)
+                    }
+                    _ => err,
+                });
             }
             Ok(written as usize)
         }
@@ -295,30 +362,40 @@ mod pipe {
     // 唔使自己寫 Drop：OwnedHandle drop 時自動 CloseHandle。
 }
 
-/// 開一條 IPC 串流：Windows 試 discord-ipc-0…9 命名管道；
+/// 開第 index 條 IPC 串流：Windows 試 discord-ipc-0…9 命名管道；
 /// 非 Windows 試 127.0.0.1:6463–6472 TCP（只係開發後備）。
-fn open_stream() -> Option<Box<dyn IpcStream>> {
+/// 逐條試而唔係開到第一條就算：第一條可能係另一個 Discord
+/// 版本（PTB / Canary）或者殘留管道，開得到但握手唔回應，
+/// 要試埋下一條先算搵唔到。
+fn open_candidate(index: u8) -> Option<Box<dyn IpcStream>> {
     #[cfg(windows)]
     {
-        for n in 0..10u8 {
-            let path = format!(r"\\?\pipe\discord-ipc-{}", n);
-            if let Ok(s) = pipe::PipeStream::connect(&path) {
-                return Some(Box::new(s));
-            }
-        }
-        None
+        let path = format!(r"\\?\pipe\discord-ipc-{}", index);
+        pipe::PipeStream::connect(&path)
+            .ok()
+            .map(|s| Box::new(s) as Box<dyn IpcStream>)
     }
     #[cfg(not(windows))]
     {
         use std::net::TcpStream;
-        for port in 6463..=6472u16 {
-            if let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) {
-                let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-                let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
-                return Some(Box::new(s));
-            }
-        }
-        None
+        let port = 6463u16 + index as u16;
+        TcpStream::connect(("127.0.0.1", port)).ok().and_then(|s| {
+            // 非阻塞，令 read_frame_timeout / drain_responses 同
+            // Windows 管道一樣用 WouldBlock 輪詢。
+            s.set_nonblocking(true).ok()?;
+            Some(Box::new(s) as Box<dyn IpcStream>)
+        })
+    }
+}
+
+fn candidate_label(index: u8) -> String {
+    #[cfg(windows)]
+    {
+        format!("discord-ipc-{}", index)
+    }
+    #[cfg(not(windows))]
+    {
+        format!("127.0.0.1:{}", 6463u16 + index as u16)
     }
 }
 
@@ -336,7 +413,7 @@ impl DiscordClient {
 
     pub fn set_client_id(&self, id: &str) {
         if let Ok(mut c) = self.client_id.lock() {
-            let trimmed = id.trim().to_string();
+            let trimmed: String = id.chars().filter(|c| !c.is_whitespace()).collect();
             if *c != trimmed {
                 // Client ID 變咗：舊連線屬於舊應用，要斷開重連。
                 *c = trimmed;
@@ -374,6 +451,8 @@ impl DiscordClient {
     /// 嘗試連接本機 Discord。一定要收到 READY 訊框先算連接成功——
     /// 讀唔到 / 超時 / 唔係 READY 一律當失敗，絕不假裝已連接。
     /// Discord 未開啟時回傳 DiscordNotRunning；Client ID 未填回傳 NoClientId。
+    /// 逐條管道試握手：第一條開到但唔回 READY（殘留 / 另一版本
+    /// Discord）就試下一條，全部失敗先報最後一條嘅原因入診斷。
     pub fn connect(&self) -> DiscordStatus {
         let client_id = self.client_id.lock().map(|c| c.clone()).unwrap_or_default();
         if client_id.is_empty() {
@@ -381,56 +460,102 @@ impl DiscordClient {
             self.note(st.clone(), "未填寫 Client ID：去 discord.com/developers 建立 Application，填入「設定 → Discord」");
             return st;
         }
+        if !(17..=20).contains(&client_id.len())
+            || !client_id.chars().all(|c| c.is_ascii_digit())
+        {
+            let st = DiscordStatus::Error("Client ID 格式唔啱".into());
+            self.note(
+                st.clone(),
+                "Client ID 應該係 17–20 位數字（Application ID），唔好填 Client Secret 或 Bot Token",
+            );
+            return st;
+        }
         if self.is_connected() {
             let st = DiscordStatus::Connected;
             self.note(st.clone(), "已連接 Discord");
             return st;
         }
-        let mut stream = match open_stream() {
-            Some(s) => s,
-            None => {
-                let st = DiscordStatus::DiscordNotRunning;
-                self.note(
-                    st.clone(),
-                    "搵唔到 Discord：請先開啟 Discord 桌面版（命名管道 discord-ipc 未出現）",
-                );
-                return st;
+        let mut opened_any = false;
+        let mut last_error = String::new();
+        for index in 0..10u8 {
+            let mut stream = match open_candidate(index) {
+                Some(s) => s,
+                None => continue,
+            };
+            opened_any = true;
+            let label = candidate_label(index);
+            let hs = json!({ "v": 1, "client_id": client_id });
+            if let Err(e) = write_frame(stream.as_mut(), 0, &hs) {
+                last_error = format!("{} 握手寫入失敗：{}", label, e);
+                continue;
             }
-        };
-        let hs = json!({ "v": 1, "client_id": client_id});
-        if let Err(e) = write_frame(stream.as_mut(), 0, &hs) {
-            let st = DiscordStatus::Error(format!("握手寫入失敗：{}", e));
-            self.note(st.clone(), "已搵到 Discord，但握手寫入失敗");
-            return st;
-        }
-        // 等 READY（最多 3 秒）。Discord 唔回應 = 連接失敗，唔可以當成功。
-        match read_frame_timeout(stream.as_mut(), Duration::from_secs(3)) {
-            Ok(v) => {
-                let is_ready = v.get("evt").and_then(|e| e.as_str()) == Some("READY")
-                    || v.get("data").and_then(|d| d.get("user")).is_some();
-                if !is_ready {
-                    let st = DiscordStatus::Error("Discord 回應唔係 READY".into());
-                    self.note(
-                        st.clone(),
-                        "Discord 有回應但唔係 READY（可能係另一個程式佔用咗管道）",
+            // 等 READY（最多 3 秒）。PIPE_NOWAIT 冇資料回 232，
+            // 已映射做 WouldBlock 輪詢，唔會再即刻失敗扮超時。
+            match read_frame_timeout(stream.as_mut(), Duration::from_secs(3)) {
+                Ok((opcode, v)) => {
+                    let evt = v.get("evt").and_then(|e| e.as_str()).unwrap_or("");
+                    if opcode == 1 && evt == "READY" {
+                        if let Ok(mut guard) = self.stream.lock() {
+                            *guard = Some(stream);
+                        }
+                        let st = DiscordStatus::Connected;
+                        self.note(st.clone(), &format!("已連接 Discord（{}）", label));
+                        return st;
+                    }
+                    // ERROR / CLOSE 訊框帶 code / message，寫入診斷
+                    // 分辨 Client ID 無效定其他原因，唔好淨係話唔係 READY。
+                    let code = v
+                        .get("data")
+                        .and_then(|d| d.get("code"))
+                        .map(|c| c.to_string())
+                        .unwrap_or_default();
+                    let message = v
+                        .get("data")
+                        .and_then(|d| d.get("message"))
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("");
+                    last_error = format!(
+                        "{} 回應唔係 READY（opcode {}，evt {}{}{}）",
+                        label,
+                        opcode,
+                        if evt.is_empty() { "無" } else { evt },
+                        if code.is_empty() {
+                            String::new()
+                        } else {
+                            format!("，code {}", code)
+                        },
+                        if message.is_empty() {
+                            String::new()
+                        } else {
+                            format!("：{}", message.chars().take(120).collect::<String>())
+                        }
                     );
-                    return st;
+                }
+                Err(e) => {
+                    last_error = if e.kind() == io::ErrorKind::TimedOut {
+                        format!("{} 3 秒內收唔到 READY 回應", label)
+                    } else {
+                        format!("{} 等 READY 失敗：{}", label, e)
+                    };
                 }
             }
-            Err(e) => {
-                let st = DiscordStatus::Error(format!("等 READY 超時或失敗：{}", e));
-                self.note(
-                    st.clone(),
-                    "已連上 Discord 管道，但 3 秒內收唔到 READY 回應",
-                );
-                return st;
-            }
         }
-        if let Ok(mut s) = self.stream.lock() {
-            *s = Some(stream);
+        if !opened_any {
+            let st = DiscordStatus::DiscordNotRunning;
+            self.note(
+                st.clone(),
+                "搵唔到 Discord：請先開啟 Discord 桌面版（命名管道 discord-ipc 未出現）",
+            );
+            return st;
         }
-        let st = DiscordStatus::Connected;
-        self.note(st.clone(), "已連接 Discord");
+        let st = DiscordStatus::Error(last_error.clone());
+        self.note(
+            st.clone(),
+            &format!(
+                "已搵到 Discord 管道但握手失敗：{}。請確認 Client ID 係 Application ID、Discord 桌面版已登入",
+                last_error
+            ),
+        );
         st
     }
 
@@ -512,9 +637,13 @@ impl DiscordClient {
         // timestamps / type，保證 payload 一定有效。
         let mut act = json!({
         "details": details,
-        "state": state,
         "type": 2
         });
+        if let Some(state) = state {
+            if !state.is_empty() {
+                act["state"] = json!(state);
+            }
+        }
         if let Some(t) = &activity.status_text {
             if !t.is_empty() {
                 // 自訂狀態文本：放喺 details 前面（Discord 冇專屬欄位）。
@@ -544,6 +673,7 @@ impl DiscordClient {
                     let now = now_secs();
                     let pos = if pos.is_finite() { pos.clamp(0.0, 86400.0) } else { 0.0 };
                     let dur = if dur.is_finite() { dur.clamp(0.0, 86400.0) } else { 0.0 };
+                    let pos = if dur > 0.0 { pos.min(dur) } else { pos };
                     let start = now.saturating_sub(pos as u64);
                     act["timestamps"] = json!({
                     "start": start,
@@ -567,13 +697,24 @@ impl DiscordClient {
         let payload = json!({
         "cmd": "SET_ACTIVITY",
         "args": { "pid": std::process::id(), "activity": act},
-        "nonce": format!("mp-{}", now_secs()),
+        "nonce": format!("mp-{}-{}", std::process::id(), now_secs()),
         });
         let mut guard = match self.stream.lock() {
             Ok(g) => g,
             Err(_) => return DiscordStatus::Error("discord lock poisoned".into()),
         };
         if let Some(stream) = guard.as_mut() {
+            // 先 drain 之前 SET_ACTIVITY 嘅回應，唔俾管道緩衝塞滿；
+            // 管道已斷就清走連線，畀下一次更新重新連接。
+            if !drain_responses(stream.as_mut()) {
+                *guard = None;
+                drop(guard);
+                let st = self.connect();
+                if st != DiscordStatus::Connected {
+                    return st;
+                }
+                return self.set_activity(activity, true);
+            }
             match write_frame(stream.as_mut(), 1, &payload) {
                 Ok(()) => {
                     if let Ok(mut t) = self.last_sent_at.lock() {
@@ -608,13 +749,19 @@ impl DiscordClient {
         let payload = json!({
         "cmd": "SET_ACTIVITY",
         "args": { "pid": std::process::id(), "activity": null},
-        "nonce": format!("mp-clear-{}", now_secs()),
+        "nonce": format!("mp-clear-{}-{}", std::process::id(), now_secs()),
         });
         let mut guard = match self.stream.lock() {
             Ok(g) => g,
             Err(_) => return DiscordStatus::Error("discord lock poisoned".into()),
         };
         if let Some(stream) = guard.as_mut() {
+            if !drain_responses(stream.as_mut()) {
+                *guard = None;
+                drop(guard);
+                self.note(DiscordStatus::DiscordNotRunning, "Discord 管道已斷開");
+                return DiscordStatus::DiscordNotRunning;
+            }
             match write_frame(stream.as_mut(), 1, &payload) {
                 Ok(()) => {
                     let st = DiscordStatus::Connected;
