@@ -1616,8 +1616,8 @@
       /* ---------- v1.0.32 ui_V3：Windows XP / WMP9 Luna ----------
          外框亮銀藍／米色，入面主清單同全屏頁深藍。全部規則
          收喺 body.ui-v3，ui_V1 / ui_V2 唔受影響。選單列同
-         視覺效果分頁係功能，v1/v2 都用到（選單列只喺 v3 顯示，
-         視覺效果分頁三個介面都有）。 */
+         視覺效果分頁只喺 ui_V3 有（v1.0.35 起視覺效果唔再
+         喺 v1/v2 出現）。 */
       #xpMenuBar{display:none}
       .xp-lcd-spec{display:none}
       .butter-stage{position:relative;background:#000;border:1px solid var(--border);border-radius:14px;overflow:hidden;flex:1;min-height:280px}
@@ -1759,11 +1759,41 @@
         border:1px solid #7d95b2;color:#245edb;box-shadow:inset 0 1px 2px #fff,0 2px 5px rgba(0,0,0,.3)}
       body.ui-v3 .ctl-btn:hover,body.ui-v3 .icon-btn:hover{background:radial-gradient(circle at 35% 28%,#fff,#e6f0fb 55%,#b9c9dc)}
       body.ui-v3 .ctl-btn.active,body.ui-v3 .icon-btn.active{background:linear-gradient(#bfe0ff,#6fa8dc);color:#0831d9}
-      body.ui-v3 .ctl-btn.play{width:62px;height:62px;color:#fff;border-color:#dfefff;
-        background:radial-gradient(circle at 34% 26%,#eaf7ff,#7ec8ff 34%,#1e7fe0 68%,#0b4fa8);
-        box-shadow:inset 0 2px 5px #fff,inset 0 -8px 14px rgba(6,58,125,.55),0 0 18px rgba(58,147,232,.65),0 3px 8px rgba(0,0,0,.4)}
+      /* v1.0.35 WMP9 控制圖標（淨換圖標／顏色，位置不變）：
+         播放／暫停係銀灰藍橢圓掣配深色圖標，唔係藍色 orb；
+         音量同進度拉掣銀色配綠芯、填滿部分綠色。
+         冇 stop 掣就唔加新掣。 */
+      body.ui-v3 .ctl-btn.play{width:66px;height:50px;border-radius:50%;color:#17365d;border-color:#7d95b2;
+        background:radial-gradient(ellipse at 34% 24%,#ffffff,#e6eef7 42%,#b9c9dc 78%,#93a9c2);
+        box-shadow:inset 0 2px 4px #fff,inset 0 -7px 12px rgba(90,113,140,.45),0 3px 8px rgba(0,0,0,.35)}
+      body.ui-v3 .ctl-btn.play:hover{background:radial-gradient(ellipse at 34% 24%,#ffffff,#f2f7fc 42%,#c9d8ea 78%,#a4b9d1)}
+      body.ui-v3 .ctl-btn.play svg{filter:drop-shadow(0 1px 0 rgba(255,255,255,.9))}
+      body.ui-v3 .ctl-btn.play .ico-pause{transform:scaleX(.82)}
+      body.ui-v3 #vol{height:22px;min-height:22px;--thumb-r:7px;--thumb-d:14px}
+      body.ui-v3 #vol::-webkit-slider-runnable-track{height:6px;border-radius:99px;
+        background:linear-gradient(90deg,#7cbe46 calc(var(--thumb-r) + (100% - var(--thumb-d)) * var(--fill-pct)),#8fa6bf calc(var(--thumb-r) + (100% - var(--thumb-d)) * var(--fill-pct)))}
+      body.ui-v3 #vol::-webkit-slider-thumb{width:14px;height:22px;border-radius:4px;margin-top:-8px;
+        background:linear-gradient(90deg,#f4f8fc,#c3d2e3 34%,#7cbe46 36%,#7cbe46 64%,#d7e1ee 66%,#aebfd4);
+        border:1px solid #5a718c;box-shadow:inset 0 1px 2px #fff,0 2px 5px rgba(0,0,0,.35)}
+      body.ui-v3 #vol::-moz-range-track{height:6px;border-radius:99px;background:#8fa6bf}
+      body.ui-v3 #vol::-moz-range-progress{height:6px;border-radius:99px;background:#7cbe46}
+      body.ui-v3 #vol::-moz-range-thumb{width:14px;height:22px;border-radius:4px;
+        background:linear-gradient(90deg,#f4f8fc,#c3d2e3 34%,#7cbe46 36%,#7cbe46 64%,#d7e1ee 66%,#aebfd4);
+        border:1px solid #5a718c;box-shadow:inset 0 1px 2px #fff,0 2px 5px rgba(0,0,0,.35)}
       body.ui-v3 .pb-time{color:#1c2f4a;font-family:"Courier New",monospace}
-      body.ui-v3 .pb-progress::before{background:#5a718c}
+      body.ui-v3 .pb-progress::before{top:10px;height:5px;border-radius:99px;background:linear-gradient(#aebfd4,#5a718c)}
+      body.ui-v3 #seek{--thumb-r:8px;--thumb-d:16px}
+      body.ui-v3 #seek::-webkit-slider-runnable-track{height:5px;border-radius:99px;
+        background:linear-gradient(90deg,#7cbe46 calc(var(--thumb-r) + (100% - var(--thumb-d)) * var(--fill-pct)),transparent calc(var(--thumb-r) + (100% - var(--thumb-d)) * var(--fill-pct)))}
+      body.ui-v3 #seek::-webkit-slider-thumb{width:16px;height:18px;border-radius:4px;margin-top:-6.5px;opacity:1;transform:none;
+        background:linear-gradient(90deg,#f4f8fc,#c3d2e3 34%,#7cbe46 36%,#7cbe46 64%,#d7e1ee 66%,#aebfd4);
+        border:1px solid #5a718c;box-shadow:inset 0 1px 2px #fff,0 2px 5px rgba(0,0,0,.35)}
+      body.ui-v3 .pb-progress:hover #seek::-webkit-slider-thumb,body.ui-v3 #seek:active::-webkit-slider-thumb{opacity:1;transform:none}
+      body.ui-v3 #seek::-moz-range-track{height:5px;border-radius:99px;background:transparent}
+      body.ui-v3 #seek::-moz-range-progress{height:5px;border-radius:99px;background:#7cbe46}
+      body.ui-v3 #seek::-moz-range-thumb{width:16px;height:18px;border-radius:4px;opacity:1;
+        background:linear-gradient(90deg,#f4f8fc,#c3d2e3 34%,#7cbe46 36%,#7cbe46 64%,#d7e1ee 66%,#aebfd4);
+        border:1px solid #5a718c;box-shadow:inset 0 1px 2px #fff,0 2px 5px rgba(0,0,0,.35)}
       /* 全屏頁：外亮內深 + XP 分頁 */
       body.ui-v3 #nowOverlay{background:linear-gradient(160deg,#e8eff7,#b9c9dc 55%,#93a9c2)}
       body.ui-v3 #npBg,body.ui-v3 #npVeil{display:none}
@@ -1833,6 +1863,7 @@
       @media (max-width:760px){body.ui-v3 .xp-list-head .xh-album{display:none}body.ui-v3 .xp-list-head .xh-dur{flex-basis:120px;padding-right:48px}}
       body.ui-v3 #plHead[data-playlist-name="全部歌曲"] .pl-head-cover{display:none}
       body.ui-v3 #tabQueue,body.ui-v3 [data-xp-pane="queue"]{display:none}
+      body:not(.ui-v3) #tabVisualizer{display:none}
       .np-main-row{flex:1;min-height:0;display:flex;width:100%}
       .np-main-row .np-body{flex:1 1 auto;min-width:0}
       #xpNowList{display:none}
@@ -2182,7 +2213,7 @@
                 <input type="color" id="accentColor" value="#f06fc0" aria-label="自訂主色" />
                 <label for="accentColor">自訂主色</label>
               </div>
-              <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放頁跟隨封面主色</div><div class="set-row-desc">進入全屏播放頁後，底部進度條、播放按鈕與亮起歌詞的顏色會自動跟隨目前歌曲封面的主調顏色，每首歌各自不同；沒有封面的歌曲會沿用上方的主色。主畫面音樂庫的顏色不受影響。</div></div><button class="switch" id="swCoverAccent" type="button" role="switch" aria-checked="true" aria-label="播放頁跟隨封面主色"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">播放頁跟隨封面主色</div><div class="set-row-desc">進入全屏播放頁後，底部進度條、播放按鈕與亮起歌詞的顏色會自動跟隨目前歌曲封面的主調顏色，每首歌各自不同；沒有封面的歌曲會沿用上方的主色。主畫面音樂庫的顏色不受影響。ui_V3 預設關閉並分開記住，令 XP 固定顏色不跟封面改變；在 ui_V3 手動開啟後才會跟隨，ui_V1／ui_V2 的設定不受影響。</div></div><button class="switch" id="swCoverAccent" type="button" role="switch" aria-checked="true" aria-label="播放頁跟隨封面主色"></button></div>
             </div>
             <!-- Appearance -->
             <div class="set-pane" id="pane-appearance">
@@ -2289,6 +2320,7 @@
             <div class="set-pane" id="pane-perf">
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">資源使用情況</div><div class="set-row-desc" id="mp-perf-readout">讀取中…</div></div></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">關閉 GPU 效果</div><div class="set-row-desc">一鍵關閉較耗用 GPU 的畫面效果：面板與彈窗的背景模糊、全屏播放頁的即時模糊封面背景（改為壓暗的靜態封面）、歌詞光暈與非唱句模糊、背景漂移與其他動畫及過渡、播放指示條動畫與視覺化頻譜。介面會變得較平面，但播放、歌詞同步與捲動、封面顯示與所有功能不受影響。其他效果設定（例如歌詞光暈數值）會保留，關閉此開關即回復原本外觀。預設關閉，開啟後即時生效，無需重新啟動。</div></div><button class="switch" id="mp-perf-nogpu" type="button" role="switch" aria-checked="false" aria-label="關閉 GPU 效果"></button></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">視覺效果 60fps</div><div class="set-row-desc">ui_V3「視覺效果」分頁的流體效果預設以每秒約 30 幀繪畫，較省資源。開啟後上限提高至每秒約 60 幀，流動較順滑，但繪畫工作量約增至兩倍，較耗用 GPU 與 CPU，裝置效能不足時反而可能卡頓。預設關閉，開啟或關閉即時生效，無需重新啟動；「關閉 GPU 效果」開啟時視覺效果仍會停用。</div></div><button class="switch" id="mp-perf-viz60" type="button" role="switch" aria-checked="false" aria-label="視覺效果 60fps"></button></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">省電 / 背景模式</div><div class="set-row-desc">視窗最小化或隱藏時，自動進入省電模式，減少 CPU 與記憶體佔用。</div></div><button class="switch" id="mp-perf-power" type="button" role="switch" aria-checked="true" aria-label="省電 / 背景模式"></button></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時停用頻譜</div><div class="set-row-desc">程式在背景時停止繪畫頻譜，播歌不受影響。</div></div><button class="switch" id="mp-perf-spectrum" type="button" role="switch" aria-checked="true" aria-label="後台時停用頻譜"></button></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">後台時降低更新頻率</div><div class="set-row-desc">背景時歌詞與進度改為每 1 秒更新一次。</div></div><button class="switch" id="mp-perf-lowupdate" type="button" role="switch" aria-checked="true" aria-label="後台時降低更新頻率"></button></div>
@@ -2325,7 +2357,7 @@
               <div class="set-subhead">歌詞</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lrc.cx、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調（每首歌各自記住偏移，±10 秒）與清除歌詞的按鈕。在線歌詞預設會存入本機資料庫快取（「設定 → 歌詞 → 快取在線歌詞」，每首數 KB），下次即時顯示、斷網亦可查看，本地歌詞檔案仍然優先，並可在同一頁查看快取大小與清除；關閉該開關後在線歌詞不儲存。</div></div></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分多步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋，因資料庫多以乾淨歌名登記；歌名後面以空格接翻唱者名稱或 Ver 標記（例如「月に叢雲花に風 森羅万象Ver」）、或翻唱者名稱直接黐住歌名（例如「Help me, ERINNNNNN!!森羅万象Ver」），亦會剝走後綴再搜尋（只在完整歌名找不到時才行此後備步驟，原本已找到正確歌詞的歌曲不受影響）；仍找不到而歌名含有假名時，會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）；歌手名稱含有假名時，亦會將第一位歌手的假名轉為羅馬拼音，配合歌名再搜尋（歌手名稱全為漢字時讀音無法可靠推斷，不會轉寫）。淨歌名、清潔歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。各步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步、歌曲長度是否接近及同步歌詞覆蓋是否完整；只找到純文字歌詞、或同步歌詞版本明顯不符（長度差太遠或覆蓋太短）時不會即時採用，會先留作後備並繼續搜尋同步版本，全部找不到更好版本才用回後備。LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備；查詢會先清潔歌名與歌手，並核對歌名、歌手、語言與歌曲長度是否相符，語言不符的歌詞不會採用），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞基本上整首都是拉丁字母轉寫（羅馬拼音／拼音），或整首都是英文、與原曲語言不符，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；只是部分拼音、夾雜原文、含英文段落、或只有幾句人聲的歌詞會照常接受，英文歌曲的拉丁字母歌詞亦不受影響。若標籤全為拉丁字母、無法判斷原曲語言，而搜尋到的歌詞基本上整首都是羅馬拼音轉寫，會先留作最後後備並繼續搜尋原文歌詞，找到原文版便優先採用，真的找不到才用回拼音版；英文歌詞不會被誤認為拼音轉寫。若搜尋到的歌詞基本上整首都是與歌曲語言不符的其他文字（例如日文歌曲出現泰米爾文歌詞），亦不會採用，會繼續嘗試下一個來源；夾雜原文或只有幾句的歌詞照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
-              <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。歌名或歌手為繁體字時，簡體歌詞會在顯示時轉為繁體；歌名為簡體字時維持原文。快取與歌詞檔案保留原文。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。中文歌曲的簡體歌詞會在顯示時轉為繁體，不論歌名或歌手標籤使用繁體或簡體；搜尋歌詞時不作繁簡轉換。快取與歌詞檔案保留原文。</div></div></div>
             </div>
             <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
             <div class="set-pane" id="pane-diag">
@@ -2336,8 +2368,8 @@
             <div class="set-pane" id="pane-changelog">
               <div class="set-subhead">更新日誌</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.34</span><span class="cl-date">2026-12-17</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V3 正在播放頁右側播放清單會跟隨切歌更新目前歌曲標示與位置，隨機、循環與手動佇列次序改變時亦會同步。</li><li>修正所有滑桿的對位：音量、播放進度與設定中的滑桿，圓鈕中心、已填滿部分與軌道現正確對齊，拖動位置與數值一致；均衡器的直向滑桿亦回復正確方向與對位。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>ui_V3 側欄收起後，展開按鈕改為在音符標誌上方。</li><li>ui_V3 全屏播放頁的「視覺效果／封面／歌詞」分頁改為貼齊下方播放面板，分頁底邊與面板頂邊相連。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.33</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>視覺效果切換更順暢：預設資料只載入一次、切換過渡時間縮短、繪畫解像度與幀率調整至較省資源的水平，並避開負擔最重的預設；開啟全屏播放頁後會在空閒時預先載入效果程式，切到「視覺效果」分頁時不用等候。</li><li>程式開啟後的部分非必要整理工作改為在畫面顯示後、空閒時才進行，開啟初期操作較跟手。</li><li>ui_V3 標題列只保留程式名稱與視窗按鈕：側欄開關按鈕移至側欄頂部，上一頁／下一頁／重新整理／設定移至選單列右側搜尋框之前；ui_V1／ui_V2 按鈕位置不變。設定中 ui_V3 選項新增預覽圖。</li><li>視覺效果預設池剔走兩個效果預設，其餘預設保留；若個別預設畫面近乎全黑，會自動切換至下一個預設。</li><li>ui_V3 版面跟隨 Windows Media Player 擺位：選單列下新增「音樂庫／正在播放」分頁；側欄收起後只保留音符標誌與展開按鈕；正在播放頁右側常駐播放清單（跟隨接下來播放次序，顯示總時間），不再設「接下來播放」分頁；「下一個視覺效果」按鈕移至畫面下方，預設名稱以小字顯示於畫面左下；歌曲列表新增欄名列，封面縮圖照舊。</li><li>「設定 → 診斷」新增「啟動與視覺效果」一行，顯示啟動各階段時間、目前視覺效果預設、上次切換所需時間與繪畫幀率；覺得卡頓時可截圖該行協助判斷。</li></ul></div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.32</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 介面版本」新增 ui_V3：Windows XP／Windows Media Player 9 風格，皇家藍標題列、選單列、銀藍金屬外框與深藍內容面板、發光藍色圓形播放按鈕與 LCD 顯示；預設介面不變，功能與 ui_V1、ui_V2 相同。</li><li>全屏播放頁新增「視覺效果」分頁（連同「封面」分頁，三個介面版本都有）：以 Butterchurn 引擎播放 MilkDrop 式液態流體效果，隨歌曲節拍變化，每 15 秒自動平滑切換預設，亦可點按「下一個視覺效果」手動切換。效果程式隨播放器一併安裝，離線可用；只在開啟該分頁時載入與繪畫，離開分頁、暫停或程式在背景時會停止繪畫。</li></ul></div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.35</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>中文歌曲的簡體歌詞現會在顯示時轉為繁體，歌名或歌手標籤使用簡體時亦然；搜尋歌詞的方式不變，快取、歌詞檔案與編輯器仍保留原文。</li><li>調整視覺效果預設的組成，移除部分效果並加入其他效果，其餘預設照常保留及自動輪換。</li><li>「設定 → 效能」新增「視覺效果 60fps」開關，預設關閉：關閉時 ui_V3 視覺效果維持每秒約 30 幀上限，開啟後提高至每秒約 60 幀，流動較順滑但較耗用 GPU 與 CPU；即時生效並會記住選擇，「關閉 GPU 效果」開啟時視覺效果仍會停用。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分歌曲原本找得到歌詞、後來變成找不到的問題：以完整歌名與歌手查得、語言相符的純文字歌詞，不再因其他來源存在同名歌曲而被誤擋；同名不同歌曲的防錯把關維持不變。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.34</span><span class="cl-date">2026-12-17</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V3 正在播放頁右側播放清單會跟隨切歌更新目前歌曲標示與位置，隨機、循環與手動佇列次序改變時亦會同步。</li><li>修正所有滑桿的對位：音量、播放進度與設定中的滑桿，圓鈕中心、已填滿部分與軌道現正確對齊，拖動位置與數值一致；均衡器的直向滑桿亦回復正確方向與對位。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>ui_V3 側欄收起後，展開按鈕改為在音符標誌上方。</li><li>ui_V3 全屏播放頁的「視覺效果／封面／歌詞」分頁改為貼齊下方播放面板，分頁底邊與面板頂邊相連。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.33</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>視覺效果切換更順暢：預設資料只載入一次、切換過渡時間縮短、繪畫解像度與幀率調整至較省資源的水平，並避開負擔最重的預設；開啟全屏播放頁後會在空閒時預先載入效果程式，切到「視覺效果」分頁時不用等候。</li><li>程式開啟後的部分非必要整理工作改為在畫面顯示後、空閒時才進行，開啟初期操作較跟手。</li><li>ui_V3 標題列只保留程式名稱與視窗按鈕：側欄開關按鈕移至側欄頂部，上一頁／下一頁／重新整理／設定移至選單列右側搜尋框之前；ui_V1／ui_V2 按鈕位置不變。設定中 ui_V3 選項新增預覽圖。</li><li>視覺效果預設池剔走兩個效果預設，其餘預設保留；若個別預設畫面近乎全黑，會自動切換至下一個預設。</li><li>ui_V3 版面跟隨 Windows Media Player 擺位：選單列下新增「音樂庫／正在播放」分頁；側欄收起後只保留音符標誌與展開按鈕；正在播放頁右側常駐播放清單（跟隨接下來播放次序，顯示總時間），不再設「接下來播放」分頁；「下一個視覺效果」按鈕移至畫面下方，預設名稱以小字顯示於畫面左下；歌曲列表新增欄名列，封面縮圖照舊。</li><li>「設定 → 診斷」新增「啟動與視覺效果」一行，顯示啟動各階段時間、目前視覺效果預設、上次切換所需時間與繪畫幀率；覺得卡頓時可截圖該行協助判斷。</li></ul></div></div></div>
+              <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.32</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 介面版本」新增 ui_V3：Windows XP／Windows Media Player 9 風格，皇家藍標題列、選單列、銀藍金屬外框與深藍內容面板、發光藍色圓形播放按鈕與 LCD 顯示；預設介面不變，功能與 ui_V1、ui_V2 相同。</li><li>全屏播放頁新增「視覺效果」分頁（連同「封面」分頁，三個介面版本都有）：以 Butterchurn 引擎播放 MilkDrop 式液態流體效果，隨歌曲節拍變化，每 15 秒自動平滑切換預設，亦可點按「下一個視覺效果」手動切換。效果程式隨播放器一併安裝，離線可用；只在開啟該分頁時載入與繪畫，離開分頁、暫停或程式在背景時會停止繪畫。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.31</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 效能」新增「關閉 GPU 效果」開關，預設關閉：開啟後一鍵關閉面板與彈窗的背景模糊、全屏播放頁的即時模糊封面背景（改為壓暗的靜態封面）、歌詞光暈與非唱句模糊、背景漂移與其他動畫及過渡、播放指示條動畫與視覺化頻譜，減少 GPU 佔用；介面會變得較平面，播放、歌詞同步與捲動、封面顯示與所有功能不受影響。其他效果設定會保留，關閉開關即回復原本外觀，開啟或關閉均即時生效，無需重新啟動。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.30</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>隨機播放開啟全部循環時，會沿目前這一輪的隨機次序循環播放：播完本輪回到本輪開頭，按相同次序重播，不會重新洗牌，也不會回到原本歌單次序。中途開啟全部循環亦一樣，預先生成的下一輪隨機佇列會被捨棄，目前歌曲與播放位置不受影響；關閉循環後恢復持續隨機播放，接近播完時再生成新一輪。「接下來播放」會顯示本輪的循環次序。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.29</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>Discord Rich Presence 預設開啟、「暫停時顯示」預設關閉：暫停歌曲時卡片會即時消失；已儲存的開關選擇不受影響。「Discord 卡」第 3 行設定移至第 1、2 行旁邊，不再隔著封面與徽章設定。</li><li>「設定 → Discord → 圖片 Asset Key」預設填入內置 Discord 應用程式的圖片：歌曲封面未上載完成、沒有封面或關閉封面上載時，卡片會顯示該固定圖片，不再只顯示預設圖；已儲存的 Asset Key 不受影響，留空可不送固定圖片。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>「設定 → Discord → 應用程式名稱」現在會真正套用到 Discord 卡片頂行：輸入名稱後即時送出並顯示自訂名稱；留空則顯示 Discord 應用程式的註冊名稱。如 Discord 拒絕自訂名稱，卡片會改回註冊名稱照常顯示歌曲，原因會寫入診斷。</li></ul></div></div></div>
@@ -3032,7 +3064,9 @@
           document.body.classList.toggle(x.bodyClass, x.id === v.id);
         });
         renderUiVersionOptions();
+        if(typeof syncCoverAccentForUi === "function") syncCoverAccentForUi();
         if(v.id === "ui_V3" && typeof npPane !== "undefined" && npPane === "queue" && typeof setPane === "function") setPane("visualizer");
+        if(v.id !== "ui_V3" && typeof npPane !== "undefined" && npPane === "visualizer" && typeof setPane === "function") setPane("cover");
         if(typeof syncWmpTabs === "function") syncWmpTabs();
         if(typeof renderXpNowList === "function") renderXpNowList(true);
         if(typeof syncXpMenu === "function") syncXpMenu();
@@ -3326,7 +3360,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.34";
+      var MP_UI_VERSION = "1.0.35";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -3654,6 +3688,9 @@
                （而家得 ui_V1）。還原期間 __restoringSettings 係 true，
                applyUiVersion 本身唔寫庫，唔會將還原當成用戶改動。
                存咗唔識嘅 id（例如之後版本先有）就退返 ui_V1。 */
+            if(settings["player.cover_accent_v3"] != null){
+              coverAccentV3On = String(settings["player.cover_accent_v3"]) === "true";
+            }
             if(settings["player.ui_version"] != null){
               applyUiVersion(String(settings["player.ui_version"]));
               if(tracks.length && typeof renderPlaylist === "function") renderPlaylist();
@@ -5040,7 +5077,8 @@
       window.__mpNativeAddFiles = nativeAddFiles;
 
       /* Per-song cover colour + lyric glow settings (see 設定 → 主題 / 歌詞). */
-      var coverAccentOn = true;
+      var coverAccentOn = true;      // ui_V1 / ui_V2 共用偏好
+      var coverAccentV3On = false;   // ui_V3 分開記住，預設關閉（XP 固定色）
       var dynRgb = null;         // dominant RGB of the current cover, or null
       var dynCss = null;         // {main, second, light} derived from dynRgb
       var lyricGlowMode = "white";   // white | cover | custom
@@ -5302,9 +5340,22 @@
          toggles, queue highlight and the lit lyric line pick it up through
          var(--accent) / var(--lyric-active), while the library keeps the
          user's chosen theme accent. */
+      function coverAccentEffective(){
+        return currentUiVersion === "ui_V3" ? !!coverAccentV3On : !!coverAccentOn;
+      }
+      /* 切換介面時開關顯示返該介面自己嘅偏好：v3 預設熄，
+         用戶喺 v3 手動開先跟封面；切返 v1/v2 還原原本偏好，
+         唔會俾 v3 嗰次開關污染。 */
+      function syncCoverAccentForUi(){
+        var el = $("swCoverAccent");
+        if(el) el.setAttribute("aria-checked", coverAccentEffective() ? "true" : "false");
+        var tr = (typeof tracks !== "undefined" && tracks && typeof current !== "undefined" && current >= 0) ? tracks[current] : null;
+        if(coverAccentEffective() && tr && tr._dynRgb) applyDynamicAccent(tr._dynRgb);
+        else clearDynamicAccent();
+      }
       function applyDynamicAccent(rgb){
         dynRgb = rgb || null;
-        if(!coverAccentOn || !rgb){ clearDynamicAccent(); return; }
+        if(!coverAccentEffective() || !rgb){ clearDynamicAccent(); return; }
         var hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
         dynCss = {
           main: hslCss(hsl.h, Math.max(45, Math.min(78, Math.max(hsl.s, 42))), Math.max(52, Math.min(62, hsl.l))),
@@ -9077,6 +9128,7 @@
       }
       function setPane(name){
         if(currentUiVersion === "ui_V3" && name === "queue") name = "visualizer";
+        if(currentUiVersion !== "ui_V3" && name === "visualizer") name = "cover";
         /* 全屏頁切分頁：切走之前記低而家嗰頁嘅捲動位置
            （尤其「接下來播放」清單，切走之後冇版面讀唔返），
            之後返回嗰格導航先還原得到。 */
@@ -10260,8 +10312,9 @@
       });
       syncRepeatBtn();
 
-      /* 簡轉繁顯示（v1.0.20）：歌名/歌手係繁體嗰陣，歌詞顯示嗰陣
-         先本地轉繁體；簡體歌名唔理。對照表內嵌（OpenCC
+      /* 簡轉繁顯示（v1.0.20，v1.0.35 擴至簡體歌名）：中文歌
+         歌詞顯示嗰陣本地轉繁體，歌名/歌手標籤繁簡都轉；搜尋
+         查詢唔做繁簡轉換。對照表內嵌（OpenCC
          STCharacters 字符表，Apache-2.0，見 LYRICS_VERSIONS.md），
          唔靠外邊服務。只改顯示文字：快取、本地 .lrc、編輯器、
          匯出全部保留原文。詞彙表處理一字多義（頭髮/發展嗰類），
@@ -10408,32 +10461,18 @@
         }
         return out;
       }
-      /* 繁體判斷：歌名行先。歌名有繁體專用字、冇簡體專用字就轉；
-         歌名簡繁夾雜就繁體唔少過簡體先轉（順手修正夾雜嘅簡體字）；
-         歌名冇分到（中性字/英文）先睇歌手，歌手繁體專用字多過
-         簡體先轉；簡體歌名唔轉。歌名/歌手有假名或諺文當日/韓歌
-         唔轉，免得漢字俾誤轉。干/后/里/云/余/台/叶/尸/厘呢啲
-         繁體本身都用嘅字唔計入簡體證據。 */
-      function s2tCounts(text){
-        s2tInit();
-        var trad = 0, simp = 0, s = String(text || "");
-        for(var i = 0; i < s.length; i++){
-          if(_s2tTrad[s[i]]) trad++;
-          else if(_s2tSimp[s[i]]) simp++;
-        }
-        return { trad: trad, simp: simp };
-      }
+      /* 中文歌判斷（v1.0.35）：歌名/歌手有漢字、冇假名/諺文
+         就當中文歌，標籤繁體定簡體都將歌詞顯示轉繁體；搜尋
+         嗰邊完全唔郁（查詢唔轉繁簡、排序唔變）。英文歌名+
+         英文歌手冇漢字唔轉；日/韓歌標籤有假名/諺文唔轉，
+         歌詞本身有假名/諺文亦喺 lyricDisplayText 擋走。 */
       function trackWantsTraditional(tr){
         if(!tr) return false;
         var title = String(tr.title || ""), artist = String(tr.artist || "");
         var key = title + "\u0001" + artist;
         if(tr._s2tKey === key) return !!tr._s2tWant;
-        var want = false;
-        if(!/[\u3040-\u30ff\uac00-\ud7a3]/.test(title + artist)){
-          var t = s2tCounts(title), a = s2tCounts(artist);
-          if(t.trad > 0 && t.trad >= t.simp) want = true;
-          else if(t.trad === 0 && t.simp === 0 && a.trad > a.simp) want = true;
-        }
+        var want = /[\u3400-\u9fff]/.test(title + artist) &&
+          !/[\u3040-\u30ff\uac00-\ud7a3]/.test(title + artist);
         tr._s2tKey = key; tr._s2tWant = want;
         return want;
       }
@@ -11698,8 +11737,21 @@
           }
           return true;
         }
-        if(ambiguousTitle && !((ti && ti[1].trim()) || (ar && ar[1].trim()))) return false;
-        var plainLines = s.split(/\r?\n/).filter(function(l){ return l.trim(); });
+        var plainLines = s.split(/\r?\n/).filter(function(l){
+          var t = l.trim();
+          return t && t !== "[!text]";
+        });
+        /* 精確歌名+歌手查詢嘅純文字結果（v1.0.35）：LRCLIB 淨歌名步
+           搵到同名唔同歌手候選，只證明歌名有歧義，唔證明呢份用完整
+           歌名+歌手查返嚟、語言又對得上嘅純文字係錯歌。之前一律
+           因為冇 [ti:]/[ar:] 標籤就拒絕，令原本搵到嘅詞變成搵唔到。
+           精確查詢兼行數足夠就接受；非精確查詢（清潔後歌名/歌手）
+           照舊嚴格。同步詞嘅歧義覆蓋率把關、語言/文字系統把關同
+           標籤唔對應拒絕全部不變。 */
+        var exactQuery = norm(queryTitle) && norm(queryTitle) === norm(tr.title) &&
+          norm(queryArtist) && norm(queryArtist) === norm(tr.artist);
+        if(ambiguousTitle && !((ti && ti[1].trim()) || (ar && ar[1].trim())) &&
+           !(exactQuery && plainLines.length >= 6)) return false;
         return plainLines.length >= 4;
       }
       function tryLrcCx(tr, seq, ctx){
@@ -11719,6 +11771,9 @@
           .then(function(r){ if(timer) clearTimeout(timer); if(!r.ok) throw new Error("http"); return r.text(); })
           .then(function(text){
             if(seq !== lyricFetchSeq) return;
+            /* lrc.cx 純文字結果開頭嘅 [!text] 係來源標記，唔係歌詞，
+               顯示/快取之前清走。 */
+            text = String(text || "").replace(/^\s*\[!text\]\s*\r?\n?/i, "");
             if(lrcCxAcceptable(text, tr, qTitle, qArtist, ctx && ctx.ambiguousTitle)){
               if(parseLRC(text).length >= 2 && ctx && isFullRomajiLyrics(tr, text)){
                 ctx.deferRomaji(text, "lrc.cx 在線歌詞");
@@ -12578,7 +12633,12 @@
       applyLyricGlow();
       /* Player surfaces follow the current cover's dominant colour. */
       bindSwitch("swCoverAccent", true, function(v){
-        coverAccentOn = v;
+        if(currentUiVersion === "ui_V3"){
+          coverAccentV3On = v;
+          saveNativeSetting("player.cover_accent_v3", v);
+        } else {
+          coverAccentOn = v;
+        }
         var tr = tracks[current];
         if(!v){ clearDynamicAccent(); updateCoverAccentLine("已關閉：播放頁沿用主題主色。"); return; }
         if(tr && tr._dynRgb) applyDynamicAccent(tr._dynRgb);
@@ -12598,7 +12658,10 @@
         el.addEventListener("click", function(){
           var now = el.getAttribute("aria-checked") !== "true";
           el.setAttribute("aria-checked", now ? "true" : "false");
-          saveNativeSetting("ui." + id, now);
+          /* 封面主色喺 ui_V3 分開記住（player.cover_accent_v3），
+             唔寫 ui.swCoverAccent，免得污染 ui_V1/ui_V2 偏好。 */
+          if(!(id === "swCoverAccent" && currentUiVersion === "ui_V3"))
+            saveNativeSetting("ui." + id, now);
           onChange(now);
         });
       }
@@ -13013,11 +13076,17 @@
           (butterLastSwitchMs == null ? "" : "、上次切換用 " + butterLastSwitchMs + " ms") +
           (sz ? "、畫布 " + sz.w + "×" + sz.h : "") +
           (butterFps ? "、約 " + butterFps + " fps" : "") +
+          "（上限 " + (window.__perfVisualizer60fps ? 60 : 30) + " fps）" +
           "。開機或切換效果覺得卡，請截圖呢行。";
       };
       function butterStatus(msg){ var el = $("butterStatus"); if(el) el.textContent = msg || ""; }
+      /* 幀率上限開關即時生效：重設計數，診斷讀數即刻反映新上限。 */
+      document.addEventListener("mp-visualizer-fps-change", function(){
+        butterFps = 0; butterFrameCount = 0; butterFpsAt = 0; butterLastFrameAt = 0;
+        window.__mpUpdateBootDiag();
+      });
       function butterWanted(){
-        if(npPane !== "visualizer" || audio.paused || document.hidden) return false;
+        if(currentUiVersion !== "ui_V3" || npPane !== "visualizer" || audio.paused || document.hidden) return false;
         if(window.__perfNoGpuEffects) return false;
         var ov = $("nowOverlay");
         if(!ov || !ov.classList.contains("open")) return false;
@@ -13144,8 +13213,11 @@
       function butterFrame(now){
         butterRaf = null;
         if(!butterViz || !butterWanted()){ stopButterLoop(); return; }
-        /* 30fps 封頂：MilkDrop 流體 30fps 已夠順，慳一半繪畫。 */
-        if(now && butterLastFrameAt && now - butterLastFrameAt < 32){
+        /* 幀率封頂：預設 30fps（流體已夠順，慳一半繪畫）；
+           「設定 → 效能 → 視覺效果 60fps」開啟後放寬至 60fps。
+           旗標每幀讀取，開關即時生效；關閉 GPU 效果時
+           butterWanted 已把關，唔會繞過。 */
+        if(now && butterLastFrameAt && now - butterLastFrameAt < (window.__perfVisualizer60fps ? 15 : 32)){
           butterRaf = requestAnimationFrame(butterFrame); return;
         }
         butterLastFrameAt = now || performance.now();
@@ -13187,7 +13259,16 @@
           }
           var presets = butterPresets();
           var keys = Object.keys(presets);
-          var fav = keys.filter(function(k){ return /flexi|geiss|rovastar/i.test(k); });
+          var extraPresets = {
+            "martin - infinity (2010 update)": 1,
+            "martin - reflections on black tiles": 1,
+            "Eo.S. + Zylot - skylight (Stained Glass Majesty mix)": 1,
+            "Martin - liquid arrows": 1,
+            "martin - glass corridor": 1,
+            "ORB - Waaa": 1,
+            "martin - angel flight": 1
+          };
+          var fav = keys.filter(function(k){ return /flexi|geiss|rovastar/i.test(k) || extraPresets[k]; });
           /* 剔走方程最重嗰批，減少切換編譯同繪畫負擔；
              再剔走兩個預設，其餘保留：what is the matrix（用戶
              唔鍾意個樣）同 Geiss - Spiral Artifact（實機黑畫面：
@@ -13196,8 +13277,21 @@
              beat 壓到長期低過 prev_beat，beat_level 多數係負數，
              波形唔出、feedback 又衰減到黑，成個 preset 黑晒）。 */
           var harsh = /what is the matrix|spiral artifact/i;
+          /* 用戶睇完編號圖後揀走嘅預設，逐個精確名稱排除，
+             其餘（包括近乎全黑但冇揀走嗰啲）照舊保留。 */
+          var removedPresets = {
+            "_Aderrasi - Wanderer in Curved Space - mash0000 - faclempt kibitzing meshuggana schmaltz (Geiss color mix)": 1,
+            "Flexi + Martin - astral projection": 1,
+            "Flexi - mindblob [shiny mix]": 1,
+            "TonyMilkdrop - Leonardo Da Vinci's Balloon [Flexi - merry-go-round + techstyle]": 1,
+            "_Geiss - Desert Rose 2": 1,
+            "_Geiss - untitled": 1,
+            "Aderrasi + Geiss - Airhandler (Kali Mix) - Canvas Mix": 1,
+            "flexi - patternton, district of media, capitol of the united abstractions of fractopia": 1,
+            "Geiss + Flexi + Martin - disconnected": 1
+          };
           var light = fav.filter(function(k){
-            if(harsh.test(k)) return false;
+            if(harsh.test(k) || removedPresets[k]) return false;
             try{ return JSON.stringify(presets[k]).length <= 9000; }catch(e){ return true; }
           });
           butterKeys = light.length >= 12 ? light : (fav.length ? fav : keys);
@@ -13217,14 +13311,14 @@
       }
       var butterPrefetchDone = false;
       function butterPrefetchIdle(){
-        if(butterPrefetchDone || butterViz || window.__perfNoGpuEffects) return;
+        if(currentUiVersion !== "ui_V3" || butterPrefetchDone || butterViz || window.__perfNoGpuEffects) return;
         butterPrefetchDone = true;
         var go = function(){ loadButterLibs().catch(function(){ butterPrefetchDone = false; }); };
         if(window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 });
         else setTimeout(go, 1200);
       }
       function syncButter(){
-        if(npPane !== "visualizer"){ stopButterLoop(); return; }
+        if(currentUiVersion !== "ui_V3" || npPane !== "visualizer"){ stopButterLoop(); return; }
         var ov = $("nowOverlay");
         if(!ov || !ov.classList.contains("open")){ stopButterLoop(); return; }
         if(window.__perfNoGpuEffects){ stopButterLoop(); butterStatus("「關閉 GPU 效果」開啟中，視覺效果已停用"); return; }

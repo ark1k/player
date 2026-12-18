@@ -21,6 +21,7 @@
 
   var DEFAULTS = {
     disableGpuEffects: false,     // 關閉 GPU 效果（預設關，效果照常）
+    visualizer60fps: false,       // 視覺效果 60fps（預設關，30fps 封頂）
     powerSaving: true,            // 省電 / 背景模式
     spectrumInBackground: false,  // 後台時停用頻譜（預設停用）
     lowUpdateInBackground: true,  // 後台時降低更新頻率
@@ -50,6 +51,7 @@
     Object.keys(state).forEach(function (k) {
       tauriInvoke('save_setting_cmd', { key: 'perf.' + ({
         disableGpuEffects: 'disable_gpu_effects',
+        visualizer60fps: 'visualizer_60fps',
         powerSaving: 'power_saving',
         spectrumInBackground: 'spectrum_in_background',
         lowUpdateInBackground: 'low_update_in_background',
@@ -64,6 +66,14 @@
   function applyGpuClass() {
     document.documentElement.classList.toggle('mp-no-gpu', !!state.disableGpuEffects);
     window.__perfNoGpuEffects = !!state.disableGpuEffects;
+  }
+
+  // 視覺效果幀率上限：主程式 butterFrame 每幀讀呢個旗標，
+  // 開關即時生效，唔使重開；「關閉 GPU 效果」開啟時視覺
+  // 效果照樣停用，呢個開關唔會繞過嗰道把關。
+  function applyVisualizerFps() {
+    window.__perfVisualizer60fps = !!state.visualizer60fps;
+    document.dispatchEvent(new CustomEvent('mp-visualizer-fps-change'));
   }
 
   function applyBackgroundClass() {
@@ -152,6 +162,7 @@
       if (!settings) return;
       var map = {
         'perf.disable_gpu_effects': 'disableGpuEffects',
+        'perf.visualizer_60fps': 'visualizer60fps',
         'perf.power_saving': 'powerSaving',
         'perf.spectrum_in_background': 'spectrumInBackground',
         'perf.low_update_in_background': 'lowUpdateInBackground',
@@ -167,6 +178,7 @@
       if (changed) {
         try { localStorage.setItem('mp-perf-settings', JSON.stringify(state)); } catch (e) {}
         applyGpuClass();
+        applyVisualizerFps();
         applyBackgroundClass();
         restartResourceTimer();
         syncPerfSwitches();
@@ -233,6 +245,7 @@
   // 開關狀態經 save() 存入 SQLite perf.* + localStorage，重開記得。
   var PERF_SWITCHES = [
     { id: 'mp-perf-nogpu',     key: 'disableGpuEffects',     invert: false },
+    { id: 'mp-perf-viz60',     key: 'visualizer60fps',       invert: false },
     { id: 'mp-perf-power',     key: 'powerSaving',           invert: false },
     { id: 'mp-perf-spectrum',  key: 'spectrumInBackground',  invert: true },
     { id: 'mp-perf-lowupdate', key: 'lowUpdateInBackground', invert: false },
@@ -272,6 +285,7 @@
         state[cfg.key] = cfg.invert ? !now : now;
         save();
         applyGpuClass();
+        if (cfg.key === 'visualizer60fps') applyVisualizerFps();
         applyBackgroundClass();
         if (cfg.key === 'disableGpuEffects') {
           // 即時生效：開咗即停頻譜繪畫；閂返通知主程式，
@@ -326,6 +340,7 @@
   }
   // index.html 主 script 先行、performance.js 後行，正式頁 DOM
   // 應該已經喺度；保險起見 DOMContentLoaded / mp-native-ready 再綁一次。
+  applyVisualizerFps();
   bindPerfPane();
   document.addEventListener('DOMContentLoaded', bindPerfPane);
   document.addEventListener('mp-native-ready', bindPerfPane);
