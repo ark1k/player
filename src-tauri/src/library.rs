@@ -456,7 +456,10 @@ pub fn cover_pixels_suspicious(data: &[u8]) -> bool {
         }
         n += 1;
     }
-    n > 0 && green * 100 >= n * 75 && colours.len() <= 10
+    // v1.0.38 放寬：實機綠塊有黑/白形狀同 JPEG 雜訊，舊門檻
+    // （綠 ≥75% + ≤10 色）捉唔到，重新整理唔觸發修復。
+    n > 0 && ((green * 100 >= n * 55 && colours.len() <= 24)
+        || (green * 100 >= n * 75 && colours.len() <= 40))
 }
 
 /// 已存封面檔像素係咪異常（綠塊爛縮圖）。讀唔到檔當異常。
@@ -913,8 +916,10 @@ pub fn parse_cue(text: &str) -> Vec<CueFile> {
     files.retain(|f| !f.tracks.is_empty());
     files
 }
-/// 由原檔 meta + cue 展開虛擬分曲。時長 = 下一首 INDEX 00（pregap
-/// 起點）或 INDEX 01 減自己開始；最後一首去到檔案結尾。
+/// 由原檔 meta + cue 展開虛擬分曲。pregap（INDEX 00）屬上一首：
+/// 時長／邊界 = 下一首 INDEX 01 減自己 INDEX 01；最後一首去到檔案結尾。
+/// INDEX 00 只係下一首嘅 pregap 起點，唔做切歌邊界，否則上一首會喺
+/// 中段被切走、下一首時長亦會短咗成段 pregap。
 pub fn expand_cue_tracks(base: &TrackMeta, cue: &CueFile) -> Vec<TrackMeta> {
     let total = base.duration_secs.unwrap_or(0.0);
     let mut out = Vec::new();
@@ -922,7 +927,7 @@ pub fn expand_cue_tracks(base: &TrackMeta, cue: &CueFile) -> Vec<TrackMeta> {
         let start = t.start_secs.max(0.0);
         if total > 0.0 && start >= total { continue; }
         let end = cue.tracks.get(i + 1)
-            .map(|n| n.pregap_secs.unwrap_or_else(|| (n.start_secs - n.pregap_dur_secs.unwrap_or(0.0)).max(0.0)))
+            .map(|n| n.start_secs)
             .filter(|e| *e > start)
             .or(if total > start { Some(total) } else { None });
         let mut m = base.clone();
@@ -1105,7 +1110,7 @@ mod tests {
         let out = expand_cue_tracks(&base, &cue[0]);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].path, "C:\\Music\\album.flac#cue:1");
-        assert_eq!(out[0].duration_secs, Some(208.0)); // pregap 起點做邊界
+        assert_eq!(out[0].duration_secs, Some(210.0)); // pregap 屬上一首，去到下一首 INDEX 01
         assert_eq!(out[1].cue_start_secs, Some(210.0));
         assert_eq!(out[1].duration_secs, Some(390.0));
         assert_eq!(out[1].artist.as_deref(), Some("Album Artist"));
@@ -1114,7 +1119,7 @@ mod tests {
 
     #[test]
     fn cue_ape_type_four_tracks_pregaps_and_performers() {
-        // FILE 類型寫 APE（唔係 WAVE）都要接受；INDEX 00 pregap 做上一首邊界
+        // FILE 類型寫 APE（唔係 WAVE）都要接受；pregap 屬上一首，邊界係下一首 INDEX 01
         let cue = parse_cue("REM GENRE Anime\nPERFORMER \"Album Artist\"\nTITLE \"Album\"\nFILE \"album disc.flac\" APE\n  TRACK 01 AUDIO\n    TITLE \"First Song\"\n    PERFORMER \"Singer A\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Second Song\"\n    PERFORMER \"Singer B\"\n    INDEX 00 04:55:00\n    INDEX 01 04:57:00\n  TRACK 03 AUDIO\n    TITLE \"First Song (Instrumental)\"\n    PERFORMER \"Singer A\"\n    INDEX 00 09:50:00\n    INDEX 01 09:52:00\n  TRACK 04 AUDIO\n    TITLE \"Second Song (Instrumental)\"\n    PERFORMER \"Singer B\"\n    INDEX 00 14:45:00\n    INDEX 01 14:47:00\n");
         assert_eq!(cue.len(), 1);
         assert_eq!(cue[0].file, "album disc.flac");
@@ -1126,10 +1131,26 @@ mod tests {
         assert_eq!(out.len(), 4);
         assert_eq!(out[0].artist.as_deref(), Some("Singer A"));
         assert_eq!(out[1].artist.as_deref(), Some("Singer B"));
-        assert_eq!(out[0].duration_secs, Some(295.0)); // 去到第二首 pregap
+        assert_eq!(out[0].duration_secs, Some(297.0)); // 去到第二首 INDEX 01，pregap 計入第一首
         assert_eq!(out[2].cue_start_secs, Some(592.0));
         assert!(out[2].title.as_deref().unwrap().contains("Instrumental"));
         assert!(out[3].title.as_deref().unwrap().contains("Instrumental"));
+    }
+
+    #[test]
+    fn cue_long_pregap_belongs_to_previous_track() {
+        // INDEX 00 距 INDEX 01 好遠嗰陣，上一首唔可以喺 INDEX 00 被切走
+        let cue = parse_cue("FILE \"album.flac\" APE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 00 02:32:25\n    INDEX 01 04:57:14\n  TRACK 03 AUDIO\n    TITLE \"One (Instrumental)\"\n    INDEX 00 07:23:31\n    INDEX 01 09:45:41\n  TRACK 04 AUDIO\n    TITLE \"Two (Instrumental)\"\n    INDEX 00 14:40:04\n    INDEX 01 14:42:01\n");
+        let mut base = read_track_meta(std::path::Path::new("album.flac"));
+        base.path = "C:\\Music\\album.flac".to_string();
+        base.duration_secs = Some(1040.0);
+        let out = expand_cue_tracks(&base, &cue[0]);
+        let d: Vec<f64> = out.iter().map(|t| t.duration_secs.unwrap()).collect();
+        assert!((d[0] - 297.19).abs() < 0.01, "{d:?}"); // 約 4:57
+        assert!((d[1] - 288.36).abs() < 0.01, "{d:?}"); // 約 4:48
+        assert!((d[2] - 296.47).abs() < 0.01, "{d:?}"); // 約 4:56
+        assert_eq!(out[0].cue_end_secs, out[1].cue_start_secs);
+        assert_eq!(out[1].cue_end_secs, out[2].cue_start_secs);
     }
 
     #[test]
@@ -1393,6 +1414,19 @@ mod tests {
             ]);
         }
         assert!(!cover_pixels_suspicious(&encode_png(img)));
+        // 實機樣：綠約六成 + 黑白形狀 + 多種綠色階（顏色 >10）
+        // 都要捉到。
+        let mut img = image::RgbImage::new(256, 256);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            *px = if y < 150 {
+                image::Rgb([((x / 32) * 8) as u8, (140 + (x / 16) * 6) as u8, ((y / 32) * 8) as u8])
+            } else if x < 128 {
+                image::Rgb([10, 30, 10])
+            } else {
+                image::Rgb([230, 230, 230])
+            };
+        }
+        assert!(cover_pixels_suspicious(&encode_png(img)));
     }
 
     #[test]

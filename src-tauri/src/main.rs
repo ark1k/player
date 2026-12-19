@@ -169,6 +169,58 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
     let tracks = state.store.load_tracks()?;
     let mut indexes: std::collections::HashMap<String, library::CueFolderIndex> = std::collections::HashMap::new();
     let mut migrated = false;
+    // v1.0.38：已拆分嘅舊分曲時長／邊界重算。舊版以下一首 INDEX 00
+    // （pregap 起點）做邊界，pregap 長嗰陣上一首會中段被切、時長亦短；
+    // 正確邊界係下一首 INDEX 01。逐個原檔重新展開，只更新有變嘅分曲，
+    // 保留 added_at／釘選封面，唔加新歌、唔復活已移除分曲。
+    {
+        let mut groups: std::collections::HashMap<String, Vec<&StoredTrack>> = std::collections::HashMap::new();
+        for t in &tracks {
+            if t.cue_track_no.is_some() {
+                groups.entry(real_path_of(&t.path).to_string()).or_default().push(t);
+            }
+        }
+        for (real, group) in groups {
+            let audio = PathBuf::from(&real);
+            let Some(dir) = audio.parent() else { continue };
+            let key = dir.to_string_lossy().to_lowercase();
+            let index = indexes.entry(key).or_insert_with(|| cue_folder_index(dir));
+            if index.is_empty() { continue; }
+            let Some(cue) = index.match_audio(&audio) else { continue };
+            if cue.tracks.len() < 2 { continue; }
+            let total = group.iter().filter_map(|t| t.cue_end_secs).fold(0.0f64, f64::max);
+            let first = group[0];
+            let base = TrackMeta {
+                path: real.clone(), folder: first.folder.clone(),
+                file_name: audio.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                title: first.title.clone(), artist: first.artist.clone(), album: first.album.clone(),
+                duration_secs: if total > 0.0 { Some(total) } else { None },
+                sample_rate_hz: first.sample_rate_hz,
+                bit_depth: first.bit_depth, bitrate_kbps: first.bitrate_kbps,
+                has_embedded_cover: first.cover_path.is_some(), cover_path: first.cover_path.clone(),
+                cover_diag: None, lyrics_text: None,
+                cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
+            };
+            let expanded = expand_cue_tracks(&base, &cue);
+            let mut changed: Vec<StoredTrack> = Vec::new();
+            for m in &expanded {
+                let Some(old) = group.iter().find(|t| t.path == m.path) else { continue };
+                let differs = (old.duration_secs.unwrap_or(0.0) - m.duration_secs.unwrap_or(0.0)).abs() > 0.01
+                    || (old.cue_start_secs.unwrap_or(0.0) - m.cue_start_secs.unwrap_or(0.0)).abs() > 0.01
+                    || (old.cue_end_secs.unwrap_or(0.0) - m.cue_end_secs.unwrap_or(0.0)).abs() > 0.01;
+                if differs {
+                    let mut st = stored_from_meta(m);
+                    st.added_at = old.added_at;
+                    st.pinned_cover = old.pinned_cover.clone();
+                    st.cover_path = old.cover_path.clone();
+                    changed.push(st);
+                }
+            }
+            if !changed.is_empty() && state.store.upsert_tracks(&changed, false).is_ok() {
+                migrated = true;
+            }
+        }
+    }
     for t in &tracks {
         if t.cue_track_no.is_some() { continue; }
         let audio = PathBuf::from(&t.path);
@@ -1037,9 +1089,65 @@ struct CoverRepairResult {
 #[tauri::command(async)]
 fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec<CoverRepairResult> {
     let mut out = Vec::new();
+    // 同一張封面多首共用：像素檢查結果按路徑快取，唔逐首解碼。
+    let mut suspicious_cache: std::collections::HashMap<String, bool> =
+        std::collections::HashMap::new();
     for item in items.into_iter().take(20000) {
         let song = PathBuf::from(real_path_of(&item.song_path));
         if let Some(cp) = item.cover_path.as_deref().filter(|v| !v.is_empty()) {
+            // v1.0.38：所有封面路徑都驗像素，唔淨舊版縮圖——
+            // 綠塊若係新版縮圖/原圖，舊版驗證過關就當正常，
+            // 重新整理永遠唔修。CMYK 原圖例外：image crate 解
+            // CMYK 本身會變綠，像素結果唔可信，嗰種交前端用
+            // WebView 實際渲染抽樣判斷。縮圖（-t512）照驗，
+            // 佢係 image crate 砌嘅，綠咗就係爛。
+            let cp_path0 = std::path::Path::new(cp);
+            let is_thumb = cp_path0
+                .file_name()
+                .map(|n| n.to_string_lossy().contains("-t512"))
+                .unwrap_or(false);
+            let cmyk_orig = !is_thumb && {
+                let head = std::fs::read(cp_path0).unwrap_or_default();
+                library::jpeg_component_count(&head) == Some(4)
+            };
+            let suspicious = !cmyk_orig
+                && *suspicious_cache
+                    .entry(cp.to_string())
+                    .or_insert_with(|| cover_file_pixels_suspicious(cp_path0));
+            if suspicious && validate_cover_file(cp_path0).is_ok() {
+                let meta = read_track_meta(&song);
+                if let Some(new_cp) = meta.cover_path.clone().filter(|n| n != cp) {
+                    let new_path = std::path::Path::new(&new_cp);
+                    let new_is_thumb = new_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().contains("-t512"))
+                        .unwrap_or(false);
+                    let new_cmyk_orig = !new_is_thumb && {
+                        let head = std::fs::read(new_path).unwrap_or_default();
+                        library::jpeg_component_count(&head) == Some(4)
+                    };
+                    if validate_cover_file(new_path).is_ok()
+                        && (new_cmyk_orig || !cover_file_pixels_suspicious(new_path))
+                    {
+                        let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
+                        out.push(CoverRepairResult {
+                            song_path: item.song_path,
+                            cover_path: Some(new_cp),
+                            status: "reextracted".to_string(),
+                            diag: "封面顏色異常（疑似解碼色塊），已重新抽取內嵌封面".to_string(),
+                        });
+                        continue;
+                    }
+                }
+                let _ = state.store.set_cover_path(&item.song_path, None);
+                out.push(CoverRepairResult {
+                    song_path: item.song_path,
+                    cover_path: None,
+                    status: "cleared".to_string(),
+                    diag: "封面顏色異常（疑似解碼色塊），已清走舊路徑，改用資料夾封面或預設圖".to_string(),
+                });
+                continue;
+            }
             match validate_cover_file(std::path::Path::new(cp)) {
                 Ok(info) if !is_deduped_cover_path(std::path::Path::new(cp))
                     && std::path::Path::new(cp).parent() == Some(library::thumb_cache_dir().as_path()) => {
