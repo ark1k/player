@@ -542,7 +542,7 @@ impl Store {
         Ok(n as u64)
     }
 
-    /// 逐首歌詞同步偏移（秒）：夾喺 ±10，0 就存 NULL（冇偏移）。
+    /// 逐首歌詞同步偏移（秒）：夾喺 ±120，0 就存 NULL（冇偏移）。
     /// 已移除出音樂庫嘅歌唔寫，免得建返一列令首歌復活。
     pub fn set_lyrics_offset(&self, song_path: &str, offset: f64) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
@@ -556,7 +556,7 @@ impl Store {
         if excluded {
             return Ok(());
         }
-        let clamped = offset.clamp(-30.0, 30.0);
+        let clamped = offset.clamp(-120.0, 120.0);
         let value: Option<f64> = if clamped.abs() < 0.001 { None } else { Some(clamped) };
         conn.execute(
             "UPDATE tracks SET lyrics_offset=?2 WHERE path=?1",
@@ -1151,12 +1151,12 @@ mod tests {
             tracks.iter().find(|t| t.path == b).unwrap().lyrics_text.as_deref(),
             Some("[00:01.00]edited\n")
         );
-        // 逐首偏移：夾 ±10，0 存 NULL。
-        store.set_lyrics_offset(a, 1.5).unwrap();
-        store.set_lyrics_offset(b, 99.0).unwrap();
+        // 逐首偏移：夾 ±120，0 存 NULL；舊有 ±30 內偏移照常保留。
+        store.set_lyrics_offset(a, -45.0).unwrap();
+        store.set_lyrics_offset(b, 999.0).unwrap();
         let tracks = store.load_tracks().unwrap();
-        assert_eq!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset, Some(1.5));
-        assert_eq!(tracks.iter().find(|t| t.path == b).unwrap().lyrics_offset, Some(30.0));
+        assert_eq!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset, Some(-45.0));
+        assert_eq!(tracks.iter().find(|t| t.path == b).unwrap().lyrics_offset, Some(120.0));
         store.set_lyrics_offset(a, 0.0).unwrap();
         let tracks = store.load_tracks().unwrap();
         assert!(tracks.iter().find(|t| t.path == a).unwrap().lyrics_offset.is_none());
