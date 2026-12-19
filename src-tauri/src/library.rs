@@ -78,6 +78,10 @@ pub struct TrackMeta {
     pub cue_end_secs: Option<f64>,
     #[serde(default)]
     pub cue_track_no: Option<u32>,
+    /// 內嵌 CUE（v1.0.40）：標籤 CUESHEET 欄原文。只喺 Rust 側用嚟
+    /// 拆分曲，唔送去前端（成份 cue 文字冇必要過橋）。
+    #[serde(skip)]
+    pub embedded_cue: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -160,6 +164,66 @@ fn folder_of(p: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// 內嵌 CUE 文字（v1.0.40）：FLAC/Vorbis/Opus 嘅 CUESHEET 欄、
+/// ID3 TXXX 描述 CUESHEET、MP4 ©cue 之類，lofty 統一做
+/// ItemKey::Unknown(欄名)；逐個標籤逐項搵，欄名唔分大小楷，
+/// 內容要有 TRACK 先算數，免得同名普通文字欄誤觸發拆分曲。
+fn embedded_cue_text(tagged: &lofty::file::TaggedFile) -> Option<String> {
+    use lofty::tag::{ItemKey, ItemValue};
+    for tag in tagged.tags() {
+        for item in tag.items() {
+            let ItemKey::Unknown(key) = item.key() else { continue };
+            let k = key.trim().to_ascii_uppercase().replace([' ', '_', '-'], "");
+            if k != "CUESHEET" && k != "CUE" { continue; }
+            let text = match item.value() {
+                ItemValue::Text(t) | ItemValue::Locator(t) => t.clone(),
+                ItemValue::Binary(b) => String::from_utf8_lossy(b).to_string(),
+            };
+            if text.to_ascii_uppercase().contains("TRACK") && text.len() <= 200_000 {
+                return Some(text);
+            }
+        }
+    }
+    None
+}
+/// 淨讀內嵌 CUE（唔抽封面、唔寫快取）：舊庫遷移/同步逐檔查用。
+/// 回傳揀好嗰段：FILE 名對上呢個檔優先，唔對就第一段有分曲嘅。
+pub fn embedded_cue_for_audio(audio: &Path) -> Option<CueFile> {
+    let tagged = Probe::open(audio).and_then(|p| p.read()).ok()?;
+    let text = embedded_cue_text(&tagged)?;
+    pick_embedded_cue(&text, audio)
+}
+/// 由內嵌 cue 文字揀段（純函數，方便測試）：多段嗰陣揀 FILE
+/// 檔名/stem 對上呢個音訊檔嗰段，冇對上就第一段。
+pub fn pick_embedded_cue(text: &str, audio: &Path) -> Option<CueFile> {
+    let files = parse_cue(text);
+    if files.is_empty() { return None; }
+    // 多 FILE 已分好檔案（每段得一條 INDEX 01）：成份 cue 唔用嚟拆，
+    // 音訊檔本身就係一首歌（v1.0.40 修重複虛擬分曲）。
+    if cue_is_split_multi_file(&files) { return None; }
+    let audio_name = audio.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let stem = cue_norm_name(&audio.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+    for f in &files {
+        let ref_name = Path::new(&f.file).file_name()
+            .map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if (!ref_name.is_empty() && ref_name == audio_name)
+            || (!f.file.is_empty() && cue_ref_stem(&f.file) == stem) {
+            // 段入面得一條 INDEX 01 = 呢個檔本身一首歌，唔拆
+            // （段尾可能掛住下一首嘅 TRACK/INDEX 00，拆就會多首重複）。
+            return if cue_section_splittable(f) { Some(f.clone()) } else { None };
+        }
+    }
+    files.into_iter().find(|f| cue_section_splittable(f))
+}
+
+/// 淨探測檔案時長（唔讀標籤唔抽封面）：CUE 同步重算邊界用，
+/// cue 改咗加新分曲嗰陣舊分曲結束時間唔可以當檔案總長。
+pub fn audio_duration_secs(path: &Path) -> Option<f64> {
+    let tagged = Probe::open(path).and_then(|p| p.read()).ok()?;
+    let d = tagged.properties().duration().as_secs_f64();
+    if d > 0.0 { Some(d) } else { None }
+}
+
 pub fn read_track_meta(path: &Path) -> TrackMeta {
     let mut meta = TrackMeta {
         path: path.to_string_lossy().to_string(),
@@ -182,6 +246,7 @@ pub fn read_track_meta(path: &Path) -> TrackMeta {
         cue_start_secs: None,
         cue_end_secs: None,
         cue_track_no: None,
+        embedded_cue: None,
     };
     match Probe::open(path).and_then(|p| p.read()) {
         Ok(tagged) => {
@@ -195,6 +260,7 @@ pub fn read_track_meta(path: &Path) -> TrackMeta {
                 meta.artist = tag.artist().map(|t| t.to_string());
                 meta.album = tag.album().map(|t| t.to_string());
             }
+            meta.embedded_cue = embedded_cue_text(&tagged);
             /* v1.0.14 修內嵌封面靜默失敗：舊版淨查 primary_tag 第一張
                非空圖。MP3 有 ID3v2 APIC + APE/ID3v1、FLAC 黐住 ID3
                嗰陣，封面可能喺第二個標籤；第一張圖亦可能係歌手圖/
@@ -781,6 +847,12 @@ pub struct CueTrack {
     pub start_secs: f64,
     pub pregap_secs: Option<f64>,
     pub pregap_dur_secs: Option<f64>,
+    /// INDEX 01 係咪寫喺同一段 FILE 入面。已分好檔案 cue 嘅下一首
+    /// TRACK/INDEX 00 掛喺上一段尾、INDEX 01 喺下一段，嗰首唔屬於
+    /// 上一段，展開嗰陣要剔走，唔係會多首重複歌。
+    pub has_index01: bool,
+    /// TRACK 類型係咪 AUDIO；data track（MODE1/2048 等）唔係歌。
+    pub is_audio: bool,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct CueFile {
@@ -788,6 +860,34 @@ pub struct CueFile {
     pub album_title: Option<String>,
     pub album_performer: Option<String>,
     pub tracks: Vec<CueTrack>,
+    /// 呢段 FILE 入面 INDEX 01 嘅數目。已分好檔案嘅多 FILE cue
+    /// 每段得一條（INDEX 01 00:00:00，下一首嘅 TRACK/INDEX 00
+    /// 掛喺上一段尾）；合併檔一段有多條。拆唔拆靠呢個數判斷，
+    /// 唔靠 tracks.len()（段尾 stub 會令 tracks 多一首）。
+    pub index01_count: usize,
+}
+/// 多 FILE 已分好檔案 cue：每段 FILE 得一條 INDEX 01，即係每首歌
+/// 已經係獨立檔案，cue 只係成張碟嘅目錄，唔可以再展開虛擬分曲，
+/// 否則每首歌會多一首時長錯誤嘅重複分曲（v1.0.40）。
+pub fn cue_is_split_multi_file(files: &[CueFile]) -> bool {
+    files.len() > 1 && files.iter().all(|f| f.index01_count == 1)
+}
+/// 一段入面真正屬於呢個檔、可以展開嘅分曲：AUDIO track，而且
+/// INDEX 01 喺同一段（第一首冇寫 INDEX 01 當由 0:00 開始，
+/// 容忍呢種寫法；段尾下一首嘅 stub 冇 INDEX 01 會被剔走）。
+fn cue_included_tracks(cue: &CueFile) -> Vec<&CueTrack> {
+    cue.tracks.iter().enumerate()
+        .filter(|(i, t)| t.is_audio && (t.has_index01 || (*i == 0 && t.pregap_secs.is_none())))
+        .map(|(_, t)| t)
+        .collect()
+}
+/// 呢段可唔可以安全拆分曲：至少兩首屬於呢個檔嘅分曲、曲號
+/// 唔重複（重複曲號虛擬 path 會撞主鍵，唔確定就唔拆，成個檔一首）。
+pub fn cue_section_splittable(cue: &CueFile) -> bool {
+    let included = cue_included_tracks(cue);
+    if included.len() < 2 { return false; }
+    let mut seen = std::collections::HashSet::new();
+    included.iter().all(|t| seen.insert(t.no))
 }
 fn cue_unquote(v: &str) -> String {
     let v = v.trim();
@@ -826,6 +926,8 @@ fn cue_time(v: &str) -> Option<f64> {
     }
 }
 pub fn parse_cue(text: &str) -> Vec<CueFile> {
+    // BOM 唔剝走第一行指令會認唔到（例如 BOM+FILE）；CRLF 靠 trim。
+    let text = text.trim_start_matches('\u{feff}');
     let mut files: Vec<CueFile> = Vec::new();
     let mut album_title: Option<String> = None;
     let mut album_performer: Option<String> = None;
@@ -859,17 +961,24 @@ pub fn parse_cue(text: &str) -> Vec<CueFile> {
                     album_title: album_title.clone(),
                     album_performer: album_performer.clone(),
                     tracks: Vec::new(),
+                    index01_count: 0,
                 });
             }
             "TRACK" => {
                 if files.is_empty() {
                     // 冇 FILE 行嘅 cue：開一個冇檔名嘅段，配對靠同 stem / 同資料夾唯一音訊檔
-                    files.push(CueFile { file: String::new(), album_title: album_title.clone(), album_performer: album_performer.clone(), tracks: Vec::new() });
+                    files.push(CueFile { file: String::new(), album_title: album_title.clone(), album_performer: album_performer.clone(), tracks: Vec::new(), index01_count: 0 });
                 }
                 if let Some(f) = files.last_mut() {
-                    let no: u32 = rest.split_whitespace().next().and_then(|n| n.parse().ok())
+                    let mut parts = rest.split_whitespace();
+                    let no: u32 = parts.next().and_then(|n| n.parse().ok())
                         .unwrap_or((f.tracks.len() + 1) as u32);
-                    f.tracks.push(CueTrack { no, title: None, performer: None, start_secs: 0.0, pregap_secs: None, pregap_dur_secs: None });
+                    // TRACK nn AUDIO 先係歌；MODE1/2048、CDI 等 data
+                    // track 唔展開。冇寫類型當 AUDIO（容忍）。
+                    let is_audio = parts.next()
+                        .map(|t| t.eq_ignore_ascii_case("AUDIO"))
+                        .unwrap_or(true);
+                    f.tracks.push(CueTrack { no, title: None, performer: None, start_secs: 0.0, pregap_secs: None, pregap_dur_secs: None, has_index01: false, is_audio });
                 }
             }
             "TITLE" => {
@@ -897,12 +1006,19 @@ pub fn parse_cue(text: &str) -> Vec<CueFile> {
             "INDEX" => {
                 let mut it = rest.split_whitespace();
                 let idx: u32 = it.next().and_then(|n| n.parse().ok()).unwrap_or(1);
+                let secs = it.next().and_then(cue_time);
+                if idx == 1 {
+                    // INDEX 01 計入而家呢段 FILE，就算首歌嘅 TRACK
+                    // 宣告喺上一段尾（已分好檔案 cue 嘅寫法）都照計，
+                    // 每段一條就係已分好檔案，唔拆。
+                    if let Some(f) = files.last_mut() { f.index01_count += 1; }
+                }
                 if let (Some(t), Some(secs)) = (
                     files.last_mut().and_then(|f| f.tracks.last_mut()),
-                    it.next().and_then(cue_time),
+                    secs,
                 ) {
                     if idx == 0 { t.pregap_secs = Some(secs); }
-                    else if idx == 1 { t.start_secs = secs; }
+                    else if idx == 1 { t.start_secs = secs; t.has_index01 = true; }
                 }
             }
             "PREGAP" => {
@@ -916,7 +1032,10 @@ pub fn parse_cue(text: &str) -> Vec<CueFile> {
             _ => {}
         }
     }
-    files.retain(|f| !f.tracks.is_empty());
+    // 最尾一段可能得 INDEX 01 冇 TRACK（已分好檔案 cue 最後一首
+    // 嘅 TRACK 宣告喺上一段尾），嗰段都要保留，先數得啱段數同
+    // 對得返最後一首嘅獨立檔案。
+    files.retain(|f| !f.tracks.is_empty() || f.index01_count > 0);
     files
 }
 /// 由原檔 meta + cue 展開虛擬分曲。pregap（INDEX 00）屬上一首：
@@ -925,11 +1044,12 @@ pub fn parse_cue(text: &str) -> Vec<CueFile> {
 /// 中段被切走、下一首時長亦會短咗成段 pregap。
 pub fn expand_cue_tracks(base: &TrackMeta, cue: &CueFile) -> Vec<TrackMeta> {
     let total = base.duration_secs.unwrap_or(0.0);
+    let included = cue_included_tracks(cue);
     let mut out = Vec::new();
-    for (i, t) in cue.tracks.iter().enumerate() {
+    for (i, t) in included.iter().enumerate() {
         let start = t.start_secs.max(0.0);
         if total > 0.0 && start >= total { continue; }
-        let end = cue.tracks.get(i + 1)
+        let end = included.get(i + 1)
             .map(|n| n.start_secs)
             .filter(|e| *e > start)
             .or(if total > start { Some(total) } else { None });
@@ -990,42 +1110,141 @@ pub fn cue_folder_index(dir: &Path) -> CueFolderIndex {
     CueFolderIndex { cues, audio_files }
 }
 impl CueFolderIndex {
-    pub fn is_empty(&self) -> bool { self.cues.is_empty() }
     /// 配對優先次序：FILE 檔名完全對上 > FILE stem 對上（副檔名唔同，
     /// 例如 cue 寫 .wav 實際係 .flac）> cue 檔同 stem（單段）>
     /// 資料夾得一個音訊檔而 cue 單段（檔名完全唔同都配）。
     pub fn match_audio(&self, audio: &Path) -> Option<CueFile> {
         let audio_name = audio.file_name()?.to_string_lossy().to_lowercase();
         let stem = cue_norm_name(&audio.file_stem()?.to_string_lossy());
+        // 多 FILE 已分好檔案 cue 成份跳過：每首歌已經係獨立檔案，
+        // 唔拆虛擬分曲（拆咗會多首時長錯誤嘅重複歌）。段唔可以
+        // 安全拆（得一首屬於呢個檔、曲號重複等）同樣跳過。
+        // 同一優先級有兩份唔同內容嘅 cue 都對上呢個檔：唔確定
+        // 用邊份，唔拆，成個檔一首（內容相同就當一份）。
+        let signature = |f: &CueFile| f.tracks.iter()
+            .map(|t| format!("{}|{:?}|{:?}|{}|{:?}", t.no, t.title, t.performer, t.start_secs, t.pregap_secs))
+            .collect::<Vec<_>>().join(";");
+        let pick = |candidates: Vec<&CueFile>| -> Option<Option<CueFile>> {
+            // None = 呢級冇候選，去下一級；Some(None) = 有候選但
+            // 內容互相矛盾，唔拆；Some(Some) = 唯一候選。
+            if candidates.is_empty() { return None; }
+            let sig = signature(candidates[0]);
+            if candidates.iter().all(|f| signature(f) == sig) {
+                Some(Some(candidates[0].clone()))
+            } else {
+                Some(None)
+            }
+        };
+        let usable: Vec<&Vec<CueFile>> = self.cues.iter().map(|(_, f)| f)
+            .filter(|f| !cue_is_split_multi_file(f)).collect();
         // 1. FILE 完全對上
-        for (_, files) in &self.cues {
-            for f in files {
+        let cands: Vec<&CueFile> = usable.iter().flat_map(|files| files.iter())
+            .filter(|f| cue_section_splittable(f))
+            .filter(|f| {
                 let ref_name = Path::new(&f.file).file_name()
                     .map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-                if !ref_name.is_empty() && ref_name == audio_name { return Some(f.clone()); }
-            }
-        }
+                !ref_name.is_empty() && ref_name == audio_name
+            }).collect();
+        if let Some(r) = pick(cands) { return r; }
         // 2. FILE stem 對上（副檔名唔同）
-        for (_, files) in &self.cues {
-            for f in files {
-                if !f.file.is_empty() && cue_ref_stem(&f.file) == stem { return Some(f.clone()); }
-            }
-        }
+        let cands: Vec<&CueFile> = usable.iter().flat_map(|files| files.iter())
+            .filter(|f| cue_section_splittable(f))
+            .filter(|f| !f.file.is_empty() && cue_ref_stem(&f.file) == stem).collect();
+        if let Some(r) = pick(cands) { return r; }
         // 3. cue 檔同 stem、單段（FILE 寫錯名都配；冇 FILE 行都得）
-        for (cue_path, files) in &self.cues {
-            if files.len() == 1 {
-                let cue_stem = cue_path.file_stem().map(|n| cue_norm_name(&n.to_string_lossy())).unwrap_or_default();
-                if cue_stem == stem { return Some(files[0].clone()); }
-            }
-        }
+        let cands: Vec<&CueFile> = self.cues.iter()
+            .filter(|(_, files)| !cue_is_split_multi_file(files) && files.len() == 1
+                && cue_section_splittable(&files[0]))
+            .filter(|(cue_path, _)| {
+                cue_path.file_stem().map(|n| cue_norm_name(&n.to_string_lossy())).unwrap_or_default() == stem
+            })
+            .map(|(_, files)| &files[0]).collect();
+        if let Some(r) = pick(cands) { return r; }
         // 4. 資料夾得一個音訊檔、得一個 cue 單段：點寫都係配呢個檔
-        if self.audio_files.len() == 1 && self.cues.len() == 1 && self.cues[0].1.len() == 1 {
+        if self.audio_files.len() == 1 && self.cues.len() == 1 && self.cues[0].1.len() == 1
+            && cue_section_splittable(&self.cues[0].1[0]) {
             return Some(self.cues[0].1[0].clone());
         }
         None
     }
+    /// 同資料夾有冇外置 .cue 引用呢個音訊檔（唔理拆唔拆得）：
+    /// 有外置 cue 但唔拆嗰陣，唔好再用內嵌 CUESHEET 拆，兩邊
+    /// 講法唔同嗰陣以睇得到嘅外置檔為準，成個檔一首。
+    pub fn references_audio(&self, audio: &Path) -> bool {
+        let Some(audio_name) = audio.file_name().map(|n| n.to_string_lossy().to_lowercase()) else { return false };
+        let stem = cue_norm_name(&audio.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+        for (cue_path, files) in &self.cues {
+            for f in files {
+                let ref_name = Path::new(&f.file).file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                if (!ref_name.is_empty() && ref_name == audio_name)
+                    || (!f.file.is_empty() && cue_ref_stem(&f.file) == stem) {
+                    return true;
+                }
+            }
+            if files.len() == 1 {
+                let cue_stem = cue_path.file_stem()
+                    .map(|n| cue_norm_name(&n.to_string_lossy())).unwrap_or_default();
+                if cue_stem == stem { return true; }
+            }
+        }
+        false
+    }
+    /// 舊庫遷移用：呢個音訊檔係咪屬於一份多 FILE 已分好檔案 cue，
+    /// 係就回傳「曲號 → 嗰首歌嘅獨立檔案路徑」對照，畀之前錯誤
+    /// 拆出嚟嘅虛擬分曲喺播放清單入面對返啱嘅分好檔案。
+    /// 曲號次序同 FILE 段次序一一對應（每段一首）。
+    pub fn split_cue_remap(&self, audio: &Path) -> Option<Vec<(u32, PathBuf)>> {
+        let audio_name = audio.file_name()?.to_string_lossy().to_lowercase();
+        let stem = cue_norm_name(&audio.file_stem()?.to_string_lossy());
+        for (_, files) in &self.cues {
+            if !cue_is_split_multi_file(files) { continue; }
+            let belongs = files.iter().any(|f| {
+                let ref_name = Path::new(&f.file).file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                (!ref_name.is_empty() && ref_name == audio_name)
+                    || (!f.file.is_empty() && cue_ref_stem(&f.file) == stem)
+            });
+            if !belongs { continue; }
+            return Some(split_cue_remap_of(files, &self.audio_files));
+        }
+        None
+    }
+}
+/// 已分好檔案 cue 嘅曲號 → 獨立檔案對照：曲目出現次序同 FILE
+/// 段次序對應；段嘅 FILE 名喺資料夾音訊檔入面搵返實際檔案
+/// （副檔名唔同用 stem 對），搵唔到嗰首就唔入對照。
+fn split_cue_remap_of(files: &[CueFile], audio_files: &[PathBuf]) -> Vec<(u32, PathBuf)> {
+    let track_nos: Vec<u32> = files.iter().flat_map(|f| f.tracks.iter().map(|t| t.no)).collect();
+    let mut out = Vec::new();
+    for (i, f) in files.iter().enumerate() {
+        let Some(&no) = track_nos.get(i) else { continue };
+        let ref_name = Path::new(&f.file).file_name()
+            .map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let rs = cue_ref_stem(&f.file);
+        let found = audio_files.iter().find(|a| {
+            a.file_name().map(|n| n.to_string_lossy().to_lowercase()) == Some(ref_name.clone())
+        }).or_else(|| audio_files.iter().find(|a| {
+            !rs.is_empty()
+                && a.file_stem().map(|n| cue_norm_name(&n.to_string_lossy())) == Some(rs.clone())
+        }));
+        if let Some(p) = found { out.push((no, p.clone())); }
+    }
+    out
+}
+/// 內嵌已分好檔案 cue 嘅曲號 → 獨立檔案對照（舊庫遷移用）：
+/// 內嵌 CUESHEET 係多 FILE 已分好檔案寫法嗰陣先有對照。
+pub fn embedded_split_cue_remap(audio: &Path) -> Option<Vec<(u32, PathBuf)>> {
+    let tagged = Probe::open(audio).and_then(|p| p.read()).ok()?;
+    let text = embedded_cue_text(&tagged)?;
+    let files = parse_cue(&text);
+    if !cue_is_split_multi_file(&files) { return None; }
+    let dir = audio.parent()?;
+    let index = cue_folder_index(dir);
+    Some(split_cue_remap_of(&files, &index.audio_files))
 }
 /// 搵同資料夾入面引用呢個音訊檔嘅 .cue（容忍 FILE 副檔名唔同等寫法）。
+#[allow(dead_code)] // 主要畀測試用；正式路徑經 CueFolderIndex
 pub fn cue_for_audio(audio: &Path) -> Option<CueFile> {
     let dir = audio.parent()?;
     cue_folder_index(dir).match_audio(audio)
@@ -1036,10 +1255,23 @@ pub fn read_track_metas(path: &Path) -> Vec<TrackMeta> { read_track_metas_cue(pa
 pub fn read_track_metas_cue(path: &Path, cue_enabled: bool) -> Vec<TrackMeta> {
     let base = read_track_meta(path);
     if cue_enabled {
-    if let Some(cue) = cue_for_audio(path) {
-        let expanded = expand_cue_tracks(&base, &cue);
-        if expanded.len() > 1 { return expanded; }
-    }
+        // 外置 .cue 優先（用戶改得、睇得到，改咗重新整理即跟）；
+        // 冇外置先用內嵌 CUESHEET（v1.0.40），搬檔唔漏分曲資料。
+        let index = path.parent().map(cue_folder_index);
+        let cue = index.as_ref().and_then(|i| i.match_audio(path))
+            .or_else(|| {
+                // 有外置 cue 引用呢個檔但唔拆（已分好檔案等）：
+                // 唔好用內嵌 CUESHEET 拆，兩邊衝突以外部為準。
+                if index.as_ref().map(|i| i.references_audio(path)).unwrap_or(false) {
+                    None
+                } else {
+                    base.embedded_cue.as_deref().and_then(|t| pick_embedded_cue(t, path))
+                }
+            });
+        if let Some(cue) = cue {
+            let expanded = expand_cue_tracks(&base, &cue);
+            if expanded.len() > 1 { return expanded; }
+        }
     }
     vec![base]
 }
@@ -1054,8 +1286,13 @@ pub fn read_cue_metas_cue(cue_path: &Path, cue_enabled: bool) -> Vec<TrackMeta> 
     let dir = cue_path.parent().map(|d| d.to_path_buf()).unwrap_or_default();
     let index = cue_folder_index(&dir);
     let cue_stem = cue_path.file_stem().map(|n| cue_norm_name(&n.to_string_lossy())).unwrap_or_default();
+    let parsed = parse_cue(&text);
+    // 多 FILE 已分好檔案：每首歌已經係獨立檔案，拖入 .cue 只加
+    // 嗰啲檔案本身做普通歌，唔展開虛擬分曲（唔理總開關）。
+    let split_multi = cue_is_split_multi_file(&parsed);
     let mut out = Vec::new();
-    for f in parse_cue(&text) {
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for f in parsed {
         let ref_name = Path::new(&f.file).file_name().map(|n| n.to_os_string());
         let mut audio: Option<PathBuf> = None;
         if let Some(name) = &ref_name {
@@ -1068,17 +1305,24 @@ pub fn read_cue_metas_cue(cue_path: &Path, cue_enabled: bool) -> Vec<TrackMeta> 
                 a.file_stem().map(|n| cue_norm_name(&n.to_string_lossy())) == Some(rs.clone())
             }).cloned();
         }
-        if audio.is_none() {
+        // 已分好檔案 cue 每段對應一首獨立歌，段嘅檔案唔喺度就跳過，
+        // 唔好退而求其次配錯其他檔案。
+        if audio.is_none() && !split_multi {
             audio = index.audio_files.iter().find(|a| {
                 a.file_stem().map(|n| cue_norm_name(&n.to_string_lossy())) == Some(cue_stem.clone())
             }).cloned();
         }
-        if audio.is_none() && index.audio_files.len() == 1 {
+        if audio.is_none() && !split_multi && index.audio_files.len() == 1 {
             audio = Some(index.audio_files[0].clone());
         }
         if let Some(audio) = audio {
+            if !seen.insert(audio.to_string_lossy().to_lowercase()) { continue; }
             let base = read_track_meta(&audio);
-            if cue_enabled { out.extend(expand_cue_tracks(&base, &f)); } else { out.push(base); }
+            if cue_enabled && !split_multi && cue_section_splittable(&f) {
+                out.extend(expand_cue_tracks(&base, &f));
+            } else {
+                out.push(base);
+            }
         }
     }
     out
@@ -1186,6 +1430,160 @@ mod tests {
         std::fs::write(dir.join("other.flac"), b"x").unwrap();
         std::fs::rename(dir.join("disc.cue"), dir.join("unrelated.cue")).unwrap();
         assert!(cue_for_audio(&dir.join("disc.flac")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn embedded_cue_pick_segment_and_parse() {
+        // 內嵌 CUESHEET 冇 FILE 行都得；多段揀 FILE 對上嗰段
+        let text = "PERFORMER \"Album Artist\"\nTITLE \"Album\"\nFILE \"disc1.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"D1 One\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"D1 Two\"\n    INDEX 01 03:00:00\nFILE \"disc2.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"D2 One\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"D2 Two\"\n    INDEX 01 04:00:00\n";
+        let cue = pick_embedded_cue(text, Path::new("C:\\Music\\disc2.flac")).unwrap();
+        assert_eq!(cue.tracks.len(), 2);
+        assert_eq!(cue.tracks[0].title.as_deref(), Some("D2 One"));
+        // 冇 FILE 行：第一段照用
+        let cue2 = pick_embedded_cue("TRACK 01 AUDIO\n TITLE \"One\"\n INDEX 01 00:00:00\nTRACK 02 AUDIO\n TITLE \"Two\"\n INDEX 01 02:00:00\n",
+            Path::new("C:\\Music\\whatever.flac")).unwrap();
+        assert_eq!(cue2.tracks.len(), 2);
+        // 唔係 cue 內容：None
+        assert!(pick_embedded_cue("hello world", Path::new("x.flac")).is_none());
+    }
+
+    #[test]
+    fn cue_multi_file_split_tracks_are_not_expanded() {
+        // 已分好檔案寫法：每首歌一個 FILE，下一首嘅 TRACK/INDEX 00
+        // 掛喺上一段尾，INDEX 01 00:00:00 喺自己段入面。每段得一條
+        // INDEX 01，成份 cue 唔可以展開虛擬分曲，否則每首歌多一首
+        // 時長錯誤嘅重複分曲。
+        let text = "REM GENRE Vocaloid\nPERFORMER \"Singer\"\nTITLE \"Album\"\nFILE \"01 - Singer - First.wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"First\"\n    PERFORMER \"Singer\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Second\"\n    PERFORMER \"Singer\"\n    INDEX 00 03:29:35\nFILE \"02 - Singer - Second.wav\" WAVE\n    INDEX 01 00:00:00\n  TRACK 03 AUDIO\n    TITLE \"Third\"\n    PERFORMER \"Singer\"\n    INDEX 00 02:40:40\nFILE \"03 - Singer - Third.wav\" WAVE\n    INDEX 01 00:00:00\n";
+        let parsed = parse_cue(text);
+        assert_eq!(parsed.len(), 3);
+        assert!(parsed.iter().all(|f| f.index01_count == 1), "{parsed:?}");
+        assert!(cue_is_split_multi_file(&parsed));
+        // 內嵌同一份 cue 都唔拆
+        assert!(pick_embedded_cue(text, Path::new("02 - Singer - Second.flac")).is_none());
+        // 合規寫法（TRACK 宣告喺自己段入面）一樣係已分好檔案
+        let compliant = parse_cue("FILE \"01.wav\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\nFILE \"02.wav\" WAVE\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n");
+        assert!(cue_is_split_multi_file(&compliant));
+        // 多 FILE 但每段多首（兩張碟合併檔）唔係已分好，照拆
+        let discs = parse_cue("FILE \"disc1.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 01 03:00:00\nFILE \"disc2.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 01 04:00:00\n");
+        assert!(!cue_is_split_multi_file(&discs));
+
+        let dir = std::env::temp_dir().join("mp-test-cue-split-multi");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["01 - Singer - First.flac", "02 - Singer - Second.flac", "03 - Singer - Third.flac"] {
+            std::fs::write(dir.join(n), b"x").unwrap();
+        }
+        std::fs::write(dir.join("album.cue"), text).unwrap();
+        // 每個分好檔案都唔配 cue 拆分，讀出嚟係普通一首
+        for n in ["01 - Singer - First.flac", "02 - Singer - Second.flac", "03 - Singer - Third.flac"] {
+            assert!(cue_for_audio(&dir.join(n)).is_none(), "{n}");
+            let metas = read_track_metas(&dir.join(n));
+            assert_eq!(metas.len(), 1, "{n}");
+            assert!(metas[0].cue_track_no.is_none(), "{n}");
+        }
+        // 拖入 .cue：加三個分好檔案本身，冇虛擬分曲、冇重複
+        let metas = read_cue_metas(&dir.join("album.cue"));
+        assert_eq!(metas.len(), 3);
+        assert!(metas.iter().all(|m| m.cue_track_no.is_none() && !m.path.contains("#cue:")));
+        // 舊庫遷移對照：曲號 2 對返第二個分好檔案
+        let index = cue_folder_index(&dir);
+        let remap = index.split_cue_remap(&dir.join("01 - Singer - First.flac")).expect("split remap");
+        assert_eq!(remap.len(), 3);
+        assert_eq!(remap[1].0, 2);
+        assert!(remap[1].1.ends_with("02 - Singer - Second.flac"), "{remap:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cue_variants_safe_fallbacks() {
+        let base = |dur: f64| {
+            let mut b = read_track_meta(Path::new("x.flac"));
+            b.path = "C:\\Music\\x.flac".to_string();
+            b.duration_secs = Some(dur);
+            b
+        };
+        // 混雜多 FILE：第一段兩首、第二段一首（第三首 stub 掛喺
+        // 第一段尾）——第一段拆兩首唔多 stub，第二段唔拆。
+        let mixed = parse_cue("FILE \"a.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 03:00:00\n  TRACK 03 AUDIO\n    TITLE \"Three\"\n    INDEX 00 05:50:00\nFILE \"b.flac\" WAVE\n    INDEX 01 00:00:00\n");
+        assert!(!cue_is_split_multi_file(&mixed));
+        assert!(cue_section_splittable(&mixed[0]));
+        assert!(!cue_section_splittable(&mixed[1]));
+        let out = expand_cue_tracks(&base(360.0), &mixed[0]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[1].duration_secs, Some(180.0));
+        // 淨 INDEX 00、冇 INDEX 01：唔拆
+        let no01 = parse_cue("FILE \"a.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 00 00:00:00\n  TRACK 02 AUDIO\n    INDEX 00 03:00:00\n");
+        assert!(!cue_section_splittable(&no01[0]));
+        // 曲號唔連續但唔重複：照拆，保留原曲號；曲號重複：唔拆
+        let nonseq = parse_cue("FILE \"a.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n  TRACK 03 AUDIO\n    INDEX 01 03:00:00\n  TRACK 07 AUDIO\n    INDEX 01 06:00:00\n");
+        assert!(cue_section_splittable(&nonseq[0]));
+        assert_eq!(expand_cue_tracks(&base(540.0), &nonseq[0])[2].cue_track_no, Some(7));
+        let dupno = parse_cue("FILE \"a.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n  TRACK 01 AUDIO\n    INDEX 01 03:00:00\n");
+        assert!(!cue_section_splittable(&dupno[0]));
+        // 冇引號 FILE（檔名有空格）+ BOM + CRLF + unicode 標題
+        let bom = parse_cue("\u{feff}FILE my album file.flac WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"一首歌\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"二首歌\"\r\n    INDEX 01 03:00:00\r\n");
+        assert_eq!(bom[0].file, "my album file.flac");
+        assert!(cue_section_splittable(&bom[0]));
+        assert_eq!(expand_cue_tracks(&base(360.0), &bom[0])[0].title.as_deref(), Some("一首歌"));
+        // FLAGS/ISRC/CATALOG/REM/PREGAP/POSTGAP 唔影響拆分
+        let misc = parse_cue("CATALOG 1234567890123\nREM COMMENT \"x\"\nPERFORMER \"Disc Artist\"\nFILE \"a.flac\" WAVE\n  TRACK 01 AUDIO\n    FLAGS DCP\n    ISRC JPXXX0000001\n    INDEX 01 00:00:00\n    POSTGAP 00:02:00\n  TRACK 02 AUDIO\n    PREGAP 00:02:00\n    INDEX 01 03:02:00\n");
+        assert!(cue_section_splittable(&misc[0]));
+        let out = expand_cue_tracks(&base(360.0), &misc[0]);
+        assert_eq!(out.len(), 2);
+        // 冇歌名用 Track NN，歌手用碟級 PERFORMER
+        assert_eq!(out[0].title.as_deref(), Some("Track 01"));
+        assert_eq!(out[0].artist.as_deref(), Some("Disc Artist"));
+        // 隱藏 pregap 歌：第一首 INDEX 00 喺 0、INDEX 01 之後，
+        // 唔另外拆隱藏歌，分曲由 INDEX 01 開始
+        let hidden = parse_cue("FILE \"a.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 00 00:00:00\n    INDEX 01 02:00:00\n  TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 05:00:00\n");
+        let out = expand_cue_tracks(&base(480.0), &hidden[0]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].cue_start_secs, Some(120.0));
+        // data track 唔展開，audio 分曲照拆
+        let data = parse_cue("FILE \"a.flac\" WAVE\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"One\"\n    INDEX 01 01:00:00\n  TRACK 03 AUDIO\n    TITLE \"Two\"\n    INDEX 01 04:00:00\n");
+        assert!(cue_section_splittable(&data[0]));
+        let out = expand_cue_tracks(&base(420.0), &data[0]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].cue_track_no, Some(2));
+    }
+
+    #[test]
+    fn cue_folder_variants_safe_fallbacks() {
+        let dir = std::env::temp_dir().join("mp-test-cue-variants");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("album.flac"), b"x").unwrap();
+        std::fs::write(dir.join("other.flac"), b"x").unwrap();
+        // 同 stem 兩份內容唔同嘅 cue 都引用同一檔：唔確定，唔拆
+        std::fs::write(dir.join("a.cue"),
+            "FILE \"album.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 03:00:00\n").unwrap();
+        std::fs::write(dir.join("b.cue"),
+            "FILE \"album.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Uno\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Dos\"\n    INDEX 01 04:00:00\n").unwrap();
+        assert!(cue_for_audio(&dir.join("album.flac")).is_none());
+        // 內容相同嘅兩份 cue：當一份，照拆
+        std::fs::copy(dir.join("a.cue"), dir.join("b.cue")).unwrap();
+        assert!(cue_for_audio(&dir.join("album.flac")).is_some());
+        // cue 喺子資料夾：唔配上層音訊檔，普通一首
+        std::fs::remove_file(dir.join("a.cue")).unwrap();
+        std::fs::remove_file(dir.join("b.cue")).unwrap();
+        std::fs::write(dir.join("sub").join("album.cue"),
+            "FILE \"album.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 01 03:00:00\n").unwrap();
+        assert!(cue_for_audio(&dir.join("album.flac")).is_none());
+        // 重複 FILE 段（同一檔寫兩次）：拖入 cue 只拆一次，唔重複
+        std::fs::write(dir.join("dup.cue"),
+            "FILE \"album.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 03:00:00\nFILE \"album.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 03:00:00\n").unwrap();
+        let metas = read_cue_metas(&dir.join("dup.cue"));
+        assert_eq!(metas.len(), 2, "{metas:?}");
+        // 引用檔案唔存在（已分好檔案 cue 缺一首）：拖入 cue 只加
+        // 存在嗰啲分好檔案，唔配錯其他檔案
+        std::fs::write(dir.join("01.flac"), b"x").unwrap();
+        std::fs::write(dir.join("split.cue"),
+            "FILE \"01.wav\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 00 03:00:00\nFILE \"02.wav\" WAVE\n    INDEX 01 00:00:00\n").unwrap();
+        let metas = read_cue_metas(&dir.join("split.cue"));
+        assert_eq!(metas.len(), 1, "{metas:?}");
+        assert!(metas[0].path.ends_with("01.flac"));
+        assert!(metas[0].cue_track_no.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

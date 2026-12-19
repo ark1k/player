@@ -293,6 +293,91 @@ impl Store {
         conn.commit().map_err(|e| e.to_string())
     }
 
+    /// CUE 內容改咗（v1.0.40）：cue 入面消失咗嘅分曲由音樂庫同
+    /// 播放清單移除。唔寫 excluded_paths——唔係用戶移除，cue 之後
+    /// 加返呢首分曲要識得返嚟。檔案唔刪。
+    pub fn delete_cue_tracks(&self, paths: &[String]) -> Result<(), String> {
+        if paths.is_empty() { return Ok(()); }
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let conn = conn.transaction().map_err(|e| e.to_string())?;
+        for path in paths {
+            conn.execute("DELETE FROM tracks WHERE path COLLATE NOCASE=?1", params![path])
+                .map_err(|e| e.to_string())?;
+            conn.execute("DELETE FROM playlist_tracks WHERE track_path COLLATE NOCASE=?1", params![path])
+                .map_err(|e| e.to_string())?;
+        }
+        conn.commit().map_err(|e| e.to_string())
+    }
+
+    /// CUE 新增分曲（v1.0.40）：播放清單入面有上一首分曲嗰啲，
+    /// 新分曲插喺上一首後面（成張專輯喺清單入面唔會漏新歌）；
+    /// 清單冇上一首 / 已經有新分曲就唔郁。prev 係 None（新分曲
+    /// 係第一首）嗰陣插喺下一首前面。
+    pub fn insert_playlist_cue_track(&self, prev: Option<&str>, next: Option<&str>, new_path: &str) -> Result<(), String> {
+        let anchor = prev.or(next);
+        let Some(anchor) = anchor else { return Ok(()) };
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let conn = conn.transaction().map_err(|e| e.to_string())?;
+        let rows: Vec<(String, i64)> = {
+            let mut stmt = conn.prepare(
+                "SELECT playlist_id, position FROM playlist_tracks WHERE track_path COLLATE NOCASE=?1",
+            ).map_err(|e| e.to_string())?;
+            let r = stmt.query_map(params![anchor], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+                .map_err(|e| e.to_string())?;
+            r.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+        };
+        for (pid, pos) in rows {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM playlist_tracks WHERE playlist_id=?1 AND track_path COLLATE NOCASE=?2)",
+                params![pid, new_path], |r| r.get(0)).unwrap_or(false);
+            if exists { continue; }
+            let insert_pos = if prev.is_some() { pos + 1 } else { pos };
+            // 由尾順延避免主鍵撞位
+            let tail: Vec<i64> = {
+                let mut stmt = conn.prepare("SELECT position FROM playlist_tracks WHERE playlist_id=?1 AND position>=?2 ORDER BY position DESC")
+                    .map_err(|e| e.to_string())?;
+                let r = stmt.query_map(params![pid, insert_pos], |row| row.get::<_, i64>(0)).map_err(|e| e.to_string())?;
+                r.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+            };
+            for tp in tail {
+                conn.execute("UPDATE playlist_tracks SET position=?1 WHERE playlist_id=?2 AND position=?3",
+                    params![tp + 1, pid, tp]).map_err(|e| e.to_string())?;
+            }
+            conn.execute("INSERT INTO playlist_tracks (playlist_id,position,track_path) VALUES (?1,?2,?3)",
+                params![pid, insert_pos, new_path]).map_err(|e| e.to_string())?;
+        }
+        conn.commit().map_err(|e| e.to_string())
+    }
+
+    /// CUE 消失（v1.0.40）：分曲合併返整檔一首，播放清單入面嘅
+    /// 分曲參照對返整檔路徑，同一清單重複嘅整檔只留第一個。
+    pub fn collapse_playlist_cue_tracks(&self, splits: &[String], whole: &str) -> Result<(), String> {
+        if splits.is_empty() { return Ok(()); }
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let conn = conn.transaction().map_err(|e| e.to_string())?;
+        for sp in splits {
+            conn.execute("UPDATE playlist_tracks SET track_path=?1 WHERE track_path COLLATE NOCASE=?2",
+                params![whole, sp]).map_err(|e| e.to_string())?;
+        }
+        // 去重：同一清單整檔出現多次只留最前嗰個
+        let rows: Vec<(String, i64)> = {
+            let mut stmt = conn.prepare(
+                "SELECT playlist_id, position FROM playlist_tracks WHERE track_path COLLATE NOCASE=?1 ORDER BY playlist_id, position",
+            ).map_err(|e| e.to_string())?;
+            let r = stmt.query_map(params![whole], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+                .map_err(|e| e.to_string())?;
+            r.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+        };
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for (pid, pos) in rows {
+            if !seen.insert(pid.clone()) {
+                conn.execute("DELETE FROM playlist_tracks WHERE playlist_id=?1 AND position=?2",
+                    params![pid, pos]).map_err(|e| e.to_string())?;
+            }
+        }
+        conn.commit().map_err(|e| e.to_string())
+    }
+
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
@@ -779,6 +864,49 @@ mod tests {
         drop(store);
         let store2 = Store::open_in(&dir).unwrap();
         assert_eq!(store2.load_tracks().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cue_sync_playlist_insert_delete_collapse() {
+        let dir = std::env::temp_dir().join("mp-test-store-cue-sync");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open_in(&dir).unwrap();
+        let mk = |path: &str, no: Option<u32>| StoredTrack {
+            path: path.into(), title: Some("T".into()), artist: None, album: None,
+            duration_secs: None, folder: "D:\\Music".into(), sample_rate_hz: None,
+            bit_depth: None, bitrate_kbps: None, cover_path: None, pinned_cover: None,
+            lyrics_text: None, lyrics_online: None, lyrics_offset: None,
+            added_at: None, cue_start_secs: no.map(|_| 0.0), cue_end_secs: None, cue_track_no: no,
+        };
+        store.upsert_tracks(&[
+            mk("D:\\Music\\album.flac#cue:1", Some(1)),
+            mk("D:\\Music\\album.flac#cue:3", Some(3)),
+            mk("D:\\Music\\other.flac", None),
+        ], true).unwrap();
+        store.save_playlists(&[StoredPlaylist {
+            id: "p1".into(), name: "P".into(), custom_cover: None,
+            track_paths: vec!["D:\\Music\\album.flac#cue:1".into(), "D:\\Music\\album.flac#cue:3".into(), "D:\\Music\\other.flac".into()],
+        }]).unwrap();
+        // cue 新增第 2 首：插喺清單第 1 首後面
+        store.upsert_tracks(&[mk("D:\\Music\\album.flac#cue:2", Some(2))], false).unwrap();
+        store.insert_playlist_cue_track(Some("D:\\Music\\album.flac#cue:1"), Some("D:\\Music\\album.flac#cue:3"), "D:\\Music\\album.flac#cue:2").unwrap();
+        let pls = store.load_playlists().unwrap();
+        assert_eq!(pls[0].track_paths, vec![
+            "D:\\Music\\album.flac#cue:1", "D:\\Music\\album.flac#cue:2",
+            "D:\\Music\\album.flac#cue:3", "D:\\Music\\other.flac"]);
+        // cue 消失一首：音樂庫同清單都移除，唔寫 excluded
+        store.delete_cue_tracks(&["D:\\Music\\album.flac#cue:3".into()]).unwrap();
+        assert_eq!(store.load_tracks().unwrap().len(), 3);
+        assert!(!store.excluded_paths().unwrap().contains("D:\\Music\\album.flac#cue:3"));
+        assert_eq!(store.load_playlists().unwrap()[0].track_paths.len(), 3);
+        // 成份 cue 消失：分曲對返整檔，清單去重只留一個整檔
+        store.collapse_playlist_cue_tracks(
+            &["D:\\Music\\album.flac#cue:1".into(), "D:\\Music\\album.flac#cue:2".into()],
+            "D:\\Music\\album.flac").unwrap();
+        assert_eq!(store.load_playlists().unwrap()[0].track_paths,
+            vec!["D:\\Music\\album.flac", "D:\\Music\\other.flac"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{cover_file_pixels_suspicious, cue_folder_index, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{audio_duration_secs, cover_file_pixels_suspicious, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -205,10 +205,20 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
     }
     let mut indexes: std::collections::HashMap<String, library::CueFolderIndex> = std::collections::HashMap::new();
     let mut migrated = false;
-    // v1.0.38：已拆分嘅舊分曲時長／邊界重算。舊版以下一首 INDEX 00
-    // （pregap 起點）做邊界，pregap 長嗰陣上一首會中段被切、時長亦短；
-    // 正確邊界係下一首 INDEX 01。逐個原檔重新展開，只更新有變嘅分曲，
-    // 保留 added_at／釘選封面，唔加新歌、唔復活已移除分曲。
+    let excluded_lower: std::collections::HashSet<String> = state.store.excluded_paths()
+        .unwrap_or_default().iter().map(|x| x.to_lowercase()).collect();
+    // 結構有變（分曲新增/消失/cue 消失合併）嗰陣先至寫次序：
+    // 以而家可見次序做底，將該組分曲段換成新段，唔郁其他歌位置。
+    let mut working_order: Vec<String> = tracks.iter().map(|t| t.path.clone()).collect();
+    let mut order_changed = false;
+    // v1.0.40 CUE 同步：開機/重新整理重讀 cue（外置優先，冇外置
+    // 用內嵌 CUESHEET），分曲歌名/歌手/專輯/邊界/次序跟 cue 更新；
+    // cue 新增分曲自動入庫（已移除嘅唔復活）、消失分曲由音樂庫同
+    // 播放清單移除（唔寫 excluded，cue 加返會返嚟）；成份 cue
+    // 消失就合併返整檔一首。音訊檔本身唔喺度（磁碟未掛載等）
+    // 就乜都唔郁，唔好因為暫時讀唔到就刪分曲。
+    let existing_lower: std::collections::HashSet<String> =
+        tracks.iter().map(|t| t.path.to_lowercase()).collect();
     {
         let mut groups: std::collections::HashMap<String, Vec<&StoredTrack>> = std::collections::HashMap::new();
         for t in &tracks {
@@ -218,64 +228,213 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
         }
         for (real, group) in groups {
             let audio = PathBuf::from(&real);
+            if !audio.is_file() { continue; }
             let Some(dir) = audio.parent() else { continue };
             let key = dir.to_string_lossy().to_lowercase();
             let index = indexes.entry(key).or_insert_with(|| cue_folder_index(dir));
-            if index.is_empty() { continue; }
-            let Some(cue) = index.match_audio(&audio) else { continue };
-            if cue.tracks.len() < 2 { continue; }
-            let total = group.iter().filter_map(|t| t.cue_end_secs).fold(0.0f64, f64::max);
+            let cue = index.match_audio(&audio)
+                .or_else(|| {
+                    if index.references_audio(&audio) { None }
+                    else { embedded_cue_for_audio(&audio) }
+                })
+                .filter(|c| cue_section_splittable(c));
             let first = group[0];
+            let Some(cue) = cue else {
+                // cue 消失：合併返整檔（整檔俾用戶排除咗就唔郁，
+                // 免得刪走分曲又入唔到整檔，成張專輯唔見晒）
+                if excluded_lower.contains(&real.to_lowercase()) { continue; }
+                let base = read_track_meta(&audio);
+                let mut whole = stored_from_meta(&base);
+                whole.added_at = group.iter().filter_map(|t| t.added_at).min();
+                whole.pinned_cover = group.iter().find_map(|t| t.pinned_cover.clone());
+                if whole.cover_path.is_none() { whole.cover_path = first.cover_path.clone(); }
+                let split_paths: Vec<String> = group.iter().map(|t| t.path.clone()).collect();
+                if state.store.upsert_tracks(&[whole], false).is_ok() {
+                    // 多 FILE 已分好檔案 cue 之前錯誤拆出嘅虛擬分曲：
+                    // 播放清單逐首對返嗰首歌嘅獨立檔案，唔係全部對
+                    // 返第一個檔案；分好檔案未入庫就補入（已移除嘅
+                    // 唔復活），清單先有歌可播。
+                    let remap = index.split_cue_remap(&audio)
+                        .or_else(|| embedded_split_cue_remap(&audio));
+                    let mut added_targets: Vec<String> = Vec::new();
+                    match &remap {
+                        Some(remap) => {
+                            for t in &group {
+                                let target = t.cue_track_no
+                                    .and_then(|no| remap.iter().find(|(n, _)| *n == no))
+                                    .map(|(_, p)| p.to_string_lossy().to_string())
+                                    .filter(|p| !excluded_lower.contains(&p.to_lowercase()))
+                                    .unwrap_or_else(|| real.clone());
+                                if !target.eq_ignore_ascii_case(&real)
+                                    && !existing_lower.contains(&target.to_lowercase())
+                                    && !added_targets.iter().any(|x| x.eq_ignore_ascii_case(&target))
+                                    && PathBuf::from(&target).is_file() {
+                                    let mut st = stored_from_meta(&read_track_meta(&PathBuf::from(&target)));
+                                    st.added_at = group.iter().filter_map(|x| x.added_at).min();
+                                    st.pinned_cover = group.iter().find_map(|x| x.pinned_cover.clone());
+                                    if state.store.upsert_tracks(&[st], false).is_ok() {
+                                        added_targets.push(target.clone());
+                                    }
+                                }
+                                let _ = state.store.collapse_playlist_cue_tracks(
+                                    std::slice::from_ref(&t.path), &target);
+                            }
+                        }
+                        None => {
+                            let _ = state.store.collapse_playlist_cue_tracks(&split_paths, &real);
+                        }
+                    }
+                    let _ = state.store.delete_cue_tracks(&split_paths);
+                    let pos = working_order.iter().position(|x| split_paths.iter().any(|sp| sp.eq_ignore_ascii_case(x)))
+                        .unwrap_or(working_order.len());
+                    working_order.retain(|x| !split_paths.iter().any(|sp| sp.eq_ignore_ascii_case(x)));
+                    let insert_at = pos.min(working_order.len());
+                    working_order.insert(insert_at, real.clone());
+                    for (j, target) in added_targets.iter().enumerate() {
+                        if !working_order.iter().any(|x| x.eq_ignore_ascii_case(target)) {
+                            working_order.insert((insert_at + 1 + j).min(working_order.len()), target.clone());
+                        }
+                    }
+                    order_changed = true;
+                    migrated = true;
+                }
+                continue;
+            };
+            let total = audio_duration_secs(&audio)
+                .or_else(|| {
+                    let m = group.iter().filter_map(|t| t.cue_end_secs).fold(0.0f64, f64::max);
+                    if m > 0.0 { Some(m) } else { None }
+                });
             let base = TrackMeta {
                 path: real.clone(), folder: first.folder.clone(),
                 file_name: audio.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
                 title: first.title.clone(), artist: first.artist.clone(), album: first.album.clone(),
-                duration_secs: if total > 0.0 { Some(total) } else { None },
+                duration_secs: total,
                 sample_rate_hz: first.sample_rate_hz,
                 bit_depth: first.bit_depth, bitrate_kbps: first.bitrate_kbps,
                 has_embedded_cover: first.cover_path.is_some(), cover_path: first.cover_path.clone(),
                 cover_diag: None, lyrics_text: None,
                 cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
+                embedded_cue: None,
             };
             let expanded = expand_cue_tracks(&base, &cue);
+            if expanded.len() < 2 { continue; }
+            let expanded_lower: std::collections::HashSet<String> =
+                expanded.iter().map(|m| m.path.to_lowercase()).collect();
+            let vanished: Vec<String> = group.iter()
+                .filter(|t| !expanded_lower.contains(&t.path.to_lowercase()))
+                .map(|t| t.path.clone()).collect();
             let mut changed: Vec<StoredTrack> = Vec::new();
-            for m in &expanded {
-                let Some(old) = group.iter().find(|t| t.path == m.path) else { continue };
-                let differs = (old.duration_secs.unwrap_or(0.0) - m.duration_secs.unwrap_or(0.0)).abs() > 0.01
-                    || (old.cue_start_secs.unwrap_or(0.0) - m.cue_start_secs.unwrap_or(0.0)).abs() > 0.01
-                    || (old.cue_end_secs.unwrap_or(0.0) - m.cue_end_secs.unwrap_or(0.0)).abs() > 0.01;
-                if differs {
-                    let mut st = stored_from_meta(m);
-                    st.added_at = old.added_at;
-                    st.pinned_cover = old.pinned_cover.clone();
-                    st.cover_path = old.cover_path.clone();
-                    changed.push(st);
+            let mut new_tracks: Vec<(usize, StoredTrack)> = Vec::new();
+            for (i, m) in expanded.iter().enumerate() {
+                match group.iter().find(|t| t.path.eq_ignore_ascii_case(&m.path)) {
+                    Some(old) => {
+                        let differs = old.title != m.title || old.artist != m.artist || old.album != m.album
+                            || (old.duration_secs.unwrap_or(0.0) - m.duration_secs.unwrap_or(0.0)).abs() > 0.01
+                            || (old.cue_start_secs.unwrap_or(0.0) - m.cue_start_secs.unwrap_or(0.0)).abs() > 0.01
+                            || (old.cue_end_secs.unwrap_or(0.0) - m.cue_end_secs.unwrap_or(0.0)).abs() > 0.01;
+                        if differs {
+                            let mut st = stored_from_meta(m);
+                            st.added_at = old.added_at;
+                            st.pinned_cover = old.pinned_cover.clone();
+                            st.cover_path = old.cover_path.clone();
+                            changed.push(st);
+                        }
+                    }
+                    None => {
+                        if excluded_lower.contains(&m.path.to_lowercase()) { continue; }
+                        let mut st = stored_from_meta(m);
+                        st.added_at = group.iter().filter_map(|t| t.added_at).min();
+                        st.pinned_cover = group.iter().find_map(|t| t.pinned_cover.clone());
+                        st.cover_path = first.cover_path.clone();
+                        new_tracks.push((i, st));
+                    }
                 }
             }
-            if !changed.is_empty() && state.store.upsert_tracks(&changed, false).is_ok() {
+            let structural = !vanished.is_empty() || !new_tracks.is_empty()
+                || group.iter().map(|t| t.path.to_lowercase()).collect::<Vec<_>>()
+                    != expanded.iter().filter(|m| group.iter().any(|t| t.path.eq_ignore_ascii_case(&m.path)))
+                        .map(|m| m.path.to_lowercase()).collect::<Vec<_>>();
+            let mut to_upsert = changed;
+            to_upsert.extend(new_tracks.iter().map(|(_, st)| st.clone()));
+            if !to_upsert.is_empty() && state.store.upsert_tracks(&to_upsert, false).is_ok() {
+                migrated = true;
+            }
+            // 新分曲入播放清單：跟上一首分曲後面（上一首唔喺庫就跟下一首前面）
+            for (i, st) in &new_tracks {
+                let prev = if *i > 0 { Some(expanded[i - 1].path.as_str()) } else { None }
+                    .filter(|pp| group.iter().any(|t| t.path.eq_ignore_ascii_case(pp))
+                        || new_tracks.iter().any(|(_, x)| x.path.eq_ignore_ascii_case(pp)));
+                let next = expanded.get(i + 1).map(|m| m.path.as_str())
+                    .filter(|np| group.iter().any(|t| t.path.eq_ignore_ascii_case(np)));
+                let _ = state.store.insert_playlist_cue_track(prev, next, &st.path);
+            }
+            if !vanished.is_empty() && state.store.delete_cue_tracks(&vanished).is_ok() {
+                migrated = true;
+            }
+            if structural {
+                let old_paths: Vec<String> = group.iter().map(|t| t.path.clone()).collect();
+                let pos = working_order.iter().position(|x| old_paths.iter().any(|op| op.eq_ignore_ascii_case(x)))
+                    .unwrap_or(working_order.len());
+                working_order.retain(|x| !old_paths.iter().any(|op| op.eq_ignore_ascii_case(x)));
+                let insert_at = pos.min(working_order.len());
+                for (j, m) in expanded.iter().enumerate() {
+                    if excluded_lower.contains(&m.path.to_lowercase()) { continue; }
+                    working_order.insert(insert_at + j.min(working_order.len() - insert_at), m.path.clone());
+                }
+                order_changed = true;
                 migrated = true;
             }
         }
     }
+    // 內嵌 CUE 檢查快取：查過冇 CUESHEET 嘅整檔記低檔案修改時間，
+    // 檔案冇變就唔使每次重新整理逐首探測標籤（成千首歌會慢）。
+    let mut embedded_checked: std::collections::HashMap<String, i64> = state.store
+        .get_setting("cue.embedded_checked").ok().flatten()
+        .and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+    let mut embedded_checked_dirty = false;
     for t in &tracks {
         if !cue_auto_migrate { break; }
         if t.cue_track_no.is_some() { continue; }
         let audio = PathBuf::from(&t.path);
+        if !audio.is_file() { continue; }
         let Some(dir) = audio.parent() else { continue };
         let key = dir.to_string_lossy().to_lowercase();
         let index = indexes.entry(key).or_insert_with(|| cue_folder_index(dir));
-        if index.is_empty() { continue; }
-        let Some(cue) = index.match_audio(&audio) else { continue };
-        if cue.tracks.len() < 2 { continue; }
+        // 外置 .cue 優先，冇外置用內嵌 CUESHEET（v1.0.40）
+        let cue = match index.match_audio(&audio) {
+            Some(c) => Some(c),
+            // 有外置 cue 引用但唔拆：唔用內嵌拆，衝突以外部為準
+            None if index.references_audio(&audio) => None,
+            None => {
+                let mtime_ms = std::fs::metadata(&audio).and_then(|m| m.modified()).ok()
+                    .and_then(|x| x.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64).unwrap_or(0);
+                if embedded_checked.get(&t.path.to_lowercase()) == Some(&mtime_ms) && mtime_ms != 0 {
+                    None
+                } else {
+                    let found = embedded_cue_for_audio(&audio);
+                    if found.is_none() && mtime_ms != 0 {
+                        embedded_checked.insert(t.path.to_lowercase(), mtime_ms);
+                        embedded_checked_dirty = true;
+                    }
+                    found
+                }
+            }
+        };
+        let Some(cue) = cue else { continue };
+        if !cue_section_splittable(&cue) { continue; }
         let base = TrackMeta {
             path: t.path.clone(), folder: t.folder.clone(),
             file_name: audio.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
             title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(),
-            duration_secs: t.duration_secs, sample_rate_hz: t.sample_rate_hz,
+            duration_secs: t.duration_secs.or_else(|| audio_duration_secs(&audio)),
+            sample_rate_hz: t.sample_rate_hz,
             bit_depth: t.bit_depth, bitrate_kbps: t.bitrate_kbps,
             has_embedded_cover: t.cover_path.is_some(), cover_path: t.cover_path.clone(),
             cover_diag: None, lyrics_text: None,
             cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
+            embedded_cue: None,
         };
         let expanded = expand_cue_tracks(&base, &cue);
         if expanded.len() < 2 { continue; }
@@ -285,11 +444,21 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
             st.pinned_cover = t.pinned_cover.clone();
             st
         }).collect();
-        let split_paths: Vec<String> = stored.iter().map(|x| x.path.clone()).collect();
+        let split_paths: Vec<String> = stored.iter()
+            .filter(|x| !excluded_lower.contains(&x.path.to_lowercase()))
+            .map(|x| x.path.clone()).collect();
         if state.store.upsert_tracks(&stored, false).is_ok() {
             let _ = state.store.expand_playlist_track(&t.path, &split_paths);
             migrated = true;
         }
+    }
+    if embedded_checked_dirty {
+        if let Ok(v) = serde_json::to_string(&embedded_checked) {
+            let _ = state.store.set_setting("cue.embedded_checked", &v);
+        }
+    }
+    if order_changed {
+        let _ = state.store.set_library_order(&working_order);
     }
     if migrated { state.store.load_tracks() } else { Ok(tracks) }
 }
