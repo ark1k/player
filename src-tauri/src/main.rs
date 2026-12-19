@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{is_deduped_cover_path, list_folder_images, prune_cover_cache, read_track_meta, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{cover_file_pixels_suspicious, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas, read_track_meta, read_track_metas, real_path_of, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -120,6 +120,18 @@ struct ScanRequest {
 /// 過嘅歌主動再加要返嚟）；啟動 / refresh 背景重掃已知資料夾 =
 /// false（用戶清除咗嘅歌唔可以因為資料夾仲登記住就俾重掃加返，
 /// 結果亦先喺 Rust 側濾走排除路徑，前端合併唔會見到佢哋）。
+fn stored_from_meta(t: &TrackMeta) -> StoredTrack {
+    StoredTrack {
+        path: t.path.clone(), title: t.title.clone(), artist: t.artist.clone(),
+        album: t.album.clone(), duration_secs: t.duration_secs, folder: t.folder.clone(),
+        sample_rate_hz: t.sample_rate_hz, bit_depth: t.bit_depth,
+        bitrate_kbps: t.bitrate_kbps, cover_path: t.cover_path.clone(),
+        pinned_cover: None, lyrics_text: None, lyrics_online: None,
+        lyrics_offset: None, added_at: None,
+        cue_start_secs: t.cue_start_secs, cue_end_secs: t.cue_end_secs,
+        cue_track_no: t.cue_track_no,
+    }
+}
 #[tauri::command(async)]
 fn scan_folder_cmd(
     path: String,
@@ -140,27 +152,7 @@ fn scan_folder_cmd(
             result.tracks.retain(|t| !excluded.contains(&t.path));
         }
     }
-    let stored: Vec<StoredTrack> = result
-        .tracks
-        .iter()
-        .map(|t: &TrackMeta| StoredTrack {
-            path: t.path.clone(),
-            title: t.title.clone(),
-            artist: t.artist.clone(),
-            album: t.album.clone(),
-            duration_secs: t.duration_secs,
-            folder: t.folder.clone(),
-            sample_rate_hz: t.sample_rate_hz,
-            bit_depth: t.bit_depth,
-            bitrate_kbps: t.bitrate_kbps,
-            cover_path: t.cover_path.clone(),
-            pinned_cover: None,
-            lyrics_text: None,
-            lyrics_online: None,
-            lyrics_offset: None,
-            added_at: None,
-        })
-        .collect();
+    let stored: Vec<StoredTrack> = result.tracks.iter().map(stored_from_meta).collect();
     state.store.upsert_tracks(&stored, explicit)?;
     state.store.add_folder(&path)?;
     let _ = state.store.prune_ghosts_under(&root);
@@ -242,7 +234,7 @@ fn pick_files_cmd(app: AppHandle) -> Result<Vec<String>, String> {
     let picked = app
         .dialog()
         .file()
-        .add_filter("音樂檔案", &["flac", "mp3", "wav", "ogg", "m4a", "aac", "opus", "aiff", "aif"])
+        .add_filter("音樂檔案", &["flac", "mp3", "wav", "ogg", "m4a", "aac", "opus", "aiff", "aif", "cue"])
         .blocking_pick_files();
     Ok(picked
         .map(|v| v.into_iter().map(|p| p.to_string()).collect())
@@ -305,32 +297,15 @@ fn track_meta_cmd(path: String) -> Result<TrackMeta, String> {
 /// 只有整個資料夾掃描（scan_folder_cmd）才有 upsert。
 /// 現在單首加入亦即時持久化，重開後可由 load_library_cmd 還原。
 #[tauri::command]
-fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<TrackMeta, String> {
-    let p = PathBuf::from(&path);
+fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<Vec<TrackMeta>, String> {
+    let p = PathBuf::from(real_path_of(&path));
     if !p.is_file() {
         return Err(format!("檔案不存在：{path}"));
     }
-    let meta = read_track_meta(&p);
-    let stored = StoredTrack {
-        path: meta.path.clone(),
-        title: meta.title.clone(),
-        artist: meta.artist.clone(),
-        album: meta.album.clone(),
-        duration_secs: meta.duration_secs,
-        folder: meta.folder.clone(),
-        sample_rate_hz: meta.sample_rate_hz,
-        bit_depth: meta.bit_depth,
-        bitrate_kbps: meta.bitrate_kbps,
-        cover_path: meta.cover_path.clone(),
-        pinned_cover: None,
-        lyrics_text: None,
-            lyrics_online: None,
-            lyrics_offset: None,
-        added_at: None,
-    };
-    // 主動加入：之前移除過都照加返（清走排除記錄）。
-    state.store.upsert_tracks(&[stored], true)?;
-    Ok(meta)
+    let metas = if is_cue_path(&p) { read_cue_metas(&p) } else { read_track_metas(&p) };
+    let stored: Vec<StoredTrack> = metas.iter().map(stored_from_meta).collect();
+    state.store.upsert_tracks(&stored, true)?;
+    Ok(metas)
 }
 
 /// 原生拖放入口：前端收到 Tauri 拖放事件（絕對路徑）後呼叫。
@@ -534,27 +509,7 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
         let p = PathBuf::from(raw);
         if p.is_dir() {
             let sub = scan_folder(&p, 8);
-            let stored: Vec<StoredTrack> = sub
-                .tracks
-                .iter()
-                .map(|t: &TrackMeta| StoredTrack {
-                    path: t.path.clone(),
-                    title: t.title.clone(),
-                    artist: t.artist.clone(),
-                    album: t.album.clone(),
-                    duration_secs: t.duration_secs,
-                    folder: t.folder.clone(),
-                    sample_rate_hz: t.sample_rate_hz,
-                    bit_depth: t.bit_depth,
-                    bitrate_kbps: t.bitrate_kbps,
-                    cover_path: t.cover_path.clone(),
-                    pinned_cover: None,
-                    lyrics_text: None,
-            lyrics_online: None,
-            lyrics_offset: None,
-                    added_at: None,
-                })
-                .collect();
+            let stored: Vec<StoredTrack> = sub.tracks.iter().map(stored_from_meta).collect();
             // 拖放係用戶主動加入：移除過嘅歌拖返入嚟要返嚟。
             store.upsert_tracks(&stored, true)?;
             store.add_folder(raw)?;
@@ -567,27 +522,11 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                 .extension()
                 .map(|e| e.to_string_lossy().to_ascii_lowercase())
                 .unwrap_or_default();
-            if AUDIO_EXTS.contains(&ext.as_str()) {
-                let meta = read_track_meta(&p);
-                let stored = StoredTrack {
-                    path: meta.path.clone(),
-                    title: meta.title.clone(),
-                    artist: meta.artist.clone(),
-                    album: meta.album.clone(),
-                    duration_secs: meta.duration_secs,
-                    folder: meta.folder.clone(),
-                    sample_rate_hz: meta.sample_rate_hz,
-                    bit_depth: meta.bit_depth,
-                    bitrate_kbps: meta.bitrate_kbps,
-                    cover_path: meta.cover_path.clone(),
-                    pinned_cover: None,
-                    lyrics_text: None,
-            lyrics_online: None,
-            lyrics_offset: None,
-                    added_at: None,
-                };
-                store.upsert_tracks(&[stored], true)?;
-                result.tracks.push(meta);
+            if AUDIO_EXTS.contains(&ext.as_str()) || ext == "cue" {
+                let metas = if ext == "cue" { read_cue_metas(&p) } else { read_track_metas(&p) };
+                let stored: Vec<StoredTrack> = metas.iter().map(stored_from_meta).collect();
+                store.upsert_tracks(&stored, true)?;
+                result.tracks.extend(metas);
             } else if IMAGE_EXTS.contains(&ext.as_str()) {
                 let mut img = folder_image(&p);
                 img.folder = library::parent_folder(raw);
@@ -788,7 +727,7 @@ fn get_update_interval_cmd(state: State<AppState>) -> Result<u64, String> {
 /// 唔使再估係咪 ALAC。只讀頭尾，唔成個檔載入。
 #[tauri::command(async)]
 fn probe_audio_codec_cmd(path: String) -> Result<decode::CodecInfo, String> {
-    decode::probe_audio_codec(std::path::Path::new(&path))
+    decode::probe_audio_codec(std::path::Path::new(real_path_of(&path)))
 }
 
 /// 原生解碼後備：Chromium 解唔到嘅檔案（ALAC 等）用 Symphonia
@@ -797,7 +736,7 @@ fn probe_audio_codec_cmd(path: String) -> Result<decode::CodecInfo, String> {
 #[tauri::command]
 async fn decode_audio_cmd(path: String) -> Result<decode::DecodeResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        decode::decode_to_wav(std::path::Path::new(&path))
+        decode::decode_to_wav(std::path::Path::new(real_path_of(&path)))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1058,7 +997,7 @@ struct CoverRepairResult {
 fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec<CoverRepairResult> {
     let mut out = Vec::new();
     for item in items.into_iter().take(20000) {
-        let song = PathBuf::from(&item.song_path);
+        let song = PathBuf::from(real_path_of(&item.song_path));
         if let Some(cp) = item.cover_path.as_deref().filter(|v| !v.is_empty()) {
             match validate_cover_file(std::path::Path::new(cp)) {
                 Ok(info) if !is_deduped_cover_path(std::path::Path::new(cp))
@@ -1086,6 +1025,63 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
                         status: "ok".to_string(),
                         diag: format!("內嵌封面正常（{} {}×{}，{} bytes）", info.ext, info.width, info.height, info.bytes),
                     });
+                    continue;
+                }
+                Ok(info) if is_old_cover_thumb_path(std::path::Path::new(cp)) => {
+                    // v1.0.36 綠塊縮圖：舊版縮圖可能係 CMYK/YCCK
+                    // 解碼砌錯嘅綠色色塊，檔案驗證完全過關，
+                    // 清空音樂庫又唔清縮圖快取，重加會攞返同一
+                    // 張爛圖。舊縮圖要驗像素 + 原圖色彩成分：
+                    // 異常就重新抽取（新版會用原圖/新縮圖）；
+                    // 正常就改名做新版檔名，之後唔使次次驗像素。
+                    let cp_path = std::path::Path::new(cp);
+                    if cover_file_pixels_suspicious(cp_path) || orig_is_cmyk_jpeg(cp_path) {
+                        let meta = read_track_meta(&song);
+                        if let Some(new_cp) = meta.cover_path.clone().filter(|n| n != cp) {
+                            if validate_cover_file(std::path::Path::new(&new_cp)).is_ok() {
+                                let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
+                                out.push(CoverRepairResult {
+                                    song_path: item.song_path,
+                                    cover_path: Some(new_cp),
+                                    status: "reextracted".to_string(),
+                                    diag: "舊縮圖顏色異常（疑似解碼色塊），已重新抽取內嵌封面".to_string(),
+                                });
+                                continue;
+                            }
+                        }
+                        let _ = state.store.set_cover_path(&item.song_path, None);
+                        out.push(CoverRepairResult {
+                            song_path: item.song_path,
+                            cover_path: None,
+                            status: "cleared".to_string(),
+                            diag: "舊縮圖顏色異常（疑似解碼色塊），重新抽取亦冇可用封面，已清走舊路徑，改用資料夾封面".to_string(),
+                        });
+                        continue;
+                    }
+                    let new_name = cp_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().replace("-t512o", "-t512v2o"))
+                        .unwrap_or_default();
+                    let new_path = cp_path.with_file_name(&new_name);
+                    if !new_name.is_empty()
+                        && (new_path.is_file() || std::fs::rename(cp_path, &new_path).is_ok())
+                    {
+                        let new_cp = new_path.to_string_lossy().to_string();
+                        let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
+                        out.push(CoverRepairResult {
+                            song_path: item.song_path,
+                            cover_path: Some(new_cp),
+                            status: "ok".to_string(),
+                            diag: format!("內嵌封面正常（{} {}×{}，{} bytes），縮圖已驗證並遷移至新版快取", info.ext, info.width, info.height, info.bytes),
+                        });
+                    } else {
+                        out.push(CoverRepairResult {
+                            song_path: item.song_path,
+                            cover_path: Some(cp.to_string()),
+                            status: "ok".to_string(),
+                            diag: format!("內嵌封面正常（{} {}×{}，{} bytes）", info.ext, info.width, info.height, info.bytes),
+                        });
+                    }
                     continue;
                 }
                 Ok(info) => {
@@ -1185,7 +1181,7 @@ fn reveal_in_explorer_cmd(path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let p = std::path::Path::new(&path);
+        let p = std::path::Path::new(real_path_of(&path));
         if !p.exists() {
             return Err("檔案不存在".to_string());
         }

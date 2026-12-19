@@ -74,7 +74,10 @@
                  lyricsOnline: !!t.lyrics_online,
                  lyricsOffset: (typeof t.lyrics_offset === 'number' ? t.lyrics_offset : null),
                  addedAt: (typeof t.added_at === 'number' ? t.added_at : null),
-                 url: assetUrl(t.path) };
+                 cueStartSecs: (typeof t.cue_start_secs === 'number' ? t.cue_start_secs : null),
+                 cueEndSecs: (typeof t.cue_end_secs === 'number' ? t.cue_end_secs : null),
+                 cueTrackNo: (typeof t.cue_track_no === 'number' ? t.cue_track_no : null),
+                 url: assetUrl(String(t.path).replace(/#cue:\d+$/, '')) };
       });
       return window.__nativeLibrary;
     }).catch(function () { return []; });

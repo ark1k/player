@@ -37,6 +37,13 @@ pub struct StoredTrack {
     /// 背景重掃一次，全部歌都會變成「啱啱新增」。
     #[serde(default)]
     pub added_at: Option<i64>,
+    /// .cue 分曲開始／結束秒數（v1.0.36）；非分曲為 None。
+    #[serde(default)]
+    pub cue_start_secs: Option<f64>,
+    #[serde(default)]
+    pub cue_end_secs: Option<f64>,
+    #[serde(default)]
+    pub cue_track_no: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -110,6 +117,9 @@ impl Store {
             "ALTER TABLE tracks ADD COLUMN added_at INTEGER",
             // v1.0.12：全部歌曲自訂次序（拖單曲 / ui_V2 拖專輯成組搬位）。
             "ALTER TABLE tracks ADD COLUMN sort_order INTEGER",
+            "ALTER TABLE tracks ADD COLUMN cue_start_secs REAL",
+            "ALTER TABLE tracks ADD COLUMN cue_end_secs REAL",
+            "ALTER TABLE tracks ADD COLUMN cue_track_no INTEGER",
         ] {
             let _ = conn.execute(col, []);
         }
@@ -169,9 +179,9 @@ impl Store {
         };
         let mut stmt = conn
             .prepare(
-                "INSERT INTO tracks (path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,added_at)
+                "INSERT INTO tracks (path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,added_at,cue_start_secs,cue_end_secs,cue_track_no)
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,
-                         COALESCE(?12, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)))
+                         COALESCE(?12, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),?13,?14,?15)
                  ON CONFLICT(path) DO UPDATE SET
                    title=COALESCE(excluded.title, tracks.title),
                    artist=COALESCE(excluded.artist, tracks.artist),
@@ -181,7 +191,7 @@ impl Store {
                    sample_rate_hz=COALESCE(excluded.sample_rate_hz, tracks.sample_rate_hz),
                    bit_depth=COALESCE(excluded.bit_depth, tracks.bit_depth),
                    bitrate_kbps=COALESCE(excluded.bitrate_kbps, tracks.bitrate_kbps),
-                   cover_path=COALESCE(excluded.cover_path, tracks.cover_path)",
+                   cover_path=COALESCE(excluded.cover_path, tracks.cover_path), cue_start_secs=excluded.cue_start_secs, cue_end_secs=excluded.cue_end_secs, cue_track_no=excluded.cue_track_no",
             )
             .map_err(|e| e.to_string())?;
         // Windows 路徑不分大小寫：同一檔案唔同大小寫唔可以變兩首。
@@ -191,6 +201,16 @@ impl Store {
         for t in tracks {
             if excluded_lower.contains(&t.path.to_lowercase()) {
                 continue;
+            }
+            // CUE 分曲入庫：刪走舊版成個檔一首嗰行，避免整檔同
+            // 分曲並存重複（播放清單入面舊整檔參照會失效，分曲
+            // 本身照常加入）。
+            if t.cue_track_no.is_some() {
+                let real = crate::library::real_path_of(&t.path);
+                let _ = conn.execute(
+                    "DELETE FROM tracks WHERE path COLLATE NOCASE=?1 AND cue_track_no IS NULL",
+                    params![real],
+                );
             }
             // 路徑只改大小寫：改名保留歌詞快取 / 偏移 / 排序 /
             // 釘選封面 / added_at，唔好 delete+insert 冇晒。
@@ -211,7 +231,7 @@ impl Store {
             stmt.execute(params![
                 t.path, t.title, t.artist, t.album, t.duration_secs, t.folder,
                 t.sample_rate_hz, t.bit_depth, t.bitrate_kbps, t.cover_path, t.pinned_cover,
-                t.added_at
+                t.added_at, t.cue_start_secs, t.cue_end_secs, t.cue_track_no
             ])
             .map_err(|e| e.to_string())?;
         }
@@ -222,7 +242,7 @@ impl Store {
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
-            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at,lyrics_online,lyrics_offset FROM tracks WHERE NOT (folder='' AND title IS NULL) ORDER BY sort_order IS NULL, sort_order, path")
+            .prepare("SELECT path,title,artist,album,duration_secs,folder,sample_rate_hz,bit_depth,bitrate_kbps,cover_path,pinned_cover,lyrics_text,added_at,lyrics_online,lyrics_offset,cue_start_secs,cue_end_secs,cue_track_no FROM tracks WHERE NOT (folder='' AND title IS NULL) ORDER BY sort_order IS NULL, sort_order, path")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -242,6 +262,9 @@ impl Store {
                     added_at: r.get(12)?,
                     lyrics_online: r.get::<_, Option<i64>>(13)?.map(|v| v != 0),
                     lyrics_offset: r.get(14)?,
+                    cue_start_secs: r.get(15)?,
+                    cue_end_secs: r.get(16)?,
+                    cue_track_no: r.get(17)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -442,7 +465,8 @@ impl Store {
         let root_l = root.to_string_lossy().to_lowercase();
         let root_prefix = format!("{}\\", root_l.trim_end_matches('\\'));
         let ghosts: Vec<String> = paths.into_iter().filter(|path| {
-            let p = std::path::Path::new(path);
+            let real = crate::library::real_path_of(path);
+            let p = std::path::Path::new(real);
             path.to_lowercase().starts_with(&root_prefix)
                 && !p.is_file()
                 && p.parent().map(|d| d.is_dir()).unwrap_or(false)
@@ -690,7 +714,7 @@ mod tests {
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
-                added_at: None,
+                added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
             }], true).unwrap();
         let loaded = store.load_tracks().unwrap();
         assert_eq!(loaded.len(), 1);
@@ -727,7 +751,7 @@ mod tests {
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
-                added_at: None,
+                added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
             }], true).unwrap();
         assert_eq!(store.load_tracks().unwrap().len(), 1);
         assert_eq!(store.list_folders().unwrap().len(), 1);
@@ -759,7 +783,7 @@ mod tests {
             lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
-            added_at,
+            added_at, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
         };
         // 冇俾加入時間：首次入庫自動寫入而家時間（毫秒，> 0）。
         store.upsert_tracks(&[mk(None)], false).unwrap();
@@ -798,7 +822,7 @@ mod tests {
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
-                added_at: None,
+                added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
             }], true).unwrap();
         // 未編輯過：快取係空。
         assert!(store.load_tracks().unwrap()[0].lyrics_text.is_none());
@@ -825,7 +849,7 @@ mod tests {
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
-                added_at: None,
+                added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
             }], true).unwrap();
         assert_eq!(
             store.load_tracks().unwrap()[0].lyrics_text.as_deref(),
@@ -855,7 +879,7 @@ mod tests {
             lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
-            added_at: None,
+            added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
         };
         let a = "D:\\Music\\a.flac";
         let b = "D:\\Music\\b.flac";
@@ -908,7 +932,7 @@ mod tests {
             path: path.into(), title: Some("Song".into()), artist: None, album: None,
             duration_secs: None, folder: "D:\\Music".into(), sample_rate_hz: None,
             bit_depth: None, bitrate_kbps: None, cover_path: None, pinned_cover: None,
-            lyrics_text: None, lyrics_online: None, lyrics_offset: None, added_at: None,
+            lyrics_text: None, lyrics_online: None, lyrics_offset: None, added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
         };
         store.upsert_tracks(&[mk(a), mk(b)], true).unwrap();
         store.set_online_lyrics_cache(a, "[00:01.00]online\n").unwrap();
@@ -977,7 +1001,7 @@ mod tests {
             lyrics_text: None,
             lyrics_online: None,
             lyrics_offset: None,
-            added_at: None,
+            added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
         };
         let (a, b, c) = ("D:\\Music\\a.flac", "D:\\Music\\b.flac", "D:\\Music\\c.flac");
         store.upsert_tracks(&[mk(a), mk(b), mk(c)], true).unwrap();

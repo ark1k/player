@@ -70,6 +70,14 @@ pub struct TrackMeta {
     pub cover_diag: Option<String>,
     /// 同資料夾、同檔名的 .lrc/.txt 歌詞檔內容（有則填入）。
     pub lyrics_text: Option<String>,
+    /// .cue 分曲（v1.0.36）：虛擬分曲喺原檔入面嘅開始／結束秒數；
+    /// path 係「原檔路徑#cue:曲號」。非分曲三個欄位都係 None。
+    #[serde(default)]
+    pub cue_start_secs: Option<f64>,
+    #[serde(default)]
+    pub cue_end_secs: Option<f64>,
+    #[serde(default)]
+    pub cue_track_no: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -171,6 +179,9 @@ pub fn read_track_meta(path: &Path) -> TrackMeta {
         cover_path: None,
         cover_diag: None,
         lyrics_text: None,
+        cue_start_secs: None,
+        cue_end_secs: None,
+        cue_track_no: None,
     };
     match Probe::open(path).and_then(|p| p.read()) {
         Ok(tagged) => {
@@ -392,6 +403,100 @@ pub fn validate_cover_file(path: &Path) -> Result<CoverFileInfo, String> {
     Ok(CoverFileInfo { ext: ext.to_string(), bytes: data.len() as u64, width: w, height: h })
 }
 
+/// JPEG SOF 入面嘅色彩成分數量：1=灰階、3=YCbCr/RGB、
+/// 4=CMYK/YCCK。讀唔到回 None。
+/// v1.0.36 綠塊封面根源之一：CMYK/YCCK JPEG 經 image crate
+/// 解碼會變成深綠/鮮綠色塊（色空間轉換唔啱），但檔本身係
+/// 合法 JPEG，magic/尺寸/尾巴驗證全部過，WebView 直接解
+/// 原圖反而正常。所以 4 成分 JPEG 唔好砌縮圖，直接用原圖。
+pub fn jpeg_component_count(data: &[u8]) -> Option<u8> {
+    if data.len() < 4 || !data.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut i = 2usize;
+    while i + 9 < data.len() {
+        if data[i] != 0xFF { i += 1; continue; }
+        let marker = data[i + 1];
+        if marker == 0xD9 || marker == 0xDA { break; }
+        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 { i += 2; continue; }
+        let len = u16::from_be_bytes(data[i + 2..i + 4].try_into().ok()?) as usize;
+        if len < 2 { return None; }
+        if matches!(marker, 0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB | 0xCD | 0xCE | 0xCF) {
+            // SOF: 長度(2) 精度(1) 高(2) 闊(2) 成分數(1)
+            return data.get(i + 9).copied();
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+/// 像素層面嘅「爛縮圖」偵測：解碼失敗砌出嚟嘅縮圖通常係
+/// 幾塊實色（尤其綠色色塊），量化後顏色種類極少而且綠色
+/// 像素佔絕大多數。真封面就算綠色主題都有文字/層次，量化
+/// 顏色唔會得咁少。解唔到碼亦當異常。
+pub fn cover_pixels_suspicious(data: &[u8]) -> bool {
+    let img = match image::load_from_memory(data) {
+        Ok(img) => img.to_rgb8(),
+        Err(_) => return true,
+    };
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 {
+        return true;
+    }
+    let step = ((w as u64 * h as u64) / 4096).max(1) as usize;
+    let mut colours = std::collections::HashSet::new();
+    let mut n = 0u64;
+    let mut green = 0u64;
+    for (i, px) in img.pixels().enumerate() {
+        if i % step != 0 { continue; }
+        let [r, g, b] = px.0;
+        colours.insert(((r >> 4) as u16) << 8 | ((g >> 4) as u16) << 4 | (b >> 4) as u16);
+        if g > 90 && g > r.saturating_add(40) && g > b.saturating_add(40) {
+            green += 1;
+        }
+        n += 1;
+    }
+    n > 0 && green * 100 >= n * 75 && colours.len() <= 10
+}
+
+/// 已存封面檔像素係咪異常（綠塊爛縮圖）。讀唔到檔當異常。
+pub fn cover_file_pixels_suspicious(path: &Path) -> bool {
+    match std::fs::read(path) {
+        Ok(data) => cover_pixels_suspicious(&data),
+        Err(_) => true,
+    }
+}
+
+/// 縮圖檔名係咪舊版格式（-t512o…，v1.0.36 之前砌嘅，
+/// 可能係綠塊爛圖，要驗像素先可以繼續用）。
+pub fn is_old_cover_thumb_path(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    is_deduped_cover_path(path) && name.contains("-t512o") && !name.contains("-t512v2o")
+}
+
+/// 縮圖路徑推返原圖路徑（新舊格式都得），推唔到回 None。
+pub fn orig_path_for_thumb(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_string_lossy().to_string();
+    let pos = name.find("-t512")?;
+    let rest = &name[pos + 5..]; // "o{ext}.jpg" 或 "v2o{ext}.jpg"
+    let rest = rest.strip_prefix("v2").unwrap_or(rest);
+    let orig_ext = rest.strip_prefix('o')?.trim_end_matches(".jpg");
+    if orig_ext.is_empty() { return None; }
+    Some(path.with_file_name(format!("{}-orig.{}", &name[..pos], orig_ext)))
+}
+
+/// 原圖係咪 4 成分（CMYK/YCCK）JPEG：係嘅話縮圖唔可信，
+/// 要直接用原圖俾 WebView 解。
+pub fn orig_is_cmyk_jpeg(thumb_path: &Path) -> bool {
+    let Some(orig) = orig_path_for_thumb(thumb_path) else { return false };
+    let Ok(mut f) = std::fs::File::open(&orig) else { return false };
+    use std::io::Read;
+    let mut head = vec![0u8; 65536];
+    let n = f.read(&mut head).unwrap_or(0);
+    head.truncate(n);
+    jpeg_component_count(&head) == Some(4)
+}
+
 /// 封面快取上限（bytes）：縮圖 + 原圖一齊計，超過就清最舊。
 pub const COVER_CACHE_CAP_BYTES: u64 = 200 * 1024 * 1024;
 /// 縮圖最長邊：清單 42px、專輯組 200px、清單頁 172px，512
@@ -445,6 +550,11 @@ fn make_cover_thumb(data: &[u8]) -> Option<Vec<u8>> {
     if w <= COVER_THUMB_MAX && h <= COVER_THUMB_MAX {
         return None; // 本身已經夠細，唔使再壓，呼叫方直接用原圖檔
     }
+    // CMYK/YCCK JPEG 經 image crate 解碼會變綠塊，唔砌縮圖，
+    // 呼叫方用原圖（WebView 解得啱）。
+    if jpeg_component_count(data) == Some(4) {
+        return None;
+    }
     let img = image::load_from_memory(data).ok()?;
     let thumb = img.thumbnail(COVER_THUMB_MAX, COVER_THUMB_MAX);
     let mut buf = std::io::Cursor::new(Vec::new());
@@ -452,13 +562,19 @@ fn make_cover_thumb(data: &[u8]) -> Option<Vec<u8>> {
         .to_rgb8()
         .write_to(&mut buf, image::ImageFormat::Jpeg)
         .ok()?;
-    Some(buf.into_inner())
+    let out = buf.into_inner();
+    // 砌出嚟係綠塊色塊就唔好用，退返原圖；原圖本身都係
+    // 咁嘅話一樣退原圖，等前端資料夾封面補救。
+    if cover_pixels_suspicious(&out) {
+        return None;
+    }
+    Some(out)
 }
 
 /// 內嵌封面入快取（v1.0.22 效能 3）：以封面內容雜湊去重，
 /// 同一專輯十首歌同一張封面只存一份原圖 + 一份 512 縮圖，
 /// 唔再逐首存原圖。回傳縮圖路徑俾清單 / 專輯組 / 底部欄用；
-/// 全屏大封面由前端按檔名推返原圖路徑（-t512o{原副檔名} →
+/// 全屏大封面由前端按檔名推返原圖路徑（-t512v2o{原副檔名} →
 /// -orig.{原副檔名}），質素不變。縮圖整唔到就回傳原圖路徑。
 fn write_embedded_cover(_song_path: &Path, data: &[u8], mime: &str) -> Option<String> {
     let ext = image_ext_of(data, mime);
@@ -474,11 +590,20 @@ fn write_embedded_cover(_song_path: &Path, data: &[u8], mime: &str) -> Option<St
     }
     // v1.0.24 大檢查：縮圖已喺快取就直接用，唔好每首重掃都
     // 重新解碼 / resize / encode 同一張專輯封面。
-    let thumb_name = format!("c{content:016x}-t512o{ext}.jpg");
+    // v1.0.36：檔名加 v2 版本，舊版可能砌錯嘅綠塊縮圖唔再
+    // 被內容雜湊命中重用（清空音樂庫唔清縮圖快取，重加同一
+    // 首歌舊版會攞返同一張爛縮圖，永遠唔識好）。重用前亦
+    // 要驗證檔案完整 + 像素唔係綠塊，爛咗刪走重新砌。
+    let thumb_name = format!("c{content:016x}-t512v2o{ext}.jpg");
     let thumb_path = dir.join(&thumb_name);
     if std::fs::metadata(&thumb_path).map(|m| m.len() > 0).unwrap_or(false) {
-        touch_if_old(&thumb_path);
-        return Some(thumb_path.to_string_lossy().to_string());
+        if validate_cover_file(&thumb_path).is_ok()
+            && !cover_file_pixels_suspicious(&thumb_path)
+        {
+            touch_if_old(&thumb_path);
+            return Some(thumb_path.to_string_lossy().to_string());
+        }
+        let _ = std::fs::remove_file(&thumb_path);
     }
     let orig = write_cache_file(&dir, &format!("c{content:016x}-orig.{ext}"), data)?;
     if let Some(thumb_data) = make_cover_thumb(data) {
@@ -529,8 +654,10 @@ fn prune_cover_cache_in(
         .iter()
         .filter_map(|r| {
             let rn = Path::new(r).file_name()?.to_string_lossy().to_string();
-            let pos = rn.find("-t512o")?;
-            let orig_ext = rn[pos + 6..].trim_end_matches(".jpg");
+            let pos = rn.find("-t512")?;
+            let rest = &rn[pos + 5..];
+            let rest = rest.strip_prefix("v2").unwrap_or(rest);
+            let orig_ext = rest.strip_prefix('o')?.trim_end_matches(".jpg");
             Some(format!("{}-orig.{}", &rn[..pos], orig_ext))
         })
         .collect();
@@ -614,7 +741,7 @@ pub fn scan_folder(root: &Path, max_depth: usize) -> ScanResult {
         }
         let ext = ext_of(path);
         if AUDIO_EXTS.contains(&ext.as_str()) {
-            tracks.push(read_track_meta(path));
+            tracks.extend(read_track_metas(path));
         } else if IMAGE_EXTS.contains(&ext.as_str()) {
             images.push(folder_image(path));
         } else if LYRIC_EXTS.contains(&ext.as_str()) {
@@ -623,7 +750,7 @@ pub fn scan_folder(root: &Path, max_depth: usize) -> ScanResult {
     }
     tracks.sort_by(|a, b| a.path.cmp(&b.path));
     for tr in tracks.iter_mut() {
-        if tr.lyrics_text.is_none() {
+        if tr.lyrics_text.is_none() && tr.cue_track_no.is_none() {
             tr.lyrics_text = lyric_text_for(Path::new(&tr.path));
         }
     }
@@ -632,6 +759,208 @@ pub fn scan_folder(root: &Path, max_depth: usize) -> ScanResult {
         images,
         lyrics,
         folders_scanned: folders,
+    }
+}
+
+
+/// ---------- .cue 分曲（v1.0.36） ----------
+/// 一個音訊檔配同資料夾 .cue：按 TRACK 拆做虛擬分曲，唔切檔、
+/// 唔複製。虛擬 path =「原檔路徑#cue:曲號」，DB 主鍵、播放清單、
+/// 歌詞快取／偏移全部逐分曲分開；真檔案路徑由前端剝走後綴還原。
+#[derive(Debug, Clone, PartialEq)]
+pub struct CueTrack {
+    pub no: u32,
+    pub title: Option<String>,
+    pub performer: Option<String>,
+    pub start_secs: f64,
+    pub pregap_secs: Option<f64>,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct CueFile {
+    pub file: String,
+    pub album_title: Option<String>,
+    pub album_performer: Option<String>,
+    pub tracks: Vec<CueTrack>,
+}
+fn cue_unquote(v: &str) -> String {
+    let v = v.trim();
+    if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') {
+        v[1..v.len() - 1].trim().to_string()
+    } else {
+        v.to_string()
+    }
+}
+fn cue_time(v: &str) -> Option<f64> {
+    // mm:ss:ff（ff = 1/75 秒）；亦接受 mm:ss.xx
+    let parts: Vec<&str> = v.trim().split(':').collect();
+    if parts.len() == 3 {
+        let m: f64 = parts[0].parse().ok()?;
+        let sec: f64 = parts[1].parse().ok()?;
+        let f: f64 = parts[2].parse().ok()?;
+        Some(m * 60.0 + sec + f / 75.0)
+    } else if parts.len() == 2 {
+        let m: f64 = parts[0].parse().ok()?;
+        let sec: f64 = parts[1].parse().ok()?;
+        Some(m * 60.0 + sec)
+    } else {
+        None
+    }
+}
+pub fn parse_cue(text: &str) -> Vec<CueFile> {
+    let mut files: Vec<CueFile> = Vec::new();
+    let mut album_title: Option<String> = None;
+    let mut album_performer: Option<String> = None;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() { continue; }
+        let mut split = line.splitn(2, char::is_whitespace);
+        let cmd = split.next().unwrap_or("").to_ascii_uppercase();
+        let rest = split.next().unwrap_or("").trim();
+        match cmd.as_str() {
+            "FILE" => {
+                // FILE "name.flac" WAVE / FILE name.flac WAVE
+                let name = if rest.starts_with('"') {
+                    rest[1..].split('"').next().unwrap_or("").to_string()
+                } else {
+                    rest.split_whitespace().next().unwrap_or("").to_string()
+                };
+                files.push(CueFile {
+                    file: name,
+                    album_title: album_title.clone(),
+                    album_performer: album_performer.clone(),
+                    tracks: Vec::new(),
+                });
+            }
+            "TRACK" => {
+                if let Some(f) = files.last_mut() {
+                    let no: u32 = rest.split_whitespace().next().and_then(|n| n.parse().ok())
+                        .unwrap_or((f.tracks.len() + 1) as u32);
+                    f.tracks.push(CueTrack { no, title: None, performer: None, start_secs: 0.0, pregap_secs: None });
+                }
+            }
+            "TITLE" => {
+                let v = cue_unquote(rest);
+                if let Some(t) = files.last_mut().and_then(|f| f.tracks.last_mut()) {
+                    t.title = Some(v);
+                } else if let Some(f) = files.last_mut() {
+                    f.album_title = Some(v.clone());
+                    album_title = Some(v);
+                } else {
+                    album_title = Some(v);
+                }
+            }
+            "PERFORMER" => {
+                let v = cue_unquote(rest);
+                if let Some(t) = files.last_mut().and_then(|f| f.tracks.last_mut()) {
+                    t.performer = Some(v);
+                } else if let Some(f) = files.last_mut() {
+                    f.album_performer = Some(v.clone());
+                    album_performer = Some(v);
+                } else {
+                    album_performer = Some(v);
+                }
+            }
+            "INDEX" => {
+                let mut it = rest.split_whitespace();
+                let idx: u32 = it.next().and_then(|n| n.parse().ok()).unwrap_or(1);
+                if let (Some(t), Some(secs)) = (
+                    files.last_mut().and_then(|f| f.tracks.last_mut()),
+                    it.next().and_then(cue_time),
+                ) {
+                    if idx == 0 { t.pregap_secs = Some(secs); }
+                    else if idx == 1 { t.start_secs = secs; }
+                }
+            }
+            _ => {}
+        }
+    }
+    files.retain(|f| !f.file.is_empty() && !f.tracks.is_empty());
+    files
+}
+/// 由原檔 meta + cue 展開虛擬分曲。時長 = 下一首 INDEX 00（pregap
+/// 起點）或 INDEX 01 減自己開始；最後一首去到檔案結尾。
+pub fn expand_cue_tracks(base: &TrackMeta, cue: &CueFile) -> Vec<TrackMeta> {
+    let total = base.duration_secs.unwrap_or(0.0);
+    let mut out = Vec::new();
+    for (i, t) in cue.tracks.iter().enumerate() {
+        let start = t.start_secs.max(0.0);
+        if total > 0.0 && start >= total { continue; }
+        let end = cue.tracks.get(i + 1)
+            .map(|n| n.pregap_secs.unwrap_or(n.start_secs))
+            .filter(|e| *e > start)
+            .or(if total > start { Some(total) } else { None });
+        let mut m = base.clone();
+        m.path = format!("{}#cue:{}", base.path, t.no);
+        m.title = t.title.clone().or_else(|| Some(format!("Track {:02}", t.no)));
+        m.artist = t.performer.clone()
+            .or_else(|| cue.album_performer.clone())
+            .or_else(|| base.artist.clone());
+        m.album = cue.album_title.clone().or_else(|| base.album.clone());
+        m.duration_secs = end.map(|e| (e - start).max(0.0));
+        m.cue_start_secs = Some(start);
+        m.cue_end_secs = end;
+        m.cue_track_no = Some(t.no);
+        m.lyrics_text = None; // 同名 .lrc 係成個檔嘅，唔套落分曲
+        out.push(m);
+    }
+    out
+}
+/// 搵同資料夾入面引用呢個音訊檔嘅 .cue（檔名對得上，或者同 stem）。
+pub fn cue_for_audio(audio: &Path) -> Option<CueFile> {
+    let dir = audio.parent()?;
+    let audio_name = audio.file_name()?.to_string_lossy().to_lowercase();
+    let stem = audio.file_stem()?.to_string_lossy().to_lowercase();
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.filter_map(|e| e.ok()) {
+            let p = e.path();
+            if ext_of(&p) == "cue" { candidates.push(p); }
+        }
+    }
+    candidates.sort();
+    // 同 stem 嘅 cue 優先
+    candidates.sort_by_key(|p| {
+        if p.file_stem().map(|s| s.to_string_lossy().to_lowercase()) == Some(stem.clone()) { 0 } else { 1 }
+    });
+    for cand in candidates {
+        let Ok(text) = crate::lyrics::read_text_file(&cand) else { continue };
+        for f in parse_cue(&text) {
+            let ref_name = Path::new(&f.file).file_name()
+                .map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if ref_name == audio_name { return Some(f); }
+        }
+    }
+    None
+}
+/// 讀一個音訊檔：有 cue 就展開分曲，冇就一首。
+pub fn read_track_metas(path: &Path) -> Vec<TrackMeta> {
+    let base = read_track_meta(path);
+    if let Some(cue) = cue_for_audio(path) {
+        let expanded = expand_cue_tracks(&base, &cue);
+        if expanded.len() > 1 { return expanded; }
+    }
+    vec![base]
+}
+/// 直接讀 .cue 檔：引用嘅音訊檔喺同資料夾就展開（拖放 .cue 用）。
+pub fn read_cue_metas(cue_path: &Path) -> Vec<TrackMeta> {
+    let Ok(text) = crate::lyrics::read_text_file(cue_path) else { return Vec::new() };
+    let dir = cue_path.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+    let mut out = Vec::new();
+    for f in parse_cue(&text) {
+        let audio = dir.join(Path::new(&f.file).file_name().unwrap_or_default());
+        if audio.is_file() && is_audio_path(&audio) {
+            let base = read_track_meta(&audio);
+            out.extend(expand_cue_tracks(&base, &f));
+        }
+    }
+    out
+}
+pub fn is_cue_path(p: &Path) -> bool { ext_of(p) == "cue" }
+/// 虛擬分曲 path 剝走 #cue:N 後綴還原真檔案路徑。
+pub fn real_path_of(path: &str) -> &str {
+    match path.rfind("#cue:") {
+        Some(i) if path[i + 5..].chars().all(|c| c.is_ascii_digit()) && i + 5 < path.len() => &path[..i],
+        _ => path,
     }
 }
 
@@ -650,6 +979,25 @@ pub fn parent_folder(p: &str) -> String {
 mod tests {
     use super::*;
     use std::io::Write;
+
+
+    #[test]
+    fn cue_parse_and_expand_two_tracks_with_pregap() {
+        let cue = parse_cue("PERFORMER \"Album Artist\"\nTITLE \"Album\"\nFILE \"album.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"First\"\n    PERFORMER \"A\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Second (Instrumental)\"\n    INDEX 00 03:28:00\n    INDEX 01 03:30:00\n");
+        assert_eq!(cue.len(), 1);
+        assert_eq!(cue[0].tracks.len(), 2);
+        let mut base = read_track_meta(std::path::Path::new("album.flac"));
+        base.path = "C:\\Music\\album.flac".to_string();
+        base.duration_secs = Some(600.0);
+        let out = expand_cue_tracks(&base, &cue[0]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].path, "C:\\Music\\album.flac#cue:1");
+        assert_eq!(out[0].duration_secs, Some(208.0)); // pregap 起點做邊界
+        assert_eq!(out[1].cue_start_secs, Some(210.0));
+        assert_eq!(out[1].duration_secs, Some(390.0));
+        assert_eq!(out[1].artist.as_deref(), Some("Album Artist"));
+        assert_eq!(real_path_of(&out[1].path), "C:\\Music\\album.flac");
+    }
 
     #[test]
     fn scan_folder_returns_tracks_images_and_lyrics_without_crashing_on_bad_flac() {
@@ -827,11 +1175,11 @@ mod tests {
         let a = write_embedded_cover(Path::new("D:\\Music\\A\\1.flac"), &png, "image/png").unwrap();
         let b = write_embedded_cover(Path::new("D:\\Music\\A\\2.flac"), &png, "image/png").unwrap();
         assert_eq!(a, b, "同一封面內容應該去重到同一縮圖");
-        assert!(a.contains("-t512opng.jpg"), "{a}");
+        assert!(a.contains("-t512v2opng.jpg"), "{a}");
         let info = validate_cover_file(Path::new(&a)).unwrap();
         assert_eq!((info.width, info.height), (512, 512));
         // 原圖推得返、尺寸不變（全屏質素）。
-        let orig = a.replace("-t512opng.jpg", "-orig.png");
+        let orig = a.replace("-t512v2opng.jpg", "-orig.png");
         let oinfo = validate_cover_file(Path::new(&orig)).unwrap();
         assert_eq!((oinfo.width, oinfo.height), (1024, 1024));
         assert!(is_deduped_cover_path(Path::new(&a)));
@@ -857,6 +1205,94 @@ mod tests {
         assert!(!dir.join("c0123456789abcdef-orig.png").is_file());
         assert!(!dir.join("old-format.jpg").is_file());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn encode_png(img: image::RgbImage) -> Vec<u8> {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut buf, image::ImageFormat::Png)
+            .unwrap();
+        buf.into_inner()
+    }
+
+    #[test]
+    fn green_block_pixels_are_suspicious_but_real_cover_is_not() {
+        // 上下兩塊綠（解碼失敗縮圖嘅樣）要捉到。
+        let mut img = image::RgbImage::new(256, 256);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            let _ = x;
+            *px = if y < 128 { image::Rgb([0, 110, 0]) } else { image::Rgb([90, 255, 90]) };
+        }
+        assert!(cover_pixels_suspicious(&encode_png(img)));
+        // 綠色主題但有層次/文字嘅真封面唔可以誤殺。
+        let mut img = image::RgbImage::new(256, 256);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            *px = image::Rgb([
+                (x % 200) as u8,
+                (120 + (y % 120)) as u8,
+                ((x + y) % 180) as u8,
+            ]);
+        }
+        assert!(!cover_pixels_suspicious(&encode_png(img)));
+    }
+
+    #[test]
+    fn jpeg_component_count_reads_sof() {
+        // 砌最小 JPEG 頭：SOI + APP0 + SOF0（4 成分 = CMYK）。
+        let mut jpg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
+        jpg.extend_from_slice(&[0u8; 14]);
+        jpg.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x14, 0x08, 0x02, 0x00, 0x02, 0x00, 0x04]);
+        jpg.extend_from_slice(&[0u8; 12]);
+        assert_eq!(jpeg_component_count(&jpg), Some(4));
+        let mut jpg3 = jpg.clone();
+        let n = jpg3.len();
+        jpg3[n - 13] = 3;
+        assert_eq!(jpeg_component_count(&jpg3), Some(3));
+        assert_eq!(jpeg_component_count(b"not a jpeg"), None);
+    }
+
+    #[test]
+    fn broken_cached_thumb_is_regenerated_not_reused() {
+        // 正常封面砌縮圖後，人手將快取縮圖換成綠塊爛圖，
+        // 再寫一次應該重新砌，唔可以攞返爛圖（清空重加場景）。
+        let mut img = image::RgbImage::new(1024, 1024);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            *px = image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8]);
+        }
+        let png = encode_png(img);
+        let a = write_embedded_cover(Path::new("D:\\Music\\B\\1.flac"), &png, "image/png").unwrap();
+        let mut green = image::RgbImage::new(512, 512);
+        for (_, y, px) in green.enumerate_pixels_mut() {
+            *px = if y < 256 { image::Rgb([0, 110, 0]) } else { image::Rgb([90, 255, 90]) };
+        }
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(green)
+            .write_to(&mut buf, image::ImageFormat::Jpeg)
+            .unwrap();
+        std::fs::write(&a, buf.into_inner()).unwrap();
+        assert!(cover_file_pixels_suspicious(Path::new(&a)));
+        let b = write_embedded_cover(Path::new("D:\\Music\\B\\1.flac"), &png, "image/png").unwrap();
+        assert_eq!(a, b);
+        assert!(!cover_file_pixels_suspicious(Path::new(&b)), "爛縮圖應該俾重新砌嘅正常縮圖取代");
+        let orig = b.replace("-t512v2opng.jpg", "-orig.png");
+        let _ = std::fs::remove_file(&b);
+        let _ = std::fs::remove_file(&orig);
+    }
+
+    #[test]
+    fn old_thumb_path_detection_and_orig_derivation() {
+        let old = Path::new("C:\\thumbs\\c0123456789abcdef-t512ojpg.jpg");
+        assert!(is_old_cover_thumb_path(old));
+        assert_eq!(
+            orig_path_for_thumb(old).unwrap().file_name().unwrap().to_string_lossy(),
+            "c0123456789abcdef-orig.jpg"
+        );
+        let new = Path::new("C:\\thumbs\\c0123456789abcdef-t512v2opng.jpg");
+        assert!(!is_old_cover_thumb_path(new));
+        assert_eq!(
+            orig_path_for_thumb(new).unwrap().file_name().unwrap().to_string_lossy(),
+            "c0123456789abcdef-orig.png"
+        );
     }
 
     #[test]

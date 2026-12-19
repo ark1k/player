@@ -1196,6 +1196,11 @@ pub fn upload_cover_jpeg(base64: &str) -> Result<CoverUpload, String> {
 /// 中心裁正方形 + 縮至 512×512 + JPEG：Discord 外部圖片要求
 /// 尺寸合規，非正方形封面有機會俾佢丟棄，統一正方形最穩。
 fn cover_to_square_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    // CMYK/YCCK JPEG 經 image crate 解碼會變綠塊，寧願唔上載
+    // 封面（Discord 用預設圖），都唔好送一張綠塊圖出去。
+    if crate::library::jpeg_component_count(bytes) == Some(4) {
+        return Err("封面係 CMYK 色彩空間，跳過上載以免顏色錯誤".into());
+    }
     let img = image::load_from_memory(bytes).map_err(|e| format!("封面圖解碼失敗：{}", e))?;
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
