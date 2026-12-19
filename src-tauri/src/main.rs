@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{cover_file_pixels_suspicious, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas, read_track_meta, read_track_metas, real_path_of, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{cover_file_pixels_suspicious, cue_folder_index, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas, read_track_meta, read_track_metas, real_path_of, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -161,7 +161,48 @@ fn scan_folder_cmd(
 
 #[tauri::command]
 fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> {
-    state.store.load_tracks()
+    // CUE 舊庫遷移（v1.0.37）：更新前已入庫嘅整檔一首，開機/重新整理
+    // 載入音樂庫嗰陣自動檢查同資料夾 .cue，拆做分曲入庫，唔使用戶
+    // 清空再加、唔靠自動掃描開關。只處理已喺庫入面嘅歌，唔會加新歌；
+    // 已移除嘅分曲經 excluded_paths 把關唔復活。資料夾索引逐 folder
+    // 共用一次，冇 cue 嘅資料夾只係列一次目錄。
+    let tracks = state.store.load_tracks()?;
+    let mut indexes: std::collections::HashMap<String, library::CueFolderIndex> = std::collections::HashMap::new();
+    let mut migrated = false;
+    for t in &tracks {
+        if t.cue_track_no.is_some() { continue; }
+        let audio = PathBuf::from(&t.path);
+        let Some(dir) = audio.parent() else { continue };
+        let key = dir.to_string_lossy().to_lowercase();
+        let index = indexes.entry(key).or_insert_with(|| cue_folder_index(dir));
+        if index.is_empty() { continue; }
+        let Some(cue) = index.match_audio(&audio) else { continue };
+        if cue.tracks.len() < 2 { continue; }
+        let base = TrackMeta {
+            path: t.path.clone(), folder: t.folder.clone(),
+            file_name: audio.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+            title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(),
+            duration_secs: t.duration_secs, sample_rate_hz: t.sample_rate_hz,
+            bit_depth: t.bit_depth, bitrate_kbps: t.bitrate_kbps,
+            has_embedded_cover: t.cover_path.is_some(), cover_path: t.cover_path.clone(),
+            cover_diag: None, lyrics_text: None,
+            cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
+        };
+        let expanded = expand_cue_tracks(&base, &cue);
+        if expanded.len() < 2 { continue; }
+        let stored: Vec<StoredTrack> = expanded.iter().map(|m| {
+            let mut st = stored_from_meta(m);
+            st.added_at = t.added_at;
+            st.pinned_cover = t.pinned_cover.clone();
+            st
+        }).collect();
+        let split_paths: Vec<String> = stored.iter().map(|x| x.path.clone()).collect();
+        if state.store.upsert_tracks(&stored, false).is_ok() {
+            let _ = state.store.expand_playlist_track(&t.path, &split_paths);
+            migrated = true;
+        }
+    }
+    if migrated { state.store.load_tracks() } else { Ok(tracks) }
 }
 
 #[tauri::command]

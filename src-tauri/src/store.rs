@@ -239,6 +239,60 @@ impl Store {
         conn.commit().map_err(|e| e.to_string())
     }
 
+    /// CUE 遷移：播放清單入面舊整檔參照展開做全部分曲（原位插入，
+    /// 之後嘅歌順延）；已經喺清單入面嘅分曲唔重複加。
+    pub fn expand_playlist_track(&self, whole: &str, splits: &[String]) -> Result<(), String> {
+        if splits.is_empty() { return Ok(()); }
+        let mut conn_guard = self.conn.lock().map_err(|e| e.to_string())?;
+        let conn = conn_guard.transaction().map_err(|e| e.to_string())?;
+        let rows: Vec<(String, i64)> = {
+            let mut stmt = conn.prepare(
+                "SELECT playlist_id, position FROM playlist_tracks WHERE track_path COLLATE NOCASE=?1 ORDER BY playlist_id, position DESC",
+            ).map_err(|e| e.to_string())?;
+            let r = stmt.query_map(params![whole], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+                .map_err(|e| e.to_string())?;
+            r.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+        };
+        for (pid, pos) in rows {
+            let existing: std::collections::HashSet<String> = {
+                let mut stmt = conn.prepare("SELECT track_path FROM playlist_tracks WHERE playlist_id=?1")
+                    .map_err(|e| e.to_string())?;
+                let r = stmt.query_map(params![pid], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?;
+                r.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+                    .into_iter().map(|x| x.to_lowercase()).collect()
+            };
+            let add: Vec<&String> = splits.iter().filter(|x| !existing.contains(&x.to_lowercase())).collect();
+            if add.is_empty() {
+                conn.execute("DELETE FROM playlist_tracks WHERE playlist_id=?1 AND position=?2", params![pid, pos])
+                    .map_err(|e| e.to_string())?;
+                conn.execute("UPDATE playlist_tracks SET position=position-1 WHERE playlist_id=?1 AND position>?2", params![pid, pos])
+                    .map_err(|e| e.to_string())?;
+                continue;
+            }
+            let delta = (add.len() as i64) - 1;
+            if delta > 0 {
+                // 由尾開始順延，避免主鍵撞位
+                let tail: Vec<i64> = {
+                    let mut stmt = conn.prepare("SELECT position FROM playlist_tracks WHERE playlist_id=?1 AND position>?2 ORDER BY position DESC")
+                        .map_err(|e| e.to_string())?;
+                    let r = stmt.query_map(params![pid, pos], |row| row.get::<_, i64>(0)).map_err(|e| e.to_string())?;
+                    r.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+                };
+                for tp in tail {
+                    conn.execute("UPDATE playlist_tracks SET position=?1 WHERE playlist_id=?2 AND position=?3",
+                        params![tp + delta, pid, tp]).map_err(|e| e.to_string())?;
+                }
+            }
+            conn.execute("UPDATE playlist_tracks SET track_path=?1 WHERE playlist_id=?2 AND position=?3",
+                params![add[0], pid, pos]).map_err(|e| e.to_string())?;
+            for (i, sp) in add.iter().enumerate().skip(1) {
+                conn.execute("INSERT INTO playlist_tracks (playlist_id,position,track_path) VALUES (?1,?2,?3)",
+                    params![pid, pos + i as i64, sp]).map_err(|e| e.to_string())?;
+            }
+        }
+        conn.commit().map_err(|e| e.to_string())
+    }
+
     pub fn load_tracks(&self) -> Result<Vec<StoredTrack>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn

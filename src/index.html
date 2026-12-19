@@ -854,7 +854,7 @@
          疊喺內容右邊緣入面，唔預留黑色槽位。 */
       .mp-scrollbar{position:fixed;z-index:45;width:14px;touch-action:none;user-select:none;-webkit-user-select:none;opacity:0;pointer-events:none;transition:opacity calc(.25s/var(--anim-f,1)) ease}
       .mp-scrollbar.show{opacity:1;pointer-events:auto}
-      .mp-scrollbar-thumb{position:absolute;top:0;right:2px;width:6px;will-change:transform;border-radius:99px;background:rgba(255,255,255,.55);cursor:pointer;transition:width calc(.2s/var(--anim-f,1)) ease,background-color calc(.2s/var(--anim-f,1)) ease;touch-action:none}
+      .mp-scrollbar-thumb{position:absolute;top:0;right:2px;width:6px;will-change:transform;border-radius:99px;background:rgba(255,255,255,.55);cursor:pointer;transition:width calc(.2s/var(--anim-f,1)) ease;touch-action:none}
       .mp-scrollbar:hover .mp-scrollbar-thumb,.mp-scrollbar.dragging .mp-scrollbar-thumb{width:10px;background:rgba(255,255,255,.9)}
       body.light .mp-scrollbar-thumb{background:rgba(36,27,58,.5)}
       body.light .mp-scrollbar:hover .mp-scrollbar-thumb,body.light .mp-scrollbar.dragging .mp-scrollbar-thumb{background:rgba(36,27,58,.85)}
@@ -1910,7 +1910,8 @@
       body.ui-v3 .np-top{align-items:flex-end;padding-bottom:0}
       body.ui-v3 .np-seg{align-self:flex-end;margin-bottom:-1px;position:relative;z-index:2}
       body.ui-v3 .np-top #btnCollapse{margin-bottom:6px}
-      body.ui-v3 .mp-scrollbar-thumb{background:linear-gradient(#f2f6fb,#aebfd4);border:1px solid #7d95b2}
+      body.ui-v3 .mp-scrollbar-thumb{background-color:#c3d2e4;background-image:linear-gradient(#f2f6fb,#aebfd4);border:1px solid #7d95b2}
+      body.ui-v3 .mp-scrollbar:hover .mp-scrollbar-thumb,body.ui-v3 .mp-scrollbar.dragging .mp-scrollbar-thumb{background-color:#dbe7f5;background-image:linear-gradient(#ffffff,#c2d4ea)}
     </style>
   </head>
   <body>
@@ -2382,7 +2383,7 @@
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">加入播放清單</div><div class="set-row-desc">在全屏播放頁的「接下來播放」清單中，點擊歌曲旁的 + 按鈕會開啟清單選擇面板，可搜尋清單、即時建立新清單，點按清單即可加入或移除，綠色剔號代表歌曲已在該清單內。播放清單的封面會自動以清單內歌曲的封面拼圖，亦可在清單頁面點擊封面自訂圖片，並可改名。</div></div></div>
               <div class="set-subhead">歌詞</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞來源與操作</div><div class="set-row-desc">歌詞可自動在線搜尋（LRCLIB、lrc.cx、lyrics.ovh），亦會自動配對同資料夾的同名 .lrc 檔案。在全屏播放頁的歌詞分頁，將滑鼠移到右側即可顯示搜尋、載入、同步微調（每首歌各自記住偏移，±10 秒）與清除歌詞的按鈕。在線歌詞預設會存入本機資料庫快取（「設定 → 歌詞 → 快取在線歌詞」，每首數 KB），下次即時顯示、斷網亦可查看，本地歌詞檔案仍然優先，並可在同一頁查看快取大小與清除；關閉該開關後在線歌詞不儲存。</div></div></div>
-              <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分多步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋，因資料庫多以乾淨歌名登記；歌名後面以空格接翻唱者名稱或 Ver 標記（例如「月に叢雲花に風 森羅万象Ver」）、或翻唱者名稱直接黐住歌名（例如「Help me, ERINNNNNN!!森羅万象Ver」），亦會剝走後綴再搜尋（只在完整歌名找不到時才行此後備步驟，原本已找到正確歌詞的歌曲不受影響）；仍找不到而歌名含有假名時，會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）；歌手名稱含有假名時，亦會將第一位歌手的假名轉為羅馬拼音，配合歌名再搜尋（歌手名稱全為漢字時讀音無法可靠推斷，不會轉寫）。淨歌名、清潔歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。各步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步、歌曲長度是否接近及同步歌詞覆蓋是否完整；只找到純文字歌詞、或同步歌詞版本明顯不符（長度差太遠或覆蓋太短）時不會即時採用，會先留作後備並繼續搜尋同步版本，全部找不到更好版本才用回後備。LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備；查詢會先清潔歌名與歌手，並核對歌名、歌手、語言與歌曲長度是否相符，語言不符的歌詞不會採用），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞基本上整首都是拉丁字母轉寫（羅馬拼音／拼音），或整首都是英文、與原曲語言不符，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；只是部分拼音、夾雜原文、含英文段落、或只有幾句人聲的歌詞會照常接受，英文歌曲的拉丁字母歌詞亦不受影響。若標籤全為拉丁字母、無法判斷原曲語言，而搜尋到的歌詞基本上整首都是羅馬拼音轉寫，會先留作最後後備並繼續搜尋原文歌詞，找到原文版便優先採用，真的找不到才用回拼音版；英文歌詞不會被誤認為拼音轉寫。若搜尋到的歌詞基本上整首都是與歌曲語言不符的其他文字（例如日文歌曲出現泰米爾文歌詞），亦不會採用，會繼續嘗試下一個來源；夾雜原文或只有幾句的歌詞照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
+              <div class="set-row"><div class="set-row-text"><div class="set-row-title">在線搜尋歌詞的原理</div><div class="set-row-desc">播放器會分多步向 LRCLIB 搜尋附同步時間的歌詞：第一步以歌名與歌手一齊搜尋；歌手標籤同時寫有兩種名稱寫法（例如原文名與拼音名以斜線分隔）而完整查詢找不到時，會逐個名稱再搜尋；找不到時第二步只以歌名搜尋（例如翻唱歌曲的歌手標籤與原作者不同）；其後會以剝走括號內容（例如 (feat. …)、[48-24]、(EP)）的歌名再搜尋，因資料庫多以乾淨歌名登記；歌名後面以空格接翻唱者名稱或 Ver 標記（例如「月に叢雲花に風 森羅万象Ver」）、或翻唱者名稱直接黐住歌名（例如「Help me, ERINNNNNN!!森羅万象Ver」），亦會剝走後綴再搜尋（只在完整歌名找不到時才行此後備步驟，原本已找到正確歌詞的歌曲不受影響）；仍找不到而歌名含有假名時，會將假名轉為羅馬拼音再搜尋（部分日文歌在資料庫中只以拼音登記）；歌手名稱含有假名時，亦會將第一位歌手的假名轉為羅馬拼音，配合歌名再搜尋（歌手名稱全為漢字時讀音無法可靠推斷，不會轉寫）。淨歌名、清潔歌名與羅馬拼音步驟只接受歌曲長度與本曲相差約 5 秒內的結果，以免載入同名其他歌曲的歌詞。各步都會按偵測到的原曲語言揀選結果（日文歌優先日文歌詞、中文歌優先中文歌詞、英文歌優先英文歌詞），同時參考歌詞是否同步、歌曲長度是否接近及同步歌詞覆蓋是否完整；只找到純文字歌詞、或同步歌詞版本明顯不符（長度差太遠或覆蓋太短）時不會即時採用，會先留作後備並繼續搜尋同步版本，全部找不到更好版本才用回後備。LRCLIB 找不到時，會改向 lrc.cx 公開接口搜尋（來源主要為酷狗等聚合接口，中文與日文歌曲覆蓋較廣；該接口可能回應較慢或不完全準確，因此只作後備；查詢會先清潔歌名與歌手，並核對歌名、歌手、語言與歌曲長度是否相符，語言不符的歌詞不會採用），仍找不到才改向 lyrics.ovh 搜尋純文字歌詞。若歌曲本身是日文、中文或韓文（歌名、歌手或專輯含假名、漢字或諺文），而搜尋到的歌詞基本上整首都是拉丁字母轉寫（羅馬拼音／拼音），或整首都是英文、與原曲語言不符，則不會採用，會繼續嘗試下一個來源，全部如此便當作找不到；只是部分拼音、夾雜原文、含英文段落、或只有幾句人聲的歌詞會照常接受，英文歌曲的拉丁字母歌詞亦不受影響。若標籤全為拉丁字母、無法判斷原曲語言，而搜尋到的歌詞基本上整首都是羅馬拼音轉寫，會先留作最後後備並繼續搜尋原文歌詞，找到原文版便優先採用，真的找不到才用回拼音版；英文歌詞不會被誤認為拼音轉寫。若搜尋到的歌詞基本上整首都是與歌曲語言不符的其他文字（例如日文歌曲出現泰米爾文歌詞），亦不會採用，會繼續嘗試下一個來源；夾雜原文或只有幾句的歌詞照常接受。兩個來源都找不到時，可手動載入 .lrc／.txt 歌詞檔案，或將同名歌詞檔案與歌曲放在同一資料夾一併加入，播放器會自動配對。</div></div></div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-title">歌詞顯示</div><div class="set-row-desc">歌詞區的捲軸已隱藏，但仍可用滑鼠滾輪、觸控或自動置中捲動上下移動。未唱到的歌詞會比已唱過的更暗；每句歌詞亮起的一刻會輕輕閃爍白色光暈後回復正常，光暈的顏色與強度可在「設定 → 歌詞」調整，強度調至 0% 即完全關閉。點擊任何一句同步歌詞可跳至該句位置播放。同步歌詞播放時會跟隨目前唱到的一句自動捲動；歌詞頁右下角的圓形按鈕（滑鼠移至歌詞區時浮現，只在同步歌詞時顯示）可開關跟隨捲動，關閉後可自由捲動查看其他段落，不會被拉回目前句，高亮仍然更新。沒有同步時間戳的純文字歌詞不會自動捲動，可用滾輪或觸控自行捲動。中文歌曲的簡體歌詞會在顯示時轉為繁體，不論歌名或歌手標籤使用繁體或簡體；搜尋歌詞時不作繁簡轉換。快取與歌詞檔案保留原文。</div></div></div>
             </div>
             <!-- Diagnostics (v1.0.5: 由說明頁搬出嚟自成一頁) -->
@@ -2394,7 +2395,7 @@
             <div class="set-pane" id="pane-changelog">
               <div class="set-subhead">更新日誌</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.36</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>支援 CUE 分曲：音訊檔同資料夾有引用它的 .cue 檔時，會按分曲列出每首歌曲的歌名、歌手與時長，播放、進度、上一首／下一首、隨機與循環均以分曲為單位，播到分曲結尾自動切換下一分曲；歌詞逐分曲搜尋，同步時間由分曲開始計算。檔案本身不會被切開或複製。直接拖入 .cue 檔亦可加入。</li><li>「設定 → 播放」新增「略過 CUE 伴奏分曲」開關，預設關閉：開啟後自動切換時會略過歌名帶有伴奏或純音樂標記的 CUE 分曲，一般歌曲不受影響，直接點選該分曲仍可播放。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>按下「清空」或歌曲行右側的移除按鈕時，會先顯示確認彈窗，確認後才清空或移除歌曲，避免誤觸；歌曲檔案不會被刪除。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正拖放歌曲或資料夾到清單時，落點框與插入線有時會抖動閃爍的問題；拖到清單邊緣自動捲動亦改為按深入程度加速，落點判斷更穩定。</li><li>修正以滑鼠滾輪捲動歌曲清單時有時會抖動移位的問題：清單行與專輯分組的預估高度改為與實際高度一致，捲動時內容不再逐行脹縮；捲軸與面板框亦減少逐幀重繪。</li><li>修正歌曲清單捲軸滑塊有時會伸到清單面板上方、疊住工具列按鈕的問題：捲軸軌道現只在清單面板範圍內顯示，三個介面一致，拖動對位不變。</li><li>修正個別歌曲封面縮圖變成綠色色塊、清空音樂庫再重新加入亦不會回復的問題：舊縮圖會驗證像素顏色，異常時自動重新抽取內嵌封面；特定色彩空間的封面改為直接使用原圖顯示，不再經縮圖轉換。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.35</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>中文歌曲的簡體歌詞現會在顯示時轉為繁體，歌名或歌手標籤使用簡體時亦然；搜尋歌詞的方式不變，快取、歌詞檔案與編輯器仍保留原文。</li><li>調整視覺效果預設的組成，移除部分效果並加入其他效果，其餘預設照常保留及自動輪換。</li><li>「設定 → 效能」新增「視覺效果 60fps」開關，預設關閉：關閉時 ui_V3 視覺效果維持每秒約 30 幀上限，開啟後提高至每秒約 60 幀，流動較順滑但較耗用 GPU 與 CPU；即時生效並會記住選擇，「關閉 GPU 效果」開啟時視覺效果仍會停用。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分歌曲原本找得到歌詞、後來變成找不到的問題：以完整歌名與歌手查得、語言相符的純文字歌詞，不再因其他來源存在同名歌曲而被誤擋；同名不同歌曲的防錯把關維持不變。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.34</span><span class="cl-date">2026-12-17</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V3 正在播放頁右側播放清單會跟隨切歌更新目前歌曲標示與位置，隨機、循環與手動佇列次序改變時亦會同步。</li><li>修正所有滑桿的對位：音量、播放進度與設定中的滑桿，圓鈕中心、已填滿部分與軌道現正確對齊，拖動位置與數值一致；均衡器的直向滑桿亦回復正確方向與對位。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>ui_V3 側欄收起後，展開按鈕改為在音符標誌上方。</li><li>ui_V3 全屏播放頁的「視覺效果／封面／歌詞」分頁改為貼齊下方播放面板，分頁底邊與面板頂邊相連。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.33</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>視覺效果切換更順暢：預設資料只載入一次、切換過渡時間縮短、繪畫解像度與幀率調整至較省資源的水平，並避開負擔最重的預設；開啟全屏播放頁後會在空閒時預先載入效果程式，切到「視覺效果」分頁時不用等候。</li><li>程式開啟後的部分非必要整理工作改為在畫面顯示後、空閒時才進行，開啟初期操作較跟手。</li><li>ui_V3 標題列只保留程式名稱與視窗按鈕：側欄開關按鈕移至側欄頂部，上一頁／下一頁／重新整理／設定移至選單列右側搜尋框之前；ui_V1／ui_V2 按鈕位置不變。設定中 ui_V3 選項新增預覽圖。</li><li>視覺效果預設池剔走兩個效果預設，其餘預設保留；若個別預設畫面近乎全黑，會自動切換至下一個預設。</li><li>ui_V3 版面跟隨 Windows Media Player 擺位：選單列下新增「音樂庫／正在播放」分頁；側欄收起後只保留音符標誌與展開按鈕；正在播放頁右側常駐播放清單（跟隨接下來播放次序，顯示總時間），不再設「接下來播放」分頁；「下一個視覺效果」按鈕移至畫面下方，預設名稱以小字顯示於畫面左下；歌曲列表新增欄名列，封面縮圖照舊。</li><li>「設定 → 診斷」新增「啟動與視覺效果」一行，顯示啟動各階段時間、目前視覺效果預設、上次切換所需時間與繪畫幀率；覺得卡頓時可截圖該行協助判斷。</li></ul></div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.37</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分 CUE 分曲冇成功拆分、成個音訊檔當一首歌顯示的問題：更新前已加入音樂庫的整檔歌曲，開啟程式或重新整理時會自動檢查同一資料夾的 .cue 並拆成分曲，播放清單內的整檔參照亦會展開為分曲，不用清空音樂庫重新加入；.cue 檔案引用寫法較寬鬆亦可配對，包括檔案類型標記不同、引用檔名與實際音訊檔副檔名不同、.cue 與音訊檔同名但引用名稱不同等情況。</li><li>「略過 CUE 伴奏分曲」辨認更多伴奏標記寫法，自動切換、隨機佇列與手動佇列略過時一致生效；直接點選伴奏分曲仍可播放。「設定 → 診斷」新增「CUE 分曲診斷」一行，顯示開關狀態、分曲數目與最近略過的分曲。</li><li>歌手標籤同時寫有兩種名稱寫法時，歌詞搜尋會在完整查詢找不到後，逐個名稱再搜尋，候選只要與其中一個名稱對得上即可採用；原本已找到正確歌詞的歌曲不受影響。歌手標籤為未知時改以歌名搜尋並核對時長。</li><li>修正清單捲軸滑塊捲到接近底部時有時會超出軌道、跌出清單範圍消失的問題：滑塊位置現會夾在軌道範圍內，捲到底時滑塊底邊與軌道底邊對齊；滑塊高度按清單可見比例計算，最少 56px。滑鼠停在捲軸上變闊時，滑塊亦不再短暫變成中空透明，三個介面與「接下來播放」清單一致。</li><li>修正拖動歌曲排序有時完全冇反應的問題：拖動追蹤改為全視窗接收指標移動與放開事件，指標移出歌曲行外放手亦正確結束拖動，不再留下殘留狀態令之後的拖動失效；清單內亦阻止瀏覽器原生拖放搶走指標。三個介面一致，拖動疊層、邊緣自動捲動與放下動畫不變。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.36</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>支援 CUE 分曲：音訊檔同資料夾有引用它的 .cue 檔時，會按分曲列出每首歌曲的歌名、歌手與時長，播放、進度、上一首／下一首、隨機與循環均以分曲為單位，播到分曲結尾自動切換下一分曲；歌詞逐分曲搜尋，同步時間由分曲開始計算。檔案本身不會被切開或複製。直接拖入 .cue 檔亦可加入。</li><li>「設定 → 播放」新增「略過 CUE 伴奏分曲」開關，預設關閉：開啟後自動切換時會略過歌名帶有伴奏或純音樂標記的 CUE 分曲，一般歌曲不受影響，直接點選該分曲仍可播放。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>按下「清空」或歌曲行右側的移除按鈕時，會先顯示確認彈窗，確認後才清空或移除歌曲，避免誤觸；歌曲檔案不會被刪除。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正拖放歌曲或資料夾到清單時，落點框與插入線有時會抖動閃爍的問題；拖到清單邊緣自動捲動亦改為按深入程度加速，落點判斷更穩定。</li><li>修正以滑鼠滾輪捲動歌曲清單時有時會抖動移位的問題：清單行與專輯分組的預估高度改為與實際高度一致，捲動時內容不再逐行脹縮；捲軸與面板框亦減少逐幀重繪。</li><li>修正歌曲清單捲軸滑塊有時會伸到清單面板上方、疊住工具列按鈕的問題：捲軸軌道現只在清單面板範圍內顯示，三個介面一致，拖動對位不變。</li><li>修正個別歌曲封面縮圖變成綠色色塊、清空音樂庫再重新加入亦不會回復的問題：舊縮圖會驗證像素顏色，異常時自動重新抽取內嵌封面；特定色彩空間的封面改為直接使用原圖顯示，不再經縮圖轉換。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.35</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>中文歌曲的簡體歌詞現會在顯示時轉為繁體，歌名或歌手標籤使用簡體時亦然；搜尋歌詞的方式不變，快取、歌詞檔案與編輯器仍保留原文。</li><li>調整視覺效果預設的組成，移除部分效果並加入其他效果，其餘預設照常保留及自動輪換。</li><li>「設定 → 效能」新增「視覺效果 60fps」開關，預設關閉：關閉時 ui_V3 視覺效果維持每秒約 30 幀上限，開啟後提高至每秒約 60 幀，流動較順滑但較耗用 GPU 與 CPU；即時生效並會記住選擇，「關閉 GPU 效果」開啟時視覺效果仍會停用。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分歌曲原本找得到歌詞、後來變成找不到的問題：以完整歌名與歌手查得、語言相符的純文字歌詞，不再因其他來源存在同名歌曲而被誤擋；同名不同歌曲的防錯把關維持不變。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.34</span><span class="cl-date">2026-12-17</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V3 正在播放頁右側播放清單會跟隨切歌更新目前歌曲標示與位置，隨機、循環與手動佇列次序改變時亦會同步。</li><li>修正所有滑桿的對位：音量、播放進度與設定中的滑桿，圓鈕中心、已填滿部分與軌道現正確對齊，拖動位置與數值一致；均衡器的直向滑桿亦回復正確方向與對位。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>ui_V3 側欄收起後，展開按鈕改為在音符標誌上方。</li><li>ui_V3 全屏播放頁的「視覺效果／封面／歌詞」分頁改為貼齊下方播放面板，分頁底邊與面板頂邊相連。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.33</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>視覺效果切換更順暢：預設資料只載入一次、切換過渡時間縮短、繪畫解像度與幀率調整至較省資源的水平，並避開負擔最重的預設；開啟全屏播放頁後會在空閒時預先載入效果程式，切到「視覺效果」分頁時不用等候。</li><li>程式開啟後的部分非必要整理工作改為在畫面顯示後、空閒時才進行，開啟初期操作較跟手。</li><li>ui_V3 標題列只保留程式名稱與視窗按鈕：側欄開關按鈕移至側欄頂部，上一頁／下一頁／重新整理／設定移至選單列右側搜尋框之前；ui_V1／ui_V2 按鈕位置不變。設定中 ui_V3 選項新增預覽圖。</li><li>視覺效果預設池剔走兩個效果預設，其餘預設保留；若個別預設畫面近乎全黑，會自動切換至下一個預設。</li><li>ui_V3 版面跟隨 Windows Media Player 擺位：選單列下新增「音樂庫／正在播放」分頁；側欄收起後只保留音符標誌與展開按鈕；正在播放頁右側常駐播放清單（跟隨接下來播放次序，顯示總時間），不再設「接下來播放」分頁；「下一個視覺效果」按鈕移至畫面下方，預設名稱以小字顯示於畫面左下；歌曲列表新增欄名列，封面縮圖照舊。</li><li>「設定 → 診斷」新增「啟動與視覺效果」一行，顯示啟動各階段時間、目前視覺效果預設、上次切換所需時間與繪畫幀率；覺得卡頓時可截圖該行協助判斷。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.32</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 介面版本」新增 ui_V3：Windows XP／Windows Media Player 9 風格，皇家藍標題列、選單列、銀藍金屬外框與深藍內容面板、發光藍色圓形播放按鈕與 LCD 顯示；預設介面不變，功能與 ui_V1、ui_V2 相同。</li><li>全屏播放頁新增「視覺效果」分頁（連同「封面」分頁，三個介面版本都有）：以 Butterchurn 引擎播放 MilkDrop 式液態流體效果，隨歌曲節拍變化，每 15 秒自動平滑切換預設，亦可點按「下一個視覺效果」手動切換。效果程式隨播放器一併安裝，離線可用；只在開啟該分頁時載入與繪畫，離開分頁、暫停或程式在背景時會停止繪畫。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.31</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 效能」新增「關閉 GPU 效果」開關，預設關閉：開啟後一鍵關閉面板與彈窗的背景模糊、全屏播放頁的即時模糊封面背景（改為壓暗的靜態封面）、歌詞光暈與非唱句模糊、背景漂移與其他動畫及過渡、播放指示條動畫與視覺化頻譜，減少 GPU 佔用；介面會變得較平面，播放、歌詞同步與捲動、封面顯示與所有功能不受影響。其他效果設定會保留，關閉開關即回復原本外觀，開啟或關閉均即時生效，無需重新啟動。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.30</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>隨機播放開啟全部循環時，會沿目前這一輪的隨機次序循環播放：播完本輪回到本輪開頭，按相同次序重播，不會重新洗牌，也不會回到原本歌單次序。中途開啟全部循環亦一樣，預先生成的下一輪隨機佇列會被捨棄，目前歌曲與播放位置不受影響；關閉循環後恢復持續隨機播放，接近播完時再生成新一輪。「接下來播放」會顯示本輪的循環次序。</li></ul></div></div></div>
@@ -3387,7 +3388,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.36";
+      var MP_UI_VERSION = "1.0.37";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -4496,6 +4497,12 @@
         row14.innerHTML = '<div class="set-row-text"><div class="set-row-title">啟動與視覺效果</div>' +
           '<div class="set-row-desc" id="mpBootDiagLine">讀取中…</div></div>';
         pane.appendChild(row14);
+        var row15 = document.createElement("div");
+        row15.className = "set-row";
+        row15.innerHTML = '<div class="set-row-text"><div class="set-row-title">CUE 分曲診斷（Windows 版）</div>' +
+          '<div class="set-row-desc" id="mpCueDiagLine">讀取中…</div></div>';
+        pane.appendChild(row15);
+        updateCueDiagLine();
         if(window.__mpUpdateBootDiag) window.__mpUpdateBootDiag();
         if(window.__mpMixerDiag) updateMixerDiagLine(window.__mpMixerDiag);
         if(window.__mpDeviceDiagText){ var dd = $("mpDeviceDiagLine"); if(dd) dd.textContent = window.__mpDeviceDiagText; }
@@ -4579,9 +4586,29 @@
         if(end != null) return Math.max(0, end - cueStartOf(tr));
         return (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : 0;
       }
+      var __cueSkipLast = "";
       function isCueInstrumental(tr){
         if(!isCueTrack(tr)) return false;
-        return /instrumental|off[\s_-]*vocal|karaoke|伴奏|純音樂|纯音乐|インスト|カラオケ|backing[\s_-]*track/i.test(String(tr.title || ""));
+        var t = String(tr.title || "");
+        // 全形拉丁字母轉半形再比對（Ｉｎｓｔｒｕｍｅｎｔａｌ 呢類寫法）
+        t = t.replace(/[\uff01-\uff5e]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xfee0); });
+        return /instrumental|off[\s_-]*vocal|without[\s_-]*vocals?|no[\s_-]*vocals?|vocal[\s_-]*less|minus[\s_-]*one|karaoke|backing([\s_-]*track)?|accompaniment|\(\s*inst\.?\s*\)|\[\s*inst\.?\s*\]|[-–—]\s*inst\.?\b|\binst\.?\s*(ver\.?|version|mix)\b|\(\s*mr\s*\)|伴奏|純音樂|纯音乐|インスト|カラオケ|オフボーカル|ボーカルなし/i.test(t);
+      }
+      function noteCueSkipped(tr){
+        if(tr && tr.title) __cueSkipLast = tr.title;
+        updateCueDiagLine();
+      }
+      function updateCueDiagLine(){
+        var el = $("mpCueDiagLine");
+        if(!el) return;
+        var cueCount = 0, instCount = 0;
+        tracks.forEach(function(t){ if(isCueTrack(t)){ cueCount++; if(isCueInstrumental(t)) instCount++; } });
+        var cur = tracks[current];
+        el.textContent = "略過 CUE 伴奏分曲開關：" + (skipCueInstrumental ? "開啟" : "關閉") +
+          "；音樂庫 CUE 分曲 " + cueCount + " 首（其中伴奏標記 " + instCount + " 首）" +
+          "；目前歌曲：" + (cur ? ("《" + (cur.title || "") + "》" + (isCueTrack(cur) ? "（CUE 分曲" + (cur.cueTrackNo ? " " + cur.cueTrackNo : "") + "）" : "（非 CUE 分曲）")) : "未揀歌") +
+          "；最近略過：" + (__cueSkipLast ? "《" + __cueSkipLast + "》" : "未略過過") +
+          "。分曲數係 0 即係 .cue 未成功拆分：確認 .cue 同音訊檔喺同一資料夾，撳頂欄重新整理或重新加入資料夾；仲唔得截圖呢行。";
       }
       function nativeTrackFromMeta(m){
         var fileName = cueRealPath(m.path).replace(/^.*[\\\/]/, "");
@@ -7203,6 +7230,12 @@
       function attachAlbumDrag(head, gli, idxs){
         head.addEventListener("pointerdown", function(e){
           if(sortMode !== "custom" || classifyMode !== "all") return;
+          /* 卡死自救：上一次拖動若 pointerup 喺元素外放手 /
+             pointercancel 漏接，ctx 會留低令之後所有拖動靜靜
+             失效（v1.0.36 用戶報拖歌排序壞咗）。新一次撳落先
+             清走未啟動嘅殘留 ctx；已啟動就照舊唔俾第二隻指。 */
+          if(albumDragCtx && !albumDragCtx.active) finishAlbumDrag(false);
+          if(dragCtx && !dragCtx.active) finishRowDrag(false);
           if(albumDragCtx || dragCtx) return;
           if(e.button !== undefined && e.button > 0) return;
           albumDragCtx = {
@@ -7210,19 +7243,24 @@
             startY: e.clientY, lastClientY: e.clientY, active: false, rows: null, srcPos: -1, targetPos: -1, slotDy: 0,
             scroller: null, startScrollTop: 0, apply: null
           };
-          head.addEventListener("pointermove", albumDragMove);
-          head.addEventListener("pointerup", albumDragUp);
-          head.addEventListener("pointercancel", albumDragCancel);
+          /* move/up/cancel 掛 window：指標移出行外、放手喺
+             清單外都收得到，唔會漏接 pointerup 卡死 ctx。
+             未過 7px 門檻之前未 setPointerCapture，淨靠元素
+             自己嘅 listener 係收唔到行外事件嘅。 */
+          window.addEventListener("pointermove", albumDragMove);
+          window.addEventListener("pointerup", albumDragUp);
+          window.addEventListener("pointercancel", albumDragCancel);
         });
       }
       function detachAlbumDrag(head){
-        head.removeEventListener("pointermove", albumDragMove);
-        head.removeEventListener("pointerup", albumDragUp);
-        head.removeEventListener("pointercancel", albumDragCancel);
+        window.removeEventListener("pointermove", albumDragMove);
+        window.removeEventListener("pointerup", albumDragUp);
+        window.removeEventListener("pointercancel", albumDragCancel);
       }
       function albumDragMove(e){
         var st = albumDragCtx;
         if(!st || e.pointerId !== st.pid) return;
+        if(e.pointerType === "mouse" && e.buttons === 0){ finishAlbumDrag(false); return; }
         st.lastClientY = e.clientY;
         if(!st.active){
           if(Math.abs(e.clientY - st.startY) < 7) return;
@@ -7530,12 +7568,21 @@
          so select / double-tap-to-play are unaffected. */
       var dragCtx = null;
       var lastDragEnd = 0;
+      /* 清單內拖動係 pointer 驅動，唔俾瀏覽器原生 dragstart
+         （封面圖 / 選取文字）搶走指標觸發 pointercancel，
+         令拖動中途斷咗又卡住 ctx。檔案拖入唔經 dragstart，
+         不受影響。 */
+      document.addEventListener("dragstart", function(e){
+        if(e.target && e.target.closest && e.target.closest("#trackList")) e.preventDefault();
+      });
       function attachRowDrag(li, tidx){
         li.addEventListener("pointerdown", function(e){
           /* 非自訂順序唔俾拖動改次序：顯示次序由排序決定，拖咗
              都唔會跟住變，只會令人以為壞咗。返去自訂順序先拖得。 */
           if(sortMode !== "custom" || classifyMode !== "all") return;
-          if(dragCtx) return;
+          if(dragCtx && !dragCtx.active) finishRowDrag(false); /* 殘留 ctx 自救，同 albumDrag */
+          if(albumDragCtx && !albumDragCtx.active) finishAlbumDrag(false);
+          if(dragCtx || albumDragCtx) return;
           if(e.button !== undefined && e.button > 0) return;
           var t = e.target;
           if(t.closest && t.closest(".t-icon-btn,.row-play-btn")) return;
@@ -7547,15 +7594,15 @@
             active: false, rows: null, srcPos: -1, targetPos: -1, slotDy: 0,
             scroller: null, startScrollTop: 0, apply: null
           };
-          li.addEventListener("pointermove", rowDragMove);
-          li.addEventListener("pointerup", rowDragUp);
-          li.addEventListener("pointercancel", rowDragCancel);
+          window.addEventListener("pointermove", rowDragMove);
+          window.addEventListener("pointerup", rowDragUp);
+          window.addEventListener("pointercancel", rowDragCancel);
         });
       }
       function detachRowDrag(li){
-        li.removeEventListener("pointermove", rowDragMove);
-        li.removeEventListener("pointerup", rowDragUp);
-        li.removeEventListener("pointercancel", rowDragCancel);
+        window.removeEventListener("pointermove", rowDragMove);
+        window.removeEventListener("pointerup", rowDragUp);
+        window.removeEventListener("pointercancel", rowDragCancel);
       }
       function activateRowDrag(st){
         st.active = true;
@@ -7810,6 +7857,7 @@
       function rowDragMove(e){
         var st = dragCtx;
         if(!st || e.pointerId !== st.pid) return;
+        if(e.pointerType === "mouse" && e.buttons === 0){ finishRowDrag(false); return; }
         st.lastClientY = e.clientY;
         if(!st.active){
           if(Math.abs(e.clientY - st.startY) < 7) return;
@@ -10174,7 +10222,7 @@
         while(manualQueueIds.length){
           var mqIdx = trackIndexById(manualQueueIds.shift());
           if(mqIdx >= 0){
-            if(auto && skipCueInstrumental && isCueInstrumental(tracks[mqIdx])) continue;
+            if(auto && skipCueInstrumental && isCueInstrumental(tracks[mqIdx])){ noteCueSkipped(tracks[mqIdx]); continue; }
             loadTrack(mqIdx, true); return;
           }
         }
@@ -10224,6 +10272,7 @@
           while(guard++ < orderIds.length){
             var cand = trackIndexById(orderIds[np]);
             if(cand < 0 || !isCueInstrumental(tracks[cand])) break;
+            noteCueSkipped(tracks[cand]);
             np++;
             if(np >= orderIds.length){
               if(repeatMode === 0 && !shuffle && !autoPlaySimilar){
@@ -10319,6 +10368,16 @@
             if(np < 0 || np >= orderIds.length){
               orderIds = reshuffleQueueForNextCycle().slice();
               np = 0;
+            }
+            if(skipCueInstrumental){
+              var guardW = 0;
+              while(guardW++ < orderIds.length){
+                var candW = trackIndexById(orderIds[np]);
+                if(candW < 0 || !isCueInstrumental(tracks[candW])) break;
+                noteCueSkipped(tracks[candW]);
+                np++;
+                if(np >= orderIds.length){ orderIds = reshuffleQueueForNextCycle().slice(); np = 0; }
+              }
             }
             var n = trackIndexById(orderIds[np]);
             if(n < 0) return;
@@ -11183,7 +11242,7 @@
           .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]+/g, "");
       }
       function matchNameParts(x){
-        return String(x || "").split(/[,、/／&＆]|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b/i)
+        return String(x || "").split(/[,、/／・&＆]|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b/i)
           .map(normMatchName).filter(function(v){ return v.length >= 2; });
       }
       function nameScriptFamily(x){
@@ -11696,6 +11755,7 @@
         var seq = ++lyricFetchSeq;
         setLyricStatus("正在搜尋歌詞…");
         var title = tr.title || "", artist = tr.artist || "";
+        if(/^(未知歌手|未知藝人|unknown( artist)?|various artists?)$/i.test(artist.trim())) artist = "";
         /* 純文字延後 + 錯版本延後（v1.0.14，用戶要最好有動態）：
            任何一步搵到純文字、或者同步詞但版本可疑（時長差 >18
            秒 / 覆蓋率 <70%），先留做後備唔好停，行晒成條鏈搵
@@ -11839,13 +11899,59 @@
           var cleaned = cleanSearchTitle(title, artist);
           var bracketed = stripBracketTitle(title);
           if(!cleaned || cleaned.toLowerCase() === title.toLowerCase() ||
-             cleaned.toLowerCase() === bracketed.toLowerCase()){ step3(); return; }
+             cleaned.toLowerCase() === bracketed.toLowerCase()){ stepPlusTitle(); return; }
           lrclibSearch(!!artist, cleaned)
             .then(function(results){
               if(seq !== lyricFetchSeq) return;
-              if(!applyBest(results, true)) step3();
+              if(!applyBest(results, true)) stepPlusTitle();
             })
-            .catch(function(){ if(seq === lyricFetchSeq) step3(); });
+            .catch(function(){ if(seq === lyricFetchSeq) stepPlusTitle(); });
+        }
+        function artistSegments(){
+          var seen = {}, out = [];
+          String(artist || "").split(/[/／・,、&＆]|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b/i).forEach(function(seg){
+            seg = seg.replace(/[*＊]+$/, "").trim();
+            var k = seg.toLowerCase();
+            if(seg.length >= 2 && !seen[k] && k !== String(artist).trim().toLowerCase()){ seen[k] = 1; out.push(seg); }
+          });
+          return out;
+        }
+        /* 歌手標籤合併兩種寫法（例如原文名 / 羅馬拼音名）嗰陣，資料庫
+           通常淨係用其中一種登記，成串查會查唔到。完整查詢行先、搵唔到
+           先逐段查；候選配對本身已經接受任何一段對得上。原本第一步
+           搵到啱詞嘅歌唔會行到呢步、唔多發請求。 */
+        function stepArtistSegments(){
+          if(seq !== lyricFetchSeq) return;
+          var segs = artistSegments();
+          if(segs.length < 2){ step2(); return; }
+          (function nextSeg(i){
+            if(seq !== lyricFetchSeq) return;
+            if(i >= segs.length){ step2(); return; }
+            lrclibSearch(true, title, segs[i])
+              .then(function(results){
+                if(seq !== lyricFetchSeq) return;
+                if(!applyBest(results, false)) nextSeg(i + 1);
+              })
+              .catch(function(){ if(seq === lyricFetchSeq) nextSeg(i + 1); });
+          })(0);
+        }
+        /* 歌名以「 + 」合併、歌手未知嗰陣嘅最後後備：逐段歌名淨歌名查，
+           一律過時長把關（±5 秒）先接受——成個檔係兩首歌合併嗰陣時長
+           對唔上就唔入，唔會將第一首嘅詞套落成個檔。 */
+        function stepPlusTitle(){
+          if(seq !== lyricFetchSeq) return;
+          var parts = String(title || "").split(/\s+\+\s+/).map(function(x){ return x.trim(); }).filter(function(x){ return x.length >= 2; });
+          if(artist || parts.length < 2){ step3(); return; }
+          (function nextPart(i){
+            if(seq !== lyricFetchSeq) return;
+            if(i >= parts.length){ step3(); return; }
+            lrclibSearch(false, parts[i])
+              .then(function(results){
+                if(seq !== lyricFetchSeq) return;
+                if(!applyBest(results, true)) nextPart(i + 1);
+              })
+              .catch(function(){ if(seq === lyricFetchSeq) nextPart(i + 1); });
+          })(0);
         }
         function step2(){
           if(seq !== lyricFetchSeq) return;
@@ -11862,9 +11968,9 @@
         lrclibSearch(true)
           .then(function(results){
             if(seq !== lyricFetchSeq) return;
-            if(!applyBest(results, !artist)) step2();
+            if(!applyBest(results, !artist)) stepArtistSegments();
           })
-          .catch(function(){ step2(); });
+          .catch(function(){ stepArtistSegments(); });
       }
       /* lrc.cx 後備（v1.0.10）：LRCLIB 三步都搵唔到先至行，排喺
          lyrics.ovh 之前。公開接口 GET https://api.lrc.cx/lyrics
@@ -13768,7 +13874,7 @@
 
       /* Playback switches */
       bindSwitch("swAutoScanFolders", false, function(v){ autoScanFolders = v; if(v) refreshNativeLibrary(); });
-      bindSwitch("swSkipCueInstrumental", false, function(v){ skipCueInstrumental = v; });
+      bindSwitch("swSkipCueInstrumental", false, function(v){ skipCueInstrumental = v; updateCueDiagLine(); });
       bindSwitch("swAutoPlaySimilar", false, function(v){ autoPlaySimilar = v; });
       bindSwitch("swGapless", true, function(v){ gaplessOn = v; if(v) preloadNextTrack(); });
       bindSwitch("swFade", false, function(v){ fadeOn = v; if(v) ensureAudioGraph(); });
@@ -15297,20 +15403,29 @@
             if(!r || r.height<40 || m.max<=1 || !sc.getClientRects().length){
               bar.style.display="none"; bar.classList.remove("show"); return;
             }
-            var th=Math.min(r.height,Math.max(56,r.height*r.height/Math.max(m.sh,1)));
-            var sig=Math.round(r.top)+","+Math.round(r.height)+","+Math.round(r.right)+","+Math.round(th);
+            /* v1.0.37 滑塊去太落消失：軌道/滑塊一律整數幾何，
+               滑塊高按可見比例計（軌道高 × clientHeight/scrollHeight），
+               最少 56px 但唔超出軌道；捲動比例夾 0..1（內容縮短/
+               overscroll 時 scrollTop 可大過 max，舊版滑塊衝出軌道底
+               跌入底部播放器後面唔見咗）。快取用同一組整數，拖動
+               對位同顯示一致，滑塊底永遠唔超出軌道底。 */
+            var topI=Math.ceil(r.top), trackH=Math.max(0,Math.floor(r.top+r.height)-topI);
+            if(trackH<40){ bar.style.display="none"; bar.classList.remove("show"); return; }
+            var th=Math.min(trackH,Math.max(Math.min(56,trackH),Math.round(trackH*m.ch/Math.max(m.sh,1))));
+            var sig=topI+","+trackH+","+Math.round(r.right)+","+th;
             if(sig!==bar._sig){
               bar._sig=sig;
               bar.style.display="block";
-              bar.style.top=Math.round(r.top)+"px"; bar.style.height=Math.round(r.height)+"px"; bar.style.left=Math.round(r.right-14)+"px";
-              thumb.style.height=Math.round(th)+"px";
+              bar.style.top=topI+"px"; bar.style.height=trackH+"px"; bar.style.left=Math.round(r.right-14)+"px";
+              thumb.style.height=th+"px";
             }
             if(!dragging){
-              var tt=m.max? (sc.scrollTop/m.max)*(r.height-th):0;
+              var ratio=m.max? Math.max(0,Math.min(1,sc.scrollTop/m.max)):0;
+              var tt=ratio*(trackH-th);
               bar._thumbTop=tt;
               thumb.style.transform="translateY("+tt+"px)";
             }
-            bar._th=th; bar._h=r.height; bar._top=r.top; bar._right=r.right; bar._max=m.max;
+            bar._th=th; bar._h=trackH; bar._top=topI; bar._right=r.right; bar._max=m.max;
           }
           var updRaf=0;
           function queueUpdate(){
