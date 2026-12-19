@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{cover_file_pixels_suspicious, cue_folder_index, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas, read_track_meta, read_track_metas, real_path_of, scan_folder, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{cover_file_pixels_suspicious, cue_folder_index, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -132,6 +132,12 @@ fn stored_from_meta(t: &TrackMeta) -> StoredTrack {
         cue_track_no: t.cue_track_no,
     }
 }
+/// CUE 開關（v1.0.39，設定 → 播放）：(啟用 CUE 分曲, 舊整檔自動拆分曲)，
+/// 兩者預設開啟；前端 bindSwitch 以 ui.<id> 存 "true"/"false"。
+fn cue_flags(store: &store::Store) -> (bool, bool) {
+    let get = |k: &str| store.get_setting(k).ok().flatten().map(|v| v != "false").unwrap_or(true);
+    (get("ui.swCueEnabled"), get("ui.swCueAutoMigrate"))
+}
 #[tauri::command(async)]
 fn scan_folder_cmd(
     path: String,
@@ -145,7 +151,7 @@ fn scan_folder_cmd(
     }
     // 掃描在呼叫執行緒同步進行；前端應在背景呼叫，避免阻塞 UI。
     // 只讀取標籤，不複製檔案。
-    let mut result = scan_folder(&root, 8);
+    let mut result = scan_folder_cue(&root, 8, cue_flags(&state.store).0);
     if !explicit {
         let excluded = state.store.excluded_paths()?;
         if !excluded.is_empty() {
@@ -167,6 +173,36 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
     // 已移除嘅分曲經 excluded_paths 把關唔復活。資料夾索引逐 folder
     // 共用一次，冇 cue 嘅資料夾只係列一次目錄。
     let tracks = state.store.load_tracks()?;
+    let (cue_enabled, cue_auto_migrate) = cue_flags(&state.store);
+    if !cue_enabled {
+        // 總開關熄：分曲喺回傳層合併返整檔一首（DB 分曲記錄保留，
+        // 開返總開關重新整理即還原拆分，唔使重新加入；播放清單嘅
+        // #cue 路徑由前端對返整檔）。整檔標題/歌手用專輯名同第一分曲，
+        // 時長用最後分曲結束（冇結束就各分曲時長相加）。
+        let mut out: Vec<StoredTrack> = Vec::new();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for t in &tracks {
+            if t.cue_track_no.is_none() {
+                if seen.insert(t.path.to_lowercase()) { out.push(t.clone()); }
+                continue;
+            }
+            let real = real_path_of(&t.path).to_string();
+            if !seen.insert(real.to_lowercase()) { continue; }
+            let group: Vec<&StoredTrack> = tracks.iter()
+                .filter(|x| x.cue_track_no.is_some() && real_path_of(&x.path).eq_ignore_ascii_case(&real))
+                .collect();
+            let first = group.iter().min_by_key(|x| x.cue_track_no.unwrap_or(0)).copied().unwrap_or(t);
+            let end = group.iter().filter_map(|x| x.cue_end_secs).fold(0.0f64, f64::max);
+            let sum: f64 = group.iter().filter_map(|x| x.duration_secs).sum();
+            let mut whole = first.clone();
+            whole.path = real;
+            whole.title = first.album.clone().or_else(|| first.title.clone());
+            whole.duration_secs = if end > 0.0 { Some(end) } else if sum > 0.0 { Some(sum) } else { first.duration_secs };
+            whole.cue_start_secs = None; whole.cue_end_secs = None; whole.cue_track_no = None;
+            out.push(whole);
+        }
+        return Ok(out);
+    }
     let mut indexes: std::collections::HashMap<String, library::CueFolderIndex> = std::collections::HashMap::new();
     let mut migrated = false;
     // v1.0.38：已拆分嘅舊分曲時長／邊界重算。舊版以下一首 INDEX 00
@@ -222,6 +258,7 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
         }
     }
     for t in &tracks {
+        if !cue_auto_migrate { break; }
         if t.cue_track_no.is_some() { continue; }
         let audio = PathBuf::from(&t.path);
         let Some(dir) = audio.parent() else { continue };
@@ -395,7 +432,7 @@ fn upsert_track_cmd(path: String, state: State<AppState>) -> Result<Vec<TrackMet
     if !p.is_file() {
         return Err(format!("檔案不存在：{path}"));
     }
-    let metas = if is_cue_path(&p) { read_cue_metas(&p) } else { read_track_metas(&p) };
+    let metas = if is_cue_path(&p) { read_cue_metas_cue(&p, cue_flags(&state.store).0) } else { read_track_metas_cue(&p, cue_flags(&state.store).0) };
     let stored: Vec<StoredTrack> = metas.iter().map(stored_from_meta).collect();
     state.store.upsert_tracks(&stored, true)?;
     Ok(metas)
@@ -601,7 +638,7 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
     for raw in paths {
         let p = PathBuf::from(raw);
         if p.is_dir() {
-            let sub = scan_folder(&p, 8);
+            let sub = scan_folder_cue(&p, 8, cue_flags(store).0);
             let stored: Vec<StoredTrack> = sub.tracks.iter().map(stored_from_meta).collect();
             // 拖放係用戶主動加入：移除過嘅歌拖返入嚟要返嚟。
             store.upsert_tracks(&stored, true)?;
@@ -616,7 +653,7 @@ fn add_dropped_paths(store: &Store, paths: &[String]) -> Result<ScanResult, Stri
                 .map(|e| e.to_string_lossy().to_ascii_lowercase())
                 .unwrap_or_default();
             if AUDIO_EXTS.contains(&ext.as_str()) || ext == "cue" {
-                let metas = if ext == "cue" { read_cue_metas(&p) } else { read_track_metas(&p) };
+                let metas = if ext == "cue" { read_cue_metas_cue(&p, cue_flags(store).0) } else { read_track_metas_cue(&p, cue_flags(store).0) };
                 let stored: Vec<StoredTrack> = metas.iter().map(stored_from_meta).collect();
                 store.upsert_tracks(&stored, true)?;
                 result.tracks.extend(metas);

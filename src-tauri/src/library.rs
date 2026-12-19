@@ -726,7 +726,10 @@ pub fn lyric_text_for(song_path: &Path) -> Option<String> {
 
 /// 遞迴掃描一個資料夾。只讀取標籤，不複製任何檔案。
 /// `max_depth` 預設 8，避免誤掃整個磁碟機；掃描在背景執行緒進行。
-pub fn scan_folder(root: &Path, max_depth: usize) -> ScanResult {
+#[allow(dead_code)]
+pub fn scan_folder(root: &Path, max_depth: usize) -> ScanResult { scan_folder_cue(root, max_depth, true) }
+/// v1.0.39：cue_enabled=false（總開關熄）掃描唔拆分曲，成個檔一首。
+pub fn scan_folder_cue(root: &Path, max_depth: usize, cue_enabled: bool) -> ScanResult {
     let mut tracks = Vec::new();
     let mut images = Vec::new();
     let mut lyrics = Vec::new();
@@ -744,7 +747,7 @@ pub fn scan_folder(root: &Path, max_depth: usize) -> ScanResult {
         }
         let ext = ext_of(path);
         if AUDIO_EXTS.contains(&ext.as_str()) {
-            tracks.extend(read_track_metas(path));
+            tracks.extend(read_track_metas_cue(path, cue_enabled));
         } else if IMAGE_EXTS.contains(&ext.as_str()) {
             images.push(folder_image(path));
         } else if LYRIC_EXTS.contains(&ext.as_str()) {
@@ -1028,18 +1031,25 @@ pub fn cue_for_audio(audio: &Path) -> Option<CueFile> {
     cue_folder_index(dir).match_audio(audio)
 }
 /// 讀一個音訊檔：有 cue 就展開分曲，冇就一首。
-pub fn read_track_metas(path: &Path) -> Vec<TrackMeta> {
+#[allow(dead_code)]
+pub fn read_track_metas(path: &Path) -> Vec<TrackMeta> { read_track_metas_cue(path, true) }
+pub fn read_track_metas_cue(path: &Path, cue_enabled: bool) -> Vec<TrackMeta> {
     let base = read_track_meta(path);
+    if cue_enabled {
     if let Some(cue) = cue_for_audio(path) {
         let expanded = expand_cue_tracks(&base, &cue);
         if expanded.len() > 1 { return expanded; }
+    }
     }
     vec![base]
 }
 /// 直接讀 .cue 檔：引用嘅音訊檔喺同資料夾就展開（拖放 .cue 用）。
 /// FILE 副檔名唔同 / 檔名唔同嗰陣退而求其次：同 stem 音訊檔、
 /// cue 同 stem 音訊檔、資料夾唯一音訊檔。
-pub fn read_cue_metas(cue_path: &Path) -> Vec<TrackMeta> {
+#[allow(dead_code)]
+pub fn read_cue_metas(cue_path: &Path) -> Vec<TrackMeta> { read_cue_metas_cue(cue_path, true) }
+/// 總開關熄嗰陣拖入 .cue：只加引用嘅音訊檔本身（整檔一首），唔拆。
+pub fn read_cue_metas_cue(cue_path: &Path, cue_enabled: bool) -> Vec<TrackMeta> {
     let Ok(text) = crate::lyrics::read_text_file(cue_path) else { return Vec::new() };
     let dir = cue_path.parent().map(|d| d.to_path_buf()).unwrap_or_default();
     let index = cue_folder_index(&dir);
@@ -1068,7 +1078,7 @@ pub fn read_cue_metas(cue_path: &Path) -> Vec<TrackMeta> {
         }
         if let Some(audio) = audio {
             let base = read_track_meta(&audio);
-            out.extend(expand_cue_tracks(&base, &f));
+            if cue_enabled { out.extend(expand_cue_tracks(&base, &f)); } else { out.push(base); }
         }
     }
     out
