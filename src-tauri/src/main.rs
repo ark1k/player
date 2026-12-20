@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{audio_duration_secs, cover_file_pixels_suspicious, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{audio_duration_secs, cover_file_pixels_suspicious, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, is_oversized_thumb_path, migrate_oversized_thumb, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -365,11 +365,13 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
             }
             // 新分曲入播放清單：跟上一首分曲後面（上一首唔喺庫就跟下一首前面）
             for (i, st) in &new_tracks {
-                let prev = if *i > 0 { Some(expanded[i - 1].path.as_str()) } else { None }
-                    .filter(|pp| group.iter().any(|t| t.path.eq_ignore_ascii_case(pp))
+                // 向外搵最近嘅既有專輯成員做錨：開頭連加兩首、
+                // playlist 淨有非相鄰嗰首都入到。
+                let prev = expanded[..*i].iter().rev().map(|m| m.path.as_str())
+                    .find(|pp| group.iter().any(|t| t.path.eq_ignore_ascii_case(pp))
                         || new_tracks.iter().any(|(_, x)| x.path.eq_ignore_ascii_case(pp)));
-                let next = expanded.get(i + 1).map(|m| m.path.as_str())
-                    .filter(|np| group.iter().any(|t| t.path.eq_ignore_ascii_case(np)));
+                let next = expanded[i + 1..].iter().map(|m| m.path.as_str())
+                    .find(|np| group.iter().any(|t| t.path.eq_ignore_ascii_case(np)));
                 let _ = state.store.insert_playlist_cue_track(prev, next, &st.path);
             }
             if !vanished.is_empty() && state.store.delete_cue_tracks(&vanished).is_ok() {
@@ -1174,6 +1176,7 @@ fn set_mini_mode(app: &AppHandle, on: bool) -> Result<bool, String> {
     let state = app.state::<AppState>();
     let mut saved = state.mini_saved.lock().unwrap_or_else(|e| e.into_inner());
     if on && saved.is_none() {
+        if win.is_minimized().unwrap_or(false) { let _ = win.unminimize(); }
         let maximized = win.is_maximized().unwrap_or(false);
         let pos = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
         let size = win.inner_size().map(|s| (s.width, s.height)).unwrap_or((1280, 800));
@@ -1320,7 +1323,7 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
             let cp_path0 = std::path::Path::new(cp);
             let is_thumb = cp_path0
                 .file_name()
-                .map(|n| n.to_string_lossy().contains("-t512"))
+                .map(|n| { let n = n.to_string_lossy(); n.contains("-t512") || n.contains("-t384") || n.contains("-t256") })
                 .unwrap_or(false);
             let cmyk_orig = !is_thumb && {
                 let head = std::fs::read(cp_path0).unwrap_or_default();
@@ -1336,7 +1339,7 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
                     let new_path = std::path::Path::new(&new_cp);
                     let new_is_thumb = new_path
                         .file_name()
-                        .map(|n| n.to_string_lossy().contains("-t512"))
+                        .map(|n| { let n = n.to_string_lossy(); n.contains("-t512") || n.contains("-t384") || n.contains("-t256") })
                         .unwrap_or(false);
                     let new_cmyk_orig = !new_is_thumb && {
                         let head = std::fs::read(new_path).unwrap_or_default();
@@ -1431,13 +1434,40 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
                     if !new_name.is_empty()
                         && (new_path.is_file() || std::fs::rename(cp_path, &new_path).is_ok())
                     {
-                        let new_cp = new_path.to_string_lossy().to_string();
+                        // 同一程再縮細做 256，唔使等下次開機先遷移。
+                        let new_cp = migrate_oversized_thumb(&new_path)
+                            .map(|np| np.to_string_lossy().to_string())
+                            .unwrap_or_else(|| new_path.to_string_lossy().to_string());
                         let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
                         out.push(CoverRepairResult {
                             song_path: item.song_path,
                             cover_path: Some(new_cp),
                             status: "ok".to_string(),
                             diag: format!("內嵌封面正常（{} {}×{}，{} bytes），縮圖已驗證並遷移至新版快取", info.ext, info.width, info.height, info.bytes),
+                        });
+                    } else {
+                        out.push(CoverRepairResult {
+                            song_path: item.song_path,
+                            cover_path: Some(cp.to_string()),
+                            status: "ok".to_string(),
+                            diag: format!("內嵌封面正常（{} {}×{}，{} bytes）", info.ext, info.width, info.height, info.bytes),
+                        });
+                    }
+                    continue;
+                }
+                Ok(info) if is_oversized_thumb_path(std::path::Path::new(cp)) => {
+                    // v1.0.43：舊尺寸縮圖（512/384）解碼 bitmap 太大，
+                    // Chromium 圖片快取留住成個庫嗰陣食幾百 MB。
+                    // 直接由舊縮圖縮細做 256，唔重新抽標籤；失敗就
+                    // 保留舊封面，唔好灰格。舊檔之後俾上限清理刪。
+                    if let Some(new_path) = migrate_oversized_thumb(std::path::Path::new(cp)) {
+                        let new_cp = new_path.to_string_lossy().to_string();
+                        let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
+                        out.push(CoverRepairResult {
+                            song_path: item.song_path,
+                            cover_path: Some(new_cp),
+                            status: "reextracted".to_string(),
+                            diag: "封面縮圖已縮細至 256px 以減少記憶體用量".to_string(),
                         });
                     } else {
                         out.push(CoverRepairResult {
