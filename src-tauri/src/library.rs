@@ -546,9 +546,9 @@ pub fn is_old_cover_thumb_path(path: &Path) -> bool {
 /// 縮圖路徑推返原圖路徑（新舊格式都得），推唔到回 None。
 pub fn orig_path_for_thumb(path: &Path) -> Option<PathBuf> {
     let name = path.file_name()?.to_string_lossy().to_string();
-    let pos = name.find("-t512")?;
-    let rest = &name[pos + 5..]; // "o{ext}.jpg" 或 "v2o{ext}.jpg"
-    let rest = rest.strip_prefix("v2").unwrap_or(rest);
+    let pos = name.find("-t512").or_else(|| name.find("-t384"))?;
+    let rest = &name[pos + 5..]; // "o{ext}.jpg" / "v2o{ext}.jpg" / "v3o{ext}.jpg"
+    let rest = rest.strip_prefix("v2").or_else(|| rest.strip_prefix("v3")).unwrap_or(rest);
     let orig_ext = rest.strip_prefix('o')?.trim_end_matches(".jpg");
     if orig_ext.is_empty() { return None; }
     Some(path.with_file_name(format!("{}-orig.{}", &name[..pos], orig_ext)))
@@ -570,7 +570,7 @@ pub fn orig_is_cmyk_jpeg(thumb_path: &Path) -> bool {
 pub const COVER_CACHE_CAP_BYTES: u64 = 200 * 1024 * 1024;
 /// 縮圖最長邊：清單 42px、專輯組 200px、清單頁 172px，512
 /// 夠高清屏；全屏大封面用返原圖，唔靠縮圖撐。
-const COVER_THUMB_MAX: u32 = 512;
+const COVER_THUMB_MAX: u32 = 384; /* v1.0.42 由 512 降，解碼少 44% */
 
 fn write_cache_file(dir: &Path, name: &str, data: &[u8]) -> Option<PathBuf> {
     let out = dir.join(name);
@@ -663,7 +663,7 @@ fn write_embedded_cover(_song_path: &Path, data: &[u8], mime: &str) -> Option<St
     // 被內容雜湊命中重用（清空音樂庫唔清縮圖快取，重加同一
     // 首歌舊版會攞返同一張爛縮圖，永遠唔識好）。重用前亦
     // 要驗證檔案完整 + 像素唔係綠塊，爛咗刪走重新砌。
-    let thumb_name = format!("c{content:016x}-t512v2o{ext}.jpg");
+    let thumb_name = format!("c{content:016x}-t384v3o{ext}.jpg");
     let thumb_path = dir.join(&thumb_name);
     if std::fs::metadata(&thumb_path).map(|m| m.len() > 0).unwrap_or(false) {
         if validate_cover_file(&thumb_path).is_ok()
@@ -723,7 +723,7 @@ fn prune_cover_cache_in(
         .iter()
         .filter_map(|r| {
             let rn = Path::new(r).file_name()?.to_string_lossy().to_string();
-            let pos = rn.find("-t512")?;
+            let pos = rn.find("-t512").or_else(|| rn.find("-t384"))?;
             let rest = &rn[pos + 5..];
             let rest = rest.strip_prefix("v2").unwrap_or(rest);
             let orig_ext = rest.strip_prefix('o')?.trim_end_matches(".jpg");
@@ -1763,11 +1763,11 @@ mod tests {
         let a = write_embedded_cover(Path::new("D:\\Music\\A\\1.flac"), &png, "image/png").unwrap();
         let b = write_embedded_cover(Path::new("D:\\Music\\A\\2.flac"), &png, "image/png").unwrap();
         assert_eq!(a, b, "同一封面內容應該去重到同一縮圖");
-        assert!(a.contains("-t512v2opng.jpg"), "{a}");
+        assert!(a.contains("-t384v3opng.jpg"), "{a}");
         let info = validate_cover_file(Path::new(&a)).unwrap();
-        assert_eq!((info.width, info.height), (512, 512));
+        assert_eq!((info.width, info.height), (384, 384));
         // 原圖推得返、尺寸不變（全屏質素）。
-        let orig = a.replace("-t512v2opng.jpg", "-orig.png");
+        let orig = a.replace("-t384v3opng.jpg", "-orig.png");
         let oinfo = validate_cover_file(Path::new(&orig)).unwrap();
         assert_eq!((oinfo.width, oinfo.height), (1024, 1024));
         assert!(is_deduped_cover_path(Path::new(&a)));
@@ -1875,7 +1875,7 @@ mod tests {
         let b = write_embedded_cover(Path::new("D:\\Music\\B\\1.flac"), &png, "image/png").unwrap();
         assert_eq!(a, b);
         assert!(!cover_file_pixels_suspicious(Path::new(&b)), "爛縮圖應該俾重新砌嘅正常縮圖取代");
-        let orig = b.replace("-t512v2opng.jpg", "-orig.png");
+        let orig = b.replace("-t384v3opng.jpg", "-orig.png");
         let _ = std::fs::remove_file(&b);
         let _ = std::fs::remove_file(&orig);
     }

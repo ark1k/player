@@ -54,6 +54,9 @@ struct AppState {
     /// 還原後輕推視窗大小令 WebView2 重新對齊 hit-test（v1.0.24）。
     window_maximized_last: Mutex<Option<bool>>,
     drop_last: std::sync::Arc<Mutex<Option<(String, Instant, library::ScanResult)>>>,
+    /// v1.0.42 單視窗迷你模式：入迷你前嘅主視窗幾何（位置/大小/最大化），
+    /// Some = 而家係迷你模式。唔再開第二個 WebView 視窗慳 RAM。
+    mini_saved: Mutex<Option<(i32, i32, u32, u32, bool)>>,
 }
 
 /// 拖放診斷記錄：Rust 側最後一次收到的拖放事件。
@@ -914,7 +917,8 @@ fn save_central_lyric_cmd(
     let p = PathBuf::from(&song_path);
     let out = lyrics::central_lyric_path_for(&p, &artist);
     // 第一行寫擁有權標記，等以後分得出呢個檔屬於邊首歌（防撞判斷用）。
-    let with_marker = format!("[x-song-path:{}]\n{}", song_path, lyrics::strip_marker(&text));
+    let with_marker = format!("[x-song-path:{}]
+{}", song_path, lyrics::strip_marker(&text));
     std::fs::write(&out, &with_marker).map_err(|e| e.to_string())?;
     // DB 快取：同一首歌以後就算中央 .lrc 唔見咗，都仲讀到呢個版本。
     let _ = state.store.set_lyrics_cache(&song_path, &text);
@@ -1165,44 +1169,50 @@ fn emit_mini_visibility(app: &AppHandle, visible: bool) {
     let _ = app.emit("mp-mini-visibility", visible);
 }
 
-#[tauri::command]
-fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
-    let win = app
-        .get_webview_window("mini-player")
-        .ok_or("找不到迷你播放器視窗")?;
-    let visible = win.is_visible().map_err(|e| e.to_string())?;
-    if visible {
-        win.hide().map_err(|e| e.to_string())?;
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.show();
-            let _ = main.set_focus();
+fn set_mini_mode(app: &AppHandle, on: bool) -> Result<bool, String> {
+    let win = app.get_webview_window("main").ok_or("找不到主視窗")?;
+    let state = app.state::<AppState>();
+    let mut saved = state.mini_saved.lock().unwrap_or_else(|e| e.into_inner());
+    if on && saved.is_none() {
+        let maximized = win.is_maximized().unwrap_or(false);
+        let pos = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
+        let size = win.inner_size().map(|s| (s.width, s.height)).unwrap_or((1280, 800));
+        *saved = Some((pos.0, pos.1, size.0.max(720), size.1.max(480), maximized));
+        if maximized { let _ = win.unmaximize(); }
+        let _ = win.set_min_size(Some(tauri::LogicalSize::new(340.0, 104.0)));
+        let _ = win.set_max_size(Some(tauri::LogicalSize::new(640.0, 104.0)));
+        let _ = win.set_size(tauri::LogicalSize::new(380.0, 104.0));
+        let _ = win.set_skip_taskbar(true);
+    } else if !on {
+        if let Some((x, y, w, h, maximized)) = saved.take() {
+            let _ = win.set_always_on_top(false);
+            let _ = win.set_max_size(None::<tauri::LogicalSize<f64>>);
+            let _ = win.set_min_size(Some(tauri::LogicalSize::new(720.0, 480.0)));
+            let _ = win.set_size(tauri::PhysicalSize::new(w, h));
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+            if maximized { let _ = win.maximize(); }
         }
-        emit_mini_visibility(&app, false);
-        Ok(false)
-    } else {
-        win.show().map_err(|e| e.to_string())?;
-        win.set_focus().map_err(|e| e.to_string())?;
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.hide();
-        }
-        emit_mini_visibility(&app, true);
-        Ok(true)
+        let _ = win.set_skip_taskbar(false);
     }
+    drop(saved);
+    let _ = win.show();
+    let _ = win.set_focus();
+    emit_mini_visibility(app, on);
+    Ok(on)
+}
+fn mini_mode_on(app: &AppHandle) -> bool {
+    app.state::<AppState>().mini_saved.lock().map(|g| g.is_some()).unwrap_or(false)
 }
 
-/// v1.0.5：由迷你播放器嘅關閉掣呼叫——收起迷你視窗，返返主視窗。
-/// （迷你視窗自己 hide 唔到主視窗，唔經呢度主視窗會繼續收起，
-/// 程式睇落消失咗。）
+#[tauri::command]
+fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
+    let on = !mini_mode_on(&app);
+    set_mini_mode(&app, on)
+}
+
 #[tauri::command]
 fn show_main_window_cmd(app: AppHandle) -> Result<(), String> {
-    if let Some(main) = app.get_webview_window("main") {
-        main.show().map_err(|e| e.to_string())?;
-        main.set_focus().map_err(|e| e.to_string())?;
-    }
-    if let Some(mini) = app.get_webview_window("mini-player") {
-        let _ = mini.hide();
-    }
-    emit_mini_visibility(&app, false);
+    set_mini_mode(&app, false)?;
     Ok(())
 }
 
@@ -1662,6 +1672,7 @@ fn main() {
         window_save_last: Mutex::new(None),
         window_maximized_last: Mutex::new(None),
         drop_last: std::sync::Arc::new(Mutex::new(None)),
+        mini_saved: Mutex::new(None),
     };
     let _ = app_state.thumb_cache_cap;
 
@@ -1748,6 +1759,11 @@ fn main() {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
             // 寫唔入就退回 %APPDATA%/Music Player/lyrics/），等用戶一眼搵到。----
             let _ = lyrics::ensure_lyrics_dir();
+            // 明確設定主視窗圖示（工作列／Alt-Tab／工作管理員父程序用 app 圖示；
+            // WebView2 子程序圖示由 Microsoft 嘅 msedgewebview2.exe 決定，改唔到）。
+            if let (Some(win), Some(icon)) = (app.get_webview_window("main"), app.default_window_icon()) {
+                let _ = win.set_icon(icon.clone());
+            }
             restore_window_state(app);
             // 主窗 visible:false 等前端還原主題先 show（免閃爍）；
             // 保險絲 3 秒強制 show，前端出事都唔會冇窗。
@@ -1772,22 +1788,8 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => app.exit(0),
-                    "show" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "mini" => {
-                        if let Some(w) = app.get_webview_window("mini-player") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                        if let Some(m) = app.get_webview_window("main") {
-                            let _ = m.hide();
-                        }
-                        emit_mini_visibility(app, true);
-                    }
+                    "show" => { let _ = set_mini_mode(app, false); }
+                    "mini" => { let _ = set_mini_mode(app, true); }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -1929,23 +1931,14 @@ fn main() {
             // 迷你播放器視窗的 ✕ 只關迷你視窗，不結束程式。
             // 最小化 / 失去焦點 → 進入背景模式：前端 performance.js
             // 會停頻譜、停動畫、降頻更新；後端 Discord 節流至 15 秒。
-            if window.label() == "mini-player" {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
-                    // v1.0.5：迷你視窗關閉嗰陣要返返主視窗，唔係程式會
-                    // 得返系統匣圖示、畫面乜都冇。
-                    if let Some(m) = window.app_handle().get_webview_window("main") {
-                        let _ = m.show();
-                        let _ = m.set_focus();
-                    }
-                    emit_mini_visibility(window.app_handle(), false);
-                }
-                return;
-            }
             if window.label() == "main" {
                 match event {
                     WindowEvent::CloseRequested { api, .. } => {
+                        if mini_mode_on(window.app_handle()) {
+                            api.prevent_close();
+                            let _ = set_mini_mode(window.app_handle(), false);
+                            return;
+                        }
                         // 舊版直接 exit(0)：程式即刻死，WebView2 嘅
                         // beforeunload 未必跑得到，debounced / 最後
                         // 改嘅設定寫庫 invoke 亦未必完成——「較完設定
