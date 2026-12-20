@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Music Player 預設權限：核心視窗 / 事件、前端實際用到的視窗操作、自動更新（updater）。",
   "windows": [
-    "main"
+    "main",
+    "mini-player"
   ],
   "permissions": [
     "core:default",

@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{audio_duration_secs, cover_file_pixels_suspicious, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, is_oversized_thumb_path, migrate_oversized_thumb, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{audio_duration_secs, cover_file_pixels_suspicious, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -54,9 +54,6 @@ struct AppState {
     /// 還原後輕推視窗大小令 WebView2 重新對齊 hit-test（v1.0.24）。
     window_maximized_last: Mutex<Option<bool>>,
     drop_last: std::sync::Arc<Mutex<Option<(String, Instant, library::ScanResult)>>>,
-    /// v1.0.42 單視窗迷你模式：入迷你前嘅主視窗幾何（位置/大小/最大化），
-    /// Some = 而家係迷你模式。唔再開第二個 WebView 視窗慳 RAM。
-    mini_saved: Mutex<Option<(i32, i32, u32, u32, bool)>>,
 }
 
 /// 拖放診斷記錄：Rust 側最後一次收到的拖放事件。
@@ -365,13 +362,11 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
             }
             // 新分曲入播放清單：跟上一首分曲後面（上一首唔喺庫就跟下一首前面）
             for (i, st) in &new_tracks {
-                // 向外搵最近嘅既有專輯成員做錨：開頭連加兩首、
-                // playlist 淨有非相鄰嗰首都入到。
-                let prev = expanded[..*i].iter().rev().map(|m| m.path.as_str())
-                    .find(|pp| group.iter().any(|t| t.path.eq_ignore_ascii_case(pp))
+                let prev = if *i > 0 { Some(expanded[i - 1].path.as_str()) } else { None }
+                    .filter(|pp| group.iter().any(|t| t.path.eq_ignore_ascii_case(pp))
                         || new_tracks.iter().any(|(_, x)| x.path.eq_ignore_ascii_case(pp)));
-                let next = expanded[i + 1..].iter().map(|m| m.path.as_str())
-                    .find(|np| group.iter().any(|t| t.path.eq_ignore_ascii_case(np)));
+                let next = expanded.get(i + 1).map(|m| m.path.as_str())
+                    .filter(|np| group.iter().any(|t| t.path.eq_ignore_ascii_case(np)));
                 let _ = state.store.insert_playlist_cue_track(prev, next, &st.path);
             }
             if !vanished.is_empty() && state.store.delete_cue_tracks(&vanished).is_ok() {
@@ -919,8 +914,7 @@ fn save_central_lyric_cmd(
     let p = PathBuf::from(&song_path);
     let out = lyrics::central_lyric_path_for(&p, &artist);
     // 第一行寫擁有權標記，等以後分得出呢個檔屬於邊首歌（防撞判斷用）。
-    let with_marker = format!("[x-song-path:{}]
-{}", song_path, lyrics::strip_marker(&text));
+    let with_marker = format!("[x-song-path:{}]\n{}", song_path, lyrics::strip_marker(&text));
     std::fs::write(&out, &with_marker).map_err(|e| e.to_string())?;
     // DB 快取：同一首歌以後就算中央 .lrc 唔見咗，都仲讀到呢個版本。
     let _ = state.store.set_lyrics_cache(&song_path, &text);
@@ -1171,51 +1165,44 @@ fn emit_mini_visibility(app: &AppHandle, visible: bool) {
     let _ = app.emit("mp-mini-visibility", visible);
 }
 
-fn set_mini_mode(app: &AppHandle, on: bool) -> Result<bool, String> {
-    let win = app.get_webview_window("main").ok_or("找不到主視窗")?;
-    let state = app.state::<AppState>();
-    let mut saved = state.mini_saved.lock().unwrap_or_else(|e| e.into_inner());
-    if on && saved.is_none() {
-        if win.is_minimized().unwrap_or(false) { let _ = win.unminimize(); }
-        let maximized = win.is_maximized().unwrap_or(false);
-        let pos = win.outer_position().map(|p| (p.x, p.y)).unwrap_or((0, 0));
-        let size = win.inner_size().map(|s| (s.width, s.height)).unwrap_or((1280, 800));
-        *saved = Some((pos.0, pos.1, size.0.max(720), size.1.max(480), maximized));
-        if maximized { let _ = win.unmaximize(); }
-        let _ = win.set_min_size(Some(tauri::LogicalSize::new(340.0, 104.0)));
-        let _ = win.set_max_size(Some(tauri::LogicalSize::new(640.0, 104.0)));
-        let _ = win.set_size(tauri::LogicalSize::new(380.0, 104.0));
-        let _ = win.set_skip_taskbar(true);
-    } else if !on {
-        if let Some((x, y, w, h, maximized)) = saved.take() {
-            let _ = win.set_always_on_top(false);
-            let _ = win.set_max_size(None::<tauri::LogicalSize<f64>>);
-            let _ = win.set_min_size(Some(tauri::LogicalSize::new(720.0, 480.0)));
-            let _ = win.set_size(tauri::PhysicalSize::new(w, h));
-            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
-            if maximized { let _ = win.maximize(); }
-        }
-        let _ = win.set_skip_taskbar(false);
-    }
-    drop(saved);
-    let _ = win.show();
-    let _ = win.set_focus();
-    emit_mini_visibility(app, on);
-    Ok(on)
-}
-fn mini_mode_on(app: &AppHandle) -> bool {
-    app.state::<AppState>().mini_saved.lock().map(|g| g.is_some()).unwrap_or(false)
-}
-
 #[tauri::command]
 fn toggle_mini_player_cmd(app: AppHandle) -> Result<bool, String> {
-    let on = !mini_mode_on(&app);
-    set_mini_mode(&app, on)
+    let win = app
+        .get_webview_window("mini-player")
+        .ok_or("找不到迷你播放器視窗")?;
+    let visible = win.is_visible().map_err(|e| e.to_string())?;
+    if visible {
+        win.hide().map_err(|e| e.to_string())?;
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+        emit_mini_visibility(&app, false);
+        Ok(false)
+    } else {
+        win.show().map_err(|e| e.to_string())?;
+        win.set_focus().map_err(|e| e.to_string())?;
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.hide();
+        }
+        emit_mini_visibility(&app, true);
+        Ok(true)
+    }
 }
 
+/// v1.0.5：由迷你播放器嘅關閉掣呼叫——收起迷你視窗，返返主視窗。
+/// （迷你視窗自己 hide 唔到主視窗，唔經呢度主視窗會繼續收起，
+/// 程式睇落消失咗。）
 #[tauri::command]
 fn show_main_window_cmd(app: AppHandle) -> Result<(), String> {
-    set_mini_mode(&app, false)?;
+    if let Some(main) = app.get_webview_window("main") {
+        main.show().map_err(|e| e.to_string())?;
+        main.set_focus().map_err(|e| e.to_string())?;
+    }
+    if let Some(mini) = app.get_webview_window("mini-player") {
+        let _ = mini.hide();
+    }
+    emit_mini_visibility(&app, false);
     Ok(())
 }
 
@@ -1323,7 +1310,7 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
             let cp_path0 = std::path::Path::new(cp);
             let is_thumb = cp_path0
                 .file_name()
-                .map(|n| { let n = n.to_string_lossy(); n.contains("-t512") || n.contains("-t384") || n.contains("-t256") })
+                .map(|n| n.to_string_lossy().contains("-t512"))
                 .unwrap_or(false);
             let cmyk_orig = !is_thumb && {
                 let head = std::fs::read(cp_path0).unwrap_or_default();
@@ -1339,7 +1326,7 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
                     let new_path = std::path::Path::new(&new_cp);
                     let new_is_thumb = new_path
                         .file_name()
-                        .map(|n| { let n = n.to_string_lossy(); n.contains("-t512") || n.contains("-t384") || n.contains("-t256") })
+                        .map(|n| n.to_string_lossy().contains("-t512"))
                         .unwrap_or(false);
                     let new_cmyk_orig = !new_is_thumb && {
                         let head = std::fs::read(new_path).unwrap_or_default();
@@ -1434,40 +1421,13 @@ fn repair_covers_cmd(items: Vec<CoverRepairItem>, state: State<AppState>) -> Vec
                     if !new_name.is_empty()
                         && (new_path.is_file() || std::fs::rename(cp_path, &new_path).is_ok())
                     {
-                        // 同一程再縮細做 256，唔使等下次開機先遷移。
-                        let new_cp = migrate_oversized_thumb(&new_path)
-                            .map(|np| np.to_string_lossy().to_string())
-                            .unwrap_or_else(|| new_path.to_string_lossy().to_string());
+                        let new_cp = new_path.to_string_lossy().to_string();
                         let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
                         out.push(CoverRepairResult {
                             song_path: item.song_path,
                             cover_path: Some(new_cp),
                             status: "ok".to_string(),
                             diag: format!("內嵌封面正常（{} {}×{}，{} bytes），縮圖已驗證並遷移至新版快取", info.ext, info.width, info.height, info.bytes),
-                        });
-                    } else {
-                        out.push(CoverRepairResult {
-                            song_path: item.song_path,
-                            cover_path: Some(cp.to_string()),
-                            status: "ok".to_string(),
-                            diag: format!("內嵌封面正常（{} {}×{}，{} bytes）", info.ext, info.width, info.height, info.bytes),
-                        });
-                    }
-                    continue;
-                }
-                Ok(info) if is_oversized_thumb_path(std::path::Path::new(cp)) => {
-                    // v1.0.43：舊尺寸縮圖（512/384）解碼 bitmap 太大，
-                    // Chromium 圖片快取留住成個庫嗰陣食幾百 MB。
-                    // 直接由舊縮圖縮細做 256，唔重新抽標籤；失敗就
-                    // 保留舊封面，唔好灰格。舊檔之後俾上限清理刪。
-                    if let Some(new_path) = migrate_oversized_thumb(std::path::Path::new(cp)) {
-                        let new_cp = new_path.to_string_lossy().to_string();
-                        let _ = state.store.set_cover_path(&item.song_path, Some(&new_cp));
-                        out.push(CoverRepairResult {
-                            song_path: item.song_path,
-                            cover_path: Some(new_cp),
-                            status: "reextracted".to_string(),
-                            diag: "封面縮圖已縮細至 256px 以減少記憶體用量".to_string(),
                         });
                     } else {
                         out.push(CoverRepairResult {
@@ -1702,7 +1662,6 @@ fn main() {
         window_save_last: Mutex::new(None),
         window_maximized_last: Mutex::new(None),
         drop_last: std::sync::Arc::new(Mutex::new(None)),
-        mini_saved: Mutex::new(None),
     };
     let _ = app_state.thumb_cache_cap;
 
@@ -1789,11 +1748,6 @@ fn main() {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
             // 寫唔入就退回 %APPDATA%/Music Player/lyrics/），等用戶一眼搵到。----
             let _ = lyrics::ensure_lyrics_dir();
-            // 明確設定主視窗圖示（工作列／Alt-Tab／工作管理員父程序用 app 圖示；
-            // WebView2 子程序圖示由 Microsoft 嘅 msedgewebview2.exe 決定，改唔到）。
-            if let (Some(win), Some(icon)) = (app.get_webview_window("main"), app.default_window_icon()) {
-                let _ = win.set_icon(icon.clone());
-            }
             restore_window_state(app);
             // 主窗 visible:false 等前端還原主題先 show（免閃爍）；
             // 保險絲 3 秒強制 show，前端出事都唔會冇窗。
@@ -1818,8 +1772,22 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => app.exit(0),
-                    "show" => { let _ = set_mini_mode(app, false); }
-                    "mini" => { let _ = set_mini_mode(app, true); }
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "mini" => {
+                        if let Some(w) = app.get_webview_window("mini-player") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                        if let Some(m) = app.get_webview_window("main") {
+                            let _ = m.hide();
+                        }
+                        emit_mini_visibility(app, true);
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -1961,14 +1929,23 @@ fn main() {
             // 迷你播放器視窗的 ✕ 只關迷你視窗，不結束程式。
             // 最小化 / 失去焦點 → 進入背景模式：前端 performance.js
             // 會停頻譜、停動畫、降頻更新；後端 Discord 節流至 15 秒。
+            if window.label() == "mini-player" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    // v1.0.5：迷你視窗關閉嗰陣要返返主視窗，唔係程式會
+                    // 得返系統匣圖示、畫面乜都冇。
+                    if let Some(m) = window.app_handle().get_webview_window("main") {
+                        let _ = m.show();
+                        let _ = m.set_focus();
+                    }
+                    emit_mini_visibility(window.app_handle(), false);
+                }
+                return;
+            }
             if window.label() == "main" {
                 match event {
                     WindowEvent::CloseRequested { api, .. } => {
-                        if mini_mode_on(window.app_handle()) {
-                            api.prevent_close();
-                            let _ = set_mini_mode(window.app_handle(), false);
-                            return;
-                        }
                         // 舊版直接 exit(0)：程式即刻死，WebView2 嘅
                         // beforeunload 未必跑得到，debounced / 最後
                         // 改嘅設定寫庫 invoke 亦未必完成——「較完設定
