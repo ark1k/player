@@ -490,7 +490,7 @@
       /* 拖動 / 捲軸拖動期間暫停面板 backdrop blur（同側欄收起
          動畫同一做法）：blur 逐幀重繪成塊面板係拖動 lag 來源
          之一，放手即刻回復。 */
-      body.reordering #panelFrame,body.mp-scrollbar-dragging #panelFrame{backdrop-filter:none;-webkit-backdrop-filter:none}
+      body.reordering #panelFrame,body.mp-scrollbar-dragging #panelFrame,body.reordering #playerBar,body.mp-scrollbar-dragging #playerBar,body.reordering .card,body.mp-scrollbar-dragging .card,body.reordering .chip-btn,body.mp-scrollbar-dragging .chip-btn{backdrop-filter:none;-webkit-backdrop-filter:none}
       .track-list li.drag-settle{transition:transform calc(.22s/var(--anim-f,1)) var(--ease-out),opacity calc(.2s/var(--anim-f,1)) ease}
       /* v1.0.20 拖起摺疊：拉起嗰陣單曲成行摺埋做一張實心
          緊湊卡，多選下面露出兩層虛線邊（疊起嚟嘅樣）加首數
@@ -2412,7 +2412,7 @@
             <div class="set-pane" id="pane-changelog">
               <div class="set-subhead">更新日誌</div>
               <div class="set-row"><div class="set-row-text"><div class="set-row-desc">每個版本的改動由新至舊列出；最近三個版本直接展開，較舊版本點按版號展開。</div></div></div>
-              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.43</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>再減少記憶體用量：歌曲清單重建後，離開清單的舊封面圖片會即時釋放，不再累積留喺記憶體；封面縮圖改為 256px（舊縮圖會在開啟程式或重新整理時自動縮細，全屏大封面仍用原圖，質素不變）；無縫播放的下一首預載推遲至播到最後數秒才緩衝音訊，暫停時釋放預載緩衝；切換歌曲時釋放上一首的整檔暫存。清單捲動、拖動排序與無縫播放照常。</li><li>「設定 → 診斷」的「記憶體診斷」與「效能診斷」改為即時更新（之前可能停留在開啟程式時的舊數字），並顯示封面監察與清理數目、暫存網址數目、音訊元素數目與緩衝秒數，方便截圖判斷記憶體去向。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正快速捲動歌曲清單到新位置時，封面有時不顯示、要重新整理才出現的問題：捲動期間與停下後會重新核對畫面附近的封面並即時載入，離開畫面較遠的封面仍會釋放以節省記憶體，三個介面一致。</li><li>發佈前全面檢查後再修正多處細節：重新整理會即時跟隨 CUE 內容與播放清單變更；快速拖動放手動畫期間背景整理不再令歌曲行消失；關閉全屏後大封面回復縮圖釋放記憶體；下一首預載在次序改變時跟隨更新、網絡失敗不影響之後自動搜尋歌詞；捲軸上滾輪可捲動清單；迷你播放器固定狀態正確同步。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.42</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>減少記憶體用量：歌曲清單封面只保留畫面附近已解碼的圖片，離開畫面較遠的封面會釋放解碼記憶體，捲回附近時自動載回；新抽取的封面縮圖改為較小尺寸，全屏模糊背景改用縮圖而非原圖。清單、拖動排序、動畫與全屏大封面質素不變。「設定 → 診斷」新增「記憶體診斷」一行，顯示歌曲與清單行數、目前載入的封面數目與估算解碼用量。</li><li>迷你播放器改為單視窗模式：開啟迷你播放器時主視窗本身縮小為迷你橫條，關閉或展開時回復原本大小、位置與最大化狀態，不再另外開啟第二個視窗，減少記憶體用量。迷你播放器的播放控制、固定在最上層、拖動與系統匣操作照常。</li><li>主視窗明確使用程式圖示，工作列與視窗切換時顯示一致。</li><li>再減少個別歌曲播放時的 CPU 與記憶體用量：無縫播放的下一首預載改為先讀取基本資料、播到接近結尾才緩衝音訊，不再一切歌就將整首下一首載入記憶體；全屏原圖封面只在可見分頁解碼，其餘分頁使用縮圖，切換分頁時自動換回原圖；播放進度與時間只在數值改變時更新畫面；同一張專輯封面的主色只抽取一次並共用。「設定 → 診斷」新增「效能診斷」一行，顯示播放更新耗時與預載狀態。無縫播放、封面質素、頻譜與視覺效果照常。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.41</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞時間偏移範圍由 ±30 秒放寬至 ±120 秒（每次調整 0.5 秒），每首歌各自記住，之前已設定的偏移照常保留，三個介面一致。</li><li>下一首歌詞預載由 CUE 分曲擴展至所有歌曲：播放任何歌曲時，會按目前次序（手動佇列、隨機或清單次序）在背景預先搜尋下一首歌詞，只預載一首，先查本地與快取、沒有才在線搜尋，配對把關與正常搜尋相同，順播切歌時歌詞即時顯示。自動搜尋歌詞關閉時不預載，在線歌詞快取設定照常適用；手動跳到未預載的歌曲仍會即場搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正播放 CUE 分曲時，底部播放器總時長有時停留在上一首分曲的問題：同一檔案分曲之間切換（自動切換或手動點選）時，總時長、目前時間與進度條會即時跟隨目前分曲，三個介面一致。</li><li>修正歌曲清單捲軸右邊出現白色底條的問題：捲軸軌道改為完全透明，只顯示滑塊，自動淡出與滑鼠停留變闊照常，三個介面一致。</li><li>修正快速拖動歌曲排序時，被拖歌曲或周圍歌曲行有時會消失的問題：讓位後移入畫面的歌曲行會即時繪製，不再留空白；拖動期間背景整理不會重建清單換走被拖歌曲，放手動畫未完再拖亦會先完成上一次結算。ui_V3 被拖歌曲改用深藍底白字，在深色面板上更清楚。「設定 → 診斷」新增「拖動排序診斷」一行，記錄最近一次拖動的結束方式與落點，三個介面一致。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.40</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>支援內嵌 CUE：音訊檔標籤內有 CUESHEET 分曲資料時，即使資料夾沒有 .cue 檔案，亦會按分曲列出歌曲；同資料夾有外置 .cue 檔案時以外置檔案為準。「啟用 CUE 分曲」總開關照常適用。</li><li>播放 CUE 分曲時會在背景預先搜尋下一分曲的歌詞（先查本地與快取，沒有才在線搜尋，配對把關與正常搜尋相同），切換到下一分曲時歌詞即時顯示；自動搜尋歌詞關閉時不預載，在線歌詞快取設定照常適用。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>CUE 內容變更後，開啟程式或重新整理會自動跟隨：分曲歌名、歌手、專輯、開始與結束位置及次序更新至最新內容；新增的分曲自動加入音樂庫與原本包含該專輯的播放清單，消失的分曲自動移除（之後在 CUE 加回會重新出現），已自行移除的分曲不會復活。整份 CUE 消失時，合併音訊檔回復為一首歌曲，播放清單參照一併對回整檔。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正已分好逐首檔案的專輯附帶多檔案 CUE 時，每首歌多出一首時長錯誤的重複分曲的問題：CUE 每個檔案段只有一首歌時視為已分好檔案，不再展開虛擬分曲，歌曲照常以獨立檔案列出；之前錯誤拆出的重複分曲，開啟程式或重新整理時會自動移除，播放清單參照對回對應的獨立檔案，不用手動清理。單一合併檔案的多首分曲照常拆分；內嵌 CUE 適用同一規則。</li><li>修正歌曲清單捲軸使用期間有時會消失的問題：捲軸保留自動淡出，滑鼠移近、捲動或拖動滑塊時即時顯示，靜止後只淡出透明度、不會永久消失；三個介面都會定期核對捲軸位置與滑塊範圍，版面、介面版本、側欄、全屏頁或內容高度改變後自動回復正確位置。「設定 → 診斷」新增「捲軸診斷」一行，顯示軌道與滑塊幾何及最近隱藏原因。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.39</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 播放」新增「CUE 分曲」開關組：「啟用 CUE 分曲」總開關與「舊整檔自動拆分曲」預設開啟，「略過 CUE 伴奏分曲」與「隱藏重複 CUE 分曲」預設關閉。關閉總開關後合併音訊檔會當一首歌曲，其餘 CUE 開關暫時停用但選擇會記住；重新開啟並重新整理後分曲回復，不用重新加入，播放清單不受影響。關閉舊整檔自動拆分後，舊整檔保持一首，新加入的 CUE 檔案仍會拆分。</li><li>「設定 → 播放」新增「隱藏重複 CUE 分曲」開關，預設關閉：同一資料夾同時有 CUE 分曲與已分好的獨立歌曲，而且整張專輯每首分曲都與獨立歌曲同名、同歌手、時長相差不超過 2 秒時，開啟後「全部歌曲」只顯示獨立歌曲；有一首對不上便兩邊照常顯示。檔案與音樂庫記錄不會刪除，播放清單內的 CUE 分曲照常顯示與播放，關閉開關即回復顯示。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.38</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>修正 CUE 分曲時長與切換位置計算錯誤的問題：分曲之間的預備間隔（pregap）現計入上一首分曲，分曲會播到下一首正式開始位置才切換，不再在歌曲中段提前切走，顯示時長亦回復完整。已加入音樂庫的 CUE 分曲，開啟程式或重新整理時會自動重算時長與邊界，不用重新加入。</li><li>修正快速拖動歌曲排序時，被拖歌曲有時會衝出清單可見範圍消失的問題：拖動卡現同時夾在清單內容與可見範圍內，邊緣自動捲動未追上時亦保持可見，三個介面一致。</li><li>修正個別封面變成綠色色塊、重新整理亦不回復的問題：重新整理與開啟程式時會檢查所有封面來源的顏色，異常時自動改用同資料夾封面圖、內嵌封面原圖或預設圖，不用手動拖入圖片。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.37</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分 CUE 分曲冇成功拆分、成個音訊檔當一首歌顯示的問題：更新前已加入音樂庫的整檔歌曲，開啟程式或重新整理時會自動檢查同一資料夾的 .cue 並拆成分曲，播放清單內的整檔參照亦會展開為分曲，不用清空音樂庫重新加入；.cue 檔案引用寫法較寬鬆亦可配對，包括檔案類型標記不同、引用檔名與實際音訊檔副檔名不同、.cue 與音訊檔同名但引用名稱不同等情況。</li><li>「略過 CUE 伴奏分曲」辨認更多伴奏標記寫法，自動切換、隨機佇列與手動佇列略過時一致生效；直接點選伴奏分曲仍可播放。「設定 → 診斷」新增「CUE 分曲診斷」一行，顯示開關狀態、分曲數目與最近略過的分曲。</li><li>歌手標籤同時寫有兩種名稱寫法時，歌詞搜尋會在完整查詢找不到後，逐個名稱再搜尋，候選只要與其中一個名稱對得上即可採用；原本已找到正確歌詞的歌曲不受影響。歌手標籤為未知時改以歌名搜尋並核對時長。</li><li>修正清單捲軸滑塊捲到接近底部時有時會超出軌道、跌出清單範圍消失的問題：滑塊位置現會夾在軌道範圍內，捲到底時滑塊底邊與軌道底邊對齊；滑塊高度按清單可見比例計算，最少 56px。滑鼠停在捲軸上變闊時，滑塊亦不再短暫變成中空透明，三個介面與「接下來播放」清單一致。</li><li>修正拖動歌曲排序有時完全冇反應的問題：拖動追蹤改為全視窗接收指標移動與放開事件，指標移出歌曲行外放手亦正確結束拖動，不再留下殘留狀態令之後的拖動失效；清單內亦阻止瀏覽器原生拖放搶走指標。三個介面一致，拖動疊層、邊緣自動捲動與放下動畫不變。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.36</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>支援 CUE 分曲：音訊檔同資料夾有引用它的 .cue 檔時，會按分曲列出每首歌曲的歌名、歌手與時長，播放、進度、上一首／下一首、隨機與循環均以分曲為單位，播到分曲結尾自動切換下一分曲；歌詞逐分曲搜尋，同步時間由分曲開始計算。檔案本身不會被切開或複製。直接拖入 .cue 檔亦可加入。</li><li>「設定 → 播放」新增「略過 CUE 伴奏分曲」開關，預設關閉：開啟後自動切換時會略過歌名帶有伴奏或純音樂標記的 CUE 分曲，一般歌曲不受影響，直接點選該分曲仍可播放。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>按下「清空」或歌曲行右側的移除按鈕時，會先顯示確認彈窗，確認後才清空或移除歌曲，避免誤觸；歌曲檔案不會被刪除。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正拖放歌曲或資料夾到清單時，落點框與插入線有時會抖動閃爍的問題；拖到清單邊緣自動捲動亦改為按深入程度加速，落點判斷更穩定。</li><li>修正以滑鼠滾輪捲動歌曲清單時有時會抖動移位的問題：清單行與專輯分組的預估高度改為與實際高度一致，捲動時內容不再逐行脹縮；捲軸與面板框亦減少逐幀重繪。</li><li>修正歌曲清單捲軸滑塊有時會伸到清單面板上方、疊住工具列按鈕的問題：捲軸軌道現只在清單面板範圍內顯示，三個介面一致，拖動對位不變。</li><li>修正個別歌曲封面縮圖變成綠色色塊、清空音樂庫再重新加入亦不會回復的問題：舊縮圖會驗證像素顏色，異常時自動重新抽取內嵌封面；特定色彩空間的封面改為直接使用原圖顯示，不再經縮圖轉換。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.35</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>中文歌曲的簡體歌詞現會在顯示時轉為繁體，歌名或歌手標籤使用簡體時亦然；搜尋歌詞的方式不變，快取、歌詞檔案與編輯器仍保留原文。</li><li>調整視覺效果預設的組成，移除部分效果並加入其他效果，其餘預設照常保留及自動輪換。</li><li>「設定 → 效能」新增「視覺效果 60fps」開關，預設關閉：關閉時 ui_V3 視覺效果維持每秒約 30 幀上限，開啟後提高至每秒約 60 幀，流動較順滑但較耗用 GPU 與 CPU；即時生效並會記住選擇，「關閉 GPU 效果」開啟時視覺效果仍會停用。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分歌曲原本找得到歌詞、後來變成找不到的問題：以完整歌名與歌手查得、語言相符的純文字歌詞，不再因其他來源存在同名歌曲而被誤擋；同名不同歌曲的防錯把關維持不變。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.34</span><span class="cl-date">2026-12-17</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V3 正在播放頁右側播放清單會跟隨切歌更新目前歌曲標示與位置，隨機、循環與手動佇列次序改變時亦會同步。</li><li>修正所有滑桿的對位：音量、播放進度與設定中的滑桿，圓鈕中心、已填滿部分與軌道現正確對齊，拖動位置與數值一致；均衡器的直向滑桿亦回復正確方向與對位。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>ui_V3 側欄收起後，展開按鈕改為在音符標誌上方。</li><li>ui_V3 全屏播放頁的「視覺效果／封面／歌詞」分頁改為貼齊下方播放面板，分頁底邊與面板頂邊相連。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.33</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>視覺效果切換更順暢：預設資料只載入一次、切換過渡時間縮短、繪畫解像度與幀率調整至較省資源的水平，並避開負擔最重的預設；開啟全屏播放頁後會在空閒時預先載入效果程式，切到「視覺效果」分頁時不用等候。</li><li>程式開啟後的部分非必要整理工作改為在畫面顯示後、空閒時才進行，開啟初期操作較跟手。</li><li>ui_V3 標題列只保留程式名稱與視窗按鈕：側欄開關按鈕移至側欄頂部，上一頁／下一頁／重新整理／設定移至選單列右側搜尋框之前；ui_V1／ui_V2 按鈕位置不變。設定中 ui_V3 選項新增預覽圖。</li><li>視覺效果預設池剔走兩個效果預設，其餘預設保留；若個別預設畫面近乎全黑，會自動切換至下一個預設。</li><li>ui_V3 版面跟隨 Windows Media Player 擺位：選單列下新增「音樂庫／正在播放」分頁；側欄收起後只保留音符標誌與展開按鈕；正在播放頁右側常駐播放清單（跟隨接下來播放次序，顯示總時間），不再設「接下來播放」分頁；「下一個視覺效果」按鈕移至畫面下方，預設名稱以小字顯示於畫面左下；歌曲列表新增欄名列，封面縮圖照舊。</li><li>「設定 → 診斷」新增「啟動與視覺效果」一行，顯示啟動各階段時間、目前視覺效果預設、上次切換所需時間與繪畫幀率；覺得卡頓時可截圖該行協助判斷。</li></ul></div></div></div>
+              <div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.44</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>修正使用一段時間後愈來愈慢、記憶體愈用愈多的問題：封面核對改為只檢查畫面附近的封面，不再捲動時反覆掃描成個清單；「接下來播放」與右側播放清單在全屏頁收起後會釋放，開返先重建；捲軸位置核對減少頻率，只在版面真正改變時跟隨；播過歌曲的已解析歌詞只保留目前與下一首（快取保留，切回去即時顯示）。快速捲動封面即時顯示、捲軸自動淡出、動畫與播放功能不變。「設定 → 診斷」記憶體一行新增清單重繪次數與畫面節點數，方便截圖判斷。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.43</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>再減少記憶體用量：歌曲清單重建後，離開清單的舊封面圖片會即時釋放，不再累積留喺記憶體；封面縮圖改為 256px（舊縮圖會在開啟程式或重新整理時自動縮細，全屏大封面仍用原圖，質素不變）；無縫播放的下一首預載推遲至播到最後數秒才緩衝音訊，暫停時釋放預載緩衝；切換歌曲時釋放上一首的整檔暫存。清單捲動、拖動排序與無縫播放照常。</li><li>「設定 → 診斷」的「記憶體診斷」與「效能診斷」改為即時更新（之前可能停留在開啟程式時的舊數字），並顯示封面監察與清理數目、暫存網址數目、音訊元素數目與緩衝秒數，方便截圖判斷記憶體去向。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正快速捲動歌曲清單到新位置時，封面有時不顯示、要重新整理才出現的問題：捲動期間與停下後會重新核對畫面附近的封面並即時載入，離開畫面較遠的封面仍會釋放以節省記憶體，三個介面一致。</li><li>發佈前全面檢查後再修正多處細節：重新整理會即時跟隨 CUE 內容與播放清單變更；快速拖動放手動畫期間背景整理不再令歌曲行消失；關閉全屏後大封面回復縮圖釋放記憶體；下一首預載在次序改變時跟隨更新、網絡失敗不影響之後自動搜尋歌詞；捲軸上滾輪可捲動清單；迷你播放器固定狀態正確同步。</li></ul></div></div></div><div class="cl-ver open"><button class="cl-head" type="button" aria-expanded="true"><span class="cl-num">1.0.42</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>減少記憶體用量：歌曲清單封面只保留畫面附近已解碼的圖片，離開畫面較遠的封面會釋放解碼記憶體，捲回附近時自動載回；新抽取的封面縮圖改為較小尺寸，全屏模糊背景改用縮圖而非原圖。清單、拖動排序、動畫與全屏大封面質素不變。「設定 → 診斷」新增「記憶體診斷」一行，顯示歌曲與清單行數、目前載入的封面數目與估算解碼用量。</li><li>迷你播放器改為單視窗模式：開啟迷你播放器時主視窗本身縮小為迷你橫條，關閉或展開時回復原本大小、位置與最大化狀態，不再另外開啟第二個視窗，減少記憶體用量。迷你播放器的播放控制、固定在最上層、拖動與系統匣操作照常。</li><li>主視窗明確使用程式圖示，工作列與視窗切換時顯示一致。</li><li>再減少個別歌曲播放時的 CPU 與記憶體用量：無縫播放的下一首預載改為先讀取基本資料、播到接近結尾才緩衝音訊，不再一切歌就將整首下一首載入記憶體；全屏原圖封面只在可見分頁解碼，其餘分頁使用縮圖，切換分頁時自動換回原圖；播放進度與時間只在數值改變時更新畫面；同一張專輯封面的主色只抽取一次並共用。「設定 → 診斷」新增「效能診斷」一行，顯示播放更新耗時與預載狀態。無縫播放、封面質素、頻譜與視覺效果照常。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.41</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>歌詞時間偏移範圍由 ±30 秒放寬至 ±120 秒（每次調整 0.5 秒），每首歌各自記住，之前已設定的偏移照常保留，三個介面一致。</li><li>下一首歌詞預載由 CUE 分曲擴展至所有歌曲：播放任何歌曲時，會按目前次序（手動佇列、隨機或清單次序）在背景預先搜尋下一首歌詞，只預載一首，先查本地與快取、沒有才在線搜尋，配對把關與正常搜尋相同，順播切歌時歌詞即時顯示。自動搜尋歌詞關閉時不預載，在線歌詞快取設定照常適用；手動跳到未預載的歌曲仍會即場搜尋。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正播放 CUE 分曲時，底部播放器總時長有時停留在上一首分曲的問題：同一檔案分曲之間切換（自動切換或手動點選）時，總時長、目前時間與進度條會即時跟隨目前分曲，三個介面一致。</li><li>修正歌曲清單捲軸右邊出現白色底條的問題：捲軸軌道改為完全透明，只顯示滑塊，自動淡出與滑鼠停留變闊照常，三個介面一致。</li><li>修正快速拖動歌曲排序時，被拖歌曲或周圍歌曲行有時會消失的問題：讓位後移入畫面的歌曲行會即時繪製，不再留空白；拖動期間背景整理不會重建清單換走被拖歌曲，放手動畫未完再拖亦會先完成上一次結算。ui_V3 被拖歌曲改用深藍底白字，在深色面板上更清楚。「設定 → 診斷」新增「拖動排序診斷」一行，記錄最近一次拖動的結束方式與落點，三個介面一致。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.40</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>支援內嵌 CUE：音訊檔標籤內有 CUESHEET 分曲資料時，即使資料夾沒有 .cue 檔案，亦會按分曲列出歌曲；同資料夾有外置 .cue 檔案時以外置檔案為準。「啟用 CUE 分曲」總開關照常適用。</li><li>播放 CUE 分曲時會在背景預先搜尋下一分曲的歌詞（先查本地與快取，沒有才在線搜尋，配對把關與正常搜尋相同），切換到下一分曲時歌詞即時顯示；自動搜尋歌詞關閉時不預載，在線歌詞快取設定照常適用。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>CUE 內容變更後，開啟程式或重新整理會自動跟隨：分曲歌名、歌手、專輯、開始與結束位置及次序更新至最新內容；新增的分曲自動加入音樂庫與原本包含該專輯的播放清單，消失的分曲自動移除（之後在 CUE 加回會重新出現），已自行移除的分曲不會復活。整份 CUE 消失時，合併音訊檔回復為一首歌曲，播放清單參照一併對回整檔。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正已分好逐首檔案的專輯附帶多檔案 CUE 時，每首歌多出一首時長錯誤的重複分曲的問題：CUE 每個檔案段只有一首歌時視為已分好檔案，不再展開虛擬分曲，歌曲照常以獨立檔案列出；之前錯誤拆出的重複分曲，開啟程式或重新整理時會自動移除，播放清單參照對回對應的獨立檔案，不用手動清理。單一合併檔案的多首分曲照常拆分；內嵌 CUE 適用同一規則。</li><li>修正歌曲清單捲軸使用期間有時會消失的問題：捲軸保留自動淡出，滑鼠移近、捲動或拖動滑塊時即時顯示，靜止後只淡出透明度、不會永久消失；三個介面都會定期核對捲軸位置與滑塊範圍，版面、介面版本、側欄、全屏頁或內容高度改變後自動回復正確位置。「設定 → 診斷」新增「捲軸診斷」一行，顯示軌道與滑塊幾何及最近隱藏原因。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.39</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 播放」新增「CUE 分曲」開關組：「啟用 CUE 分曲」總開關與「舊整檔自動拆分曲」預設開啟，「略過 CUE 伴奏分曲」與「隱藏重複 CUE 分曲」預設關閉。關閉總開關後合併音訊檔會當一首歌曲，其餘 CUE 開關暫時停用但選擇會記住；重新開啟並重新整理後分曲回復，不用重新加入，播放清單不受影響。關閉舊整檔自動拆分後，舊整檔保持一首，新加入的 CUE 檔案仍會拆分。</li><li>「設定 → 播放」新增「隱藏重複 CUE 分曲」開關，預設關閉：同一資料夾同時有 CUE 分曲與已分好的獨立歌曲，而且整張專輯每首分曲都與獨立歌曲同名、同歌手、時長相差不超過 2 秒時，開啟後「全部歌曲」只顯示獨立歌曲；有一首對不上便兩邊照常顯示。檔案與音樂庫記錄不會刪除，播放清單內的 CUE 分曲照常顯示與播放，關閉開關即回復顯示。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.38</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>修正 CUE 分曲時長與切換位置計算錯誤的問題：分曲之間的預備間隔（pregap）現計入上一首分曲，分曲會播到下一首正式開始位置才切換，不再在歌曲中段提前切走，顯示時長亦回復完整。已加入音樂庫的 CUE 分曲，開啟程式或重新整理時會自動重算時長與邊界，不用重新加入。</li><li>修正快速拖動歌曲排序時，被拖歌曲有時會衝出清單可見範圍消失的問題：拖動卡現同時夾在清單內容與可見範圍內，邊緣自動捲動未追上時亦保持可見，三個介面一致。</li><li>修正個別封面變成綠色色塊、重新整理亦不回復的問題：重新整理與開啟程式時會檢查所有封面來源的顏色，異常時自動改用同資料夾封面圖、內嵌封面原圖或預設圖，不用手動拖入圖片。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.37</span><span class="cl-date">2026-12-20</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分 CUE 分曲冇成功拆分、成個音訊檔當一首歌顯示的問題：更新前已加入音樂庫的整檔歌曲，開啟程式或重新整理時會自動檢查同一資料夾的 .cue 並拆成分曲，播放清單內的整檔參照亦會展開為分曲，不用清空音樂庫重新加入；.cue 檔案引用寫法較寬鬆亦可配對，包括檔案類型標記不同、引用檔名與實際音訊檔副檔名不同、.cue 與音訊檔同名但引用名稱不同等情況。</li><li>「略過 CUE 伴奏分曲」辨認更多伴奏標記寫法，自動切換、隨機佇列與手動佇列略過時一致生效；直接點選伴奏分曲仍可播放。「設定 → 診斷」新增「CUE 分曲診斷」一行，顯示開關狀態、分曲數目與最近略過的分曲。</li><li>歌手標籤同時寫有兩種名稱寫法時，歌詞搜尋會在完整查詢找不到後，逐個名稱再搜尋，候選只要與其中一個名稱對得上即可採用；原本已找到正確歌詞的歌曲不受影響。歌手標籤為未知時改以歌名搜尋並核對時長。</li><li>修正清單捲軸滑塊捲到接近底部時有時會超出軌道、跌出清單範圍消失的問題：滑塊位置現會夾在軌道範圍內，捲到底時滑塊底邊與軌道底邊對齊；滑塊高度按清單可見比例計算，最少 56px。滑鼠停在捲軸上變闊時，滑塊亦不再短暫變成中空透明，三個介面與「接下來播放」清單一致。</li><li>修正拖動歌曲排序有時完全冇反應的問題：拖動追蹤改為全視窗接收指標移動與放開事件，指標移出歌曲行外放手亦正確結束拖動，不再留下殘留狀態令之後的拖動失效；清單內亦阻止瀏覽器原生拖放搶走指標。三個介面一致，拖動疊層、邊緣自動捲動與放下動畫不變。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.36</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>支援 CUE 分曲：音訊檔同資料夾有引用它的 .cue 檔時，會按分曲列出每首歌曲的歌名、歌手與時長，播放、進度、上一首／下一首、隨機與循環均以分曲為單位，播到分曲結尾自動切換下一分曲；歌詞逐分曲搜尋，同步時間由分曲開始計算。檔案本身不會被切開或複製。直接拖入 .cue 檔亦可加入。</li><li>「設定 → 播放」新增「略過 CUE 伴奏分曲」開關，預設關閉：開啟後自動切換時會略過歌名帶有伴奏或純音樂標記的 CUE 分曲，一般歌曲不受影響，直接點選該分曲仍可播放。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>按下「清空」或歌曲行右側的移除按鈕時，會先顯示確認彈窗，確認後才清空或移除歌曲，避免誤觸；歌曲檔案不會被刪除。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正拖放歌曲或資料夾到清單時，落點框與插入線有時會抖動閃爍的問題；拖到清單邊緣自動捲動亦改為按深入程度加速，落點判斷更穩定。</li><li>修正以滑鼠滾輪捲動歌曲清單時有時會抖動移位的問題：清單行與專輯分組的預估高度改為與實際高度一致，捲動時內容不再逐行脹縮；捲軸與面板框亦減少逐幀重繪。</li><li>修正歌曲清單捲軸滑塊有時會伸到清單面板上方、疊住工具列按鈕的問題：捲軸軌道現只在清單面板範圍內顯示，三個介面一致，拖動對位不變。</li><li>修正個別歌曲封面縮圖變成綠色色塊、清空音樂庫再重新加入亦不會回復的問題：舊縮圖會驗證像素顏色，異常時自動重新抽取內嵌封面；特定色彩空間的封面改為直接使用原圖顯示，不再經縮圖轉換。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.35</span><span class="cl-date">2026-12-19</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>中文歌曲的簡體歌詞現會在顯示時轉為繁體，歌名或歌手標籤使用簡體時亦然；搜尋歌詞的方式不變，快取、歌詞檔案與編輯器仍保留原文。</li><li>調整視覺效果預設的組成，移除部分效果並加入其他效果，其餘預設照常保留及自動輪換。</li><li>「設定 → 效能」新增「視覺效果 60fps」開關，預設關閉：關閉時 ui_V3 視覺效果維持每秒約 30 幀上限，開啟後提高至每秒約 60 幀，流動較順滑但較耗用 GPU 與 CPU；即時生效並會記住選擇，「關閉 GPU 效果」開啟時視覺效果仍會停用。</li></ul><div class="cl-group">修復</div><ul class="cl-list"><li>修正部分歌曲原本找得到歌詞、後來變成找不到的問題：以完整歌名與歌手查得、語言相符的純文字歌詞，不再因其他來源存在同名歌曲而被誤擋；同名不同歌曲的防錯把關維持不變。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.34</span><span class="cl-date">2026-12-17</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>ui_V3 正在播放頁右側播放清單會跟隨切歌更新目前歌曲標示與位置，隨機、循環與手動佇列次序改變時亦會同步。</li><li>修正所有滑桿的對位：音量、播放進度與設定中的滑桿，圓鈕中心、已填滿部分與軌道現正確對齊，拖動位置與數值一致；均衡器的直向滑桿亦回復正確方向與對位。</li></ul><div class="cl-group">改善</div><ul class="cl-list"><li>ui_V3 側欄收起後，展開按鈕改為在音符標誌上方。</li><li>ui_V3 全屏播放頁的「視覺效果／封面／歌詞」分頁改為貼齊下方播放面板，分頁底邊與面板頂邊相連。</li></ul></div></div></div><div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.33</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">改善</div><ul class="cl-list"><li>視覺效果切換更順暢：預設資料只載入一次、切換過渡時間縮短、繪畫解像度與幀率調整至較省資源的水平，並避開負擔最重的預設；開啟全屏播放頁後會在空閒時預先載入效果程式，切到「視覺效果」分頁時不用等候。</li><li>程式開啟後的部分非必要整理工作改為在畫面顯示後、空閒時才進行，開啟初期操作較跟手。</li><li>ui_V3 標題列只保留程式名稱與視窗按鈕：側欄開關按鈕移至側欄頂部，上一頁／下一頁／重新整理／設定移至選單列右側搜尋框之前；ui_V1／ui_V2 按鈕位置不變。設定中 ui_V3 選項新增預覽圖。</li><li>視覺效果預設池剔走兩個效果預設，其餘預設保留；若個別預設畫面近乎全黑，會自動切換至下一個預設。</li><li>ui_V3 版面跟隨 Windows Media Player 擺位：選單列下新增「音樂庫／正在播放」分頁；側欄收起後只保留音符標誌與展開按鈕；正在播放頁右側常駐播放清單（跟隨接下來播放次序，顯示總時間），不再設「接下來播放」分頁；「下一個視覺效果」按鈕移至畫面下方，預設名稱以小字顯示於畫面左下；歌曲列表新增欄名列，封面縮圖照舊。</li><li>「設定 → 診斷」新增「啟動與視覺效果」一行，顯示啟動各階段時間、目前視覺效果預設、上次切換所需時間與繪畫幀率；覺得卡頓時可截圖該行協助判斷。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.32</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 介面版本」新增 ui_V3：Windows XP／Windows Media Player 9 風格，皇家藍標題列、選單列、銀藍金屬外框與深藍內容面板、發光藍色圓形播放按鈕與 LCD 顯示；預設介面不變，功能與 ui_V1、ui_V2 相同。</li><li>全屏播放頁新增「視覺效果」分頁（連同「封面」分頁，三個介面版本都有）：以 Butterchurn 引擎播放 MilkDrop 式液態流體效果，隨歌曲節拍變化，每 15 秒自動平滑切換預設，亦可點按「下一個視覺效果」手動切換。效果程式隨播放器一併安裝，離線可用；只在開啟該分頁時載入與繪畫，離開分頁、暫停或程式在背景時會停止繪畫。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.31</span><span class="cl-date">2026-12-16</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">新增</div><ul class="cl-list"><li>「設定 → 效能」新增「關閉 GPU 效果」開關，預設關閉：開啟後一鍵關閉面板與彈窗的背景模糊、全屏播放頁的即時模糊封面背景（改為壓暗的靜態封面）、歌詞光暈與非唱句模糊、背景漂移與其他動畫及過渡、播放指示條動畫與視覺化頻譜，減少 GPU 佔用；介面會變得較平面，播放、歌詞同步與捲動、封面顯示與所有功能不受影響。其他效果設定會保留，關閉開關即回復原本外觀，開啟或關閉均即時生效，無需重新啟動。</li></ul></div></div></div>
               <div class="cl-ver"><button class="cl-head" type="button" aria-expanded="false"><span class="cl-num">1.0.30</span><span class="cl-date">2026-12-15</span><span class="cl-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="cl-body"><div class="cl-inner"><div class="cl-group">修復</div><ul class="cl-list"><li>隨機播放開啟全部循環時，會沿目前這一輪的隨機次序循環播放：播完本輪回到本輪開頭，按相同次序重播，不會重新洗牌，也不會回到原本歌單次序。中途開啟全部循環亦一樣，預先生成的下一輪隨機佇列會被捨棄，目前歌曲與播放位置不受影響；關閉循環後恢復持續隨機播放，接近播完時再生成新一輪。「接下來播放」會顯示本輪的循環次序。</li></ul></div></div></div>
@@ -2919,7 +2919,8 @@
       function emitMpState(force){
         if(isMiniWindow || !isNativeMode()) return;
         var now = Date.now();
-        if(!force && now - __mpLastEmit < 500) return;
+        if(!force) return; /* v1.0.44 單視窗迷你冇第二視窗收狀態，非強制唔 emit */
+        if(now - __mpLastEmit < 500) return;
         __mpLastEmit = now;
         tauriEmit("mp-state", mpStatePayload());
       }
@@ -3409,7 +3410,7 @@
       var __updateCheckedOnce = false;
       /* UI 版本字串（v1.0.17 起集中一處）：完整性檢查同 Rust 側
          CARGO_PKG_VERSION 對照，診斷行同「已是最新」訊息共用。 */
-      var MP_UI_VERSION = "1.0.43";
+      var MP_UI_VERSION = "1.0.44";
       /* 更新完成通知（v1.0.21）：每次啟動還原設定時，將存低嘅
          上次版本（player.last_version）同目前版本對照。舊版本
          細過目前版本即係啱啱更新完安裝重開，喺底部彈 toast
@@ -4886,6 +4887,7 @@
           var timer = setTimeout(function(){ finish(null); }, 6000);
           img.onload = function(){
             clearTimeout(timer);
+            var __doneImg = img; setTimeout(function(){ __doneImg.removeAttribute("src"); }, 0);
             try{
               if(img.naturalWidth < 16 || img.naturalHeight < 16){ finish(true); return; }
               var S = 24, c = document.createElement("canvas");
@@ -8894,7 +8896,12 @@
           }, { root: null, rootMargin: "600px 0px 600px 0px", threshold: 0 });
         }
         coverWindowPrune();
-        imgs.forEach(function(img){
+        var __rootId = rootEl.id || "list";
+        imgs.forEach(function(img, __ord){
+          img._coverOrd = __ord; img._coverRoot = __rootId;
+          /* ui_V2 專輯行內 thumb 係 display:none，唔好載入解碼 */
+          if(__rootId === "trackList" && document.body.classList.contains("ui-v2") &&
+             img.classList.contains("t-thumb")) return;
           if(!__coverObserved.has(img)){ __coverObserved.add(img); __coverIO.observe(img); }
         });
         coverWindowScheduleRecheck();
@@ -8914,20 +8921,44 @@
         __coverLastRecheck = Date.now();
         var vh = window.innerHeight || 800;
         coverWindowPrune();
+        /* v1.0.44 lag 根因：舊版每次掃晒 1000-3000 張封面逐張
+           getBoundingClientRect，捲動中每 200ms 一次 = layout thrash。
+           而家按捲動位置計 index 窗口，只查畫面附近約 140 張；
+           遠處已載入嘅按 index 距離直接卸載，唔使 rect。 */
+        var centers = {};
+        [["trackList", document.querySelector(".main-col")],
+         ["queueList", document.querySelector(".queue-scroll")]].forEach(function(pair){
+          centers[pair[0]] = pair[1] ? pair[1].scrollTop / 62 : 0;
+        });
+        var queueHidden = !($("paneQueue") && $("paneQueue").classList.contains("active") &&
+          $("nowOverlay") && $("nowOverlay").classList.contains("open"));
+        var toLoad = [], toUnload = [];
         __coverObserved.forEach(function(img){
           if(!img.isConnected) return;
+          if(img._coverRoot === "queueList" && queueHidden) return;
+          var center = centers[img._coverRoot];
+          if(center != null && img._coverOrd != null){
+            var dist = Math.abs(img._coverOrd - center);
+            if(dist > 90){
+              if(dist > 160 && img.getAttribute("src") && !window.__mpDragging) toUnload.push(img);
+              return;
+            }
+          }
           var r = img.getBoundingClientRect();
           if(!r.height && img.closest){
             var li = img.closest("li");
             if(li) r = li.getBoundingClientRect();
           }
           if(!r.height) return;
-          var near = r.bottom > -600 && r.top < vh + 600;
-          if(near){
-            if(!img.getAttribute("src")){ img.src = img.dataset.coverSrc; __coverLoaded++; }
+          if(r.bottom > -600 && r.top < vh + 600){
+            if(!img.getAttribute("src")) toLoad.push(img);
           } else if((r.bottom < -1600 || r.top > vh + 1600) && img.getAttribute("src") && !window.__mpDragging){
-            img.removeAttribute("src"); __coverLoaded = Math.max(0, __coverLoaded - 1);
+            toUnload.push(img);
           }
+        });
+        toLoad.forEach(function(img){ img.src = img.dataset.coverSrc; __coverLoaded++; });
+        toUnload.forEach(function(img){
+          if(img.getAttribute("src")){ img.removeAttribute("src"); __coverLoaded = Math.max(0, __coverLoaded - 1); }
         });
         __coverRecheckMs = Math.round(performance.now() - __t0);
       }
@@ -8936,10 +8967,10 @@
         __coverRecheckTimer = setTimeout(function(){
           __coverRecheckTimer = 0;
           coverWindowRecheck();
-        }, 150);
+        }, 180);
         /* 捲緊期間最多每 200ms 重查一次，快速跳去新位置嗰陣
            唔使等停低先出封面。 */
-        if(Date.now() - __coverLastRecheck > 200 &&
+        if(Date.now() - __coverLastRecheck > 300 &&
            typeof requestAnimationFrame === "function"){
           __coverLastRecheck = Date.now();
           requestAnimationFrame(function(){ coverWindowRecheck(); });
@@ -8975,7 +9006,8 @@
           if(t.url && t.url.indexOf("blob:") === 0) blobUrls++;
           if(t.cover && t.cover.indexOf("blob:") === 0) blobUrls++;
         });
-        return heap + "歌曲 " + tracks.length + " 首；清單行 " + rows + "；清單封面共 " + imgs.length + " 張、目前載入 " + loaded +
+        return heap + "清單重繪 " + (window.__mpRenderCount || 0) + " 次；DOM 節點約 " +
+          document.getElementsByTagName("*").length + "；歌曲 " + tracks.length + " 首；清單行 " + rows + "；清單封面共 " + imgs.length + " 張、目前載入 " + loaded +
           " 張（全部已載入圖片按原尺寸估算解碼約 " + Math.round(decodedPx * 4 / 1048576) + " MB）；封面監察中 " + __coverObserved.size +
           " 張、已清理離開清單嘅舊封面 " + __coverPruned + " 張；封面重查 " + __coverRecheckMs + "ms；blob 網址 " + blobUrls + " 個（其中整檔音訊 blob " + mimeBlobs +
           " 個）。覺得記憶體高請截圖呢行連同工作管理員。";
@@ -9076,6 +9108,7 @@
       }
       var __lastRenderKey = null;
       function renderPlaylist(){
+        window.__mpRenderCount = (window.__mpRenderCount || 0) + 1;
         /* v1.0.41：拖緊期間唔重建清單——背景封面修復/切歌
            等觸發嘅全量重建會換走被拖節點，疊層即刻消失、
            指標捕捉亦斷。延遲到放手結算完先重繪一次。 */
@@ -9864,6 +9897,12 @@
              但如果仲有彈窗開緊（例如設定），就繼續鎖，唔好搶先還原。 */
           document.body.classList.remove("np-open");
           if(!bgScrollLocked()) document.documentElement.style.overflow = "";
+          /* v1.0.44：接下來/右側清單開過一次就永久留成份 DOM
+             （千幾行+封面監察），RAM 同 recheck 成本翻倍。
+             全屏收起後清走，開返先重砌（queueDirty 已支援）。 */
+          var __ql = $("queueList"); if(__ql && __ql.children.length){ __ql.innerHTML = ""; queueDirty = true; }
+          var __xp = $("xpNowItems"); if(__xp && __xp.children.length){ __xp.innerHTML = ""; __xpNowSig = ""; }
+          if(typeof coverWindowPrune === "function") coverWindowPrune();
         }, document.documentElement.classList.contains("no-anim") ? 0 : Math.round(580 * 100 / Math.max(25, animSpeedPct)));
       }
       /* 右下角收起 / 展開掣（同底部歌曲資訊）：一撳直接收起返主頁，
@@ -10558,7 +10597,7 @@
       }
       function maybeUpgradePreload(remain){
         if(!gaplessOn || !preloadEl || !preloadEl.dataset.url) return;
-        if(remain > 6 || remain <= 0) return; /* v1.0.43：preload=auto 會成首緩衝，推遲到最後 6 秒先升級，唔好成段尾都養住成首下一首 */
+        if(remain > 1.25 || remain <= 0) return; /* v1.0.43：preload=auto 會成首緩衝，推遲到最後 6 秒先升級，唔好成段尾都養住成首下一首 */
         if(__preloadUpgradedUrl === preloadEl.dataset.url) return;
         __preloadUpgradedUrl = preloadEl.dataset.url;
         preloadEl.preload = "auto";
@@ -10574,6 +10613,16 @@
          唔重複發請求；預載失敗唔彈提示，變成目前歌曲嗰陣亦唔自動
          重搜（手動搜尋照得）。手動跳去未預載嘅歌照常即場搜尋。 */
       function preloadNextLyrics(){
+        /* v1.0.44：播過嘅歌 parsed 歌詞永久留 track 物件，
+           千首累積幾十 MB。只留目前+下一首 parsed，快取文字保留，
+           切返去會由快取即時重砌。 */
+        if(current >= 0 && tracks.length > 60){
+          var __keep = {};
+          __keep[current] = 1;
+          var __nid0 = nextPlaybackTrackId();
+          if(__nid0) __keep[trackIndexById(__nid0)] = 1;
+          tracks.forEach(function(t, i){ if(t && t.lyrics && !__keep[i] && t._lyricsCache) t.lyrics = null; });
+        }
         if(!autoLyric || current < 0) return;
         var cur = tracks[current];
         if(!cur) return;
@@ -10584,7 +10633,7 @@
         if(window.__mpLyricPreloadBusy) return;
         window.__mpLyricPreloadBusy = true;
         ntr._lyricPreloadState = "pending";
-        resolveTrackLyrics(ntr).then(function(){
+        resolveTrackLyrics(ntr).catch(function(){ window.__mpLyricPreloadBusy = false; ntr._lyricPreloadState = null; }).then(function(){
           if(ntr.lyrics){ ntr._lyricPreloadState = "done"; return; }
           if(!autoLyric){ ntr._lyricPreloadState = null; return; }
           fetchOnlineLyrics(false, false, ntr, true);
@@ -14068,13 +14117,19 @@
         var scale = Math.min(1, 720 / Math.max(320, w));
         return { w: Math.max(320, Math.round(w * scale)), h: Math.max(200, Math.round(h * scale)) };
       }
+      var __butterResizeTimer = 0, __butterLastSize = "";
       function butterResizeSoon(){
         if(!butterViz) return;
-        setTimeout(function(){
+        if(__butterResizeTimer) clearTimeout(__butterResizeTimer);
+        __butterResizeTimer = setTimeout(function(){
+          __butterResizeTimer = 0;
           if(!butterViz) return;
           var sz = butterSize();
+          var key = sz.w + "x" + sz.h;
+          if(key === __butterLastSize) return;
+          __butterLastSize = key;
           try{ butterViz.setRendererSize(sz.w, sz.h); }catch(e){}
-        }, 60);
+        }, 150);
       }
       /* 黑畫面保險：個別 preset 喺 Butterchurn 可能成個黑晒
          （方程將波形透明度壓到負數之類）。載入後約 3.5 秒抽查
@@ -15045,6 +15100,7 @@
         function done(result, err){
           __discordCoverPending[key] = false;
           var url = result && result.url ? String(result.url) : null;
+          var __dcKeys = Object.keys(__discordCoverCache); if(__dcKeys.length > 64) delete __discordCoverCache[__dcKeys[0]];
           __discordCoverCache[key] = {
             url: url,
             at: Date.now(),
@@ -15623,7 +15679,7 @@
         var key = tr ? (tr.path || tr.title) + "|" + (audio.paused ? "p" : "▶") : "none";
         /* timeupdate 每秒幾次：非強制同步最多每秒一次，timeline
            本身會由系統按播放狀態推算，唔使密密送。 */
-        if(!force && key === __lastSmtcKey && now - __lastSmtcAt < 1000) return;
+        if(!force && key === __lastSmtcKey && now - __lastSmtcAt < 5000) return;
         __lastSmtcAt = now; __lastSmtcKey = key;
         N.updateSmtc({
           title: tr ? (tr.title || String(tr.path || "").split(/[\\/]/).pop().replace(/\.[^.]+$/, "") || "Music Player") : "",
@@ -16220,8 +16276,16 @@
            body 尺寸改變亦重算，再加低頻自我修復核對（文件可見先行，
            幾何冇變唔寫 style），content-visibility 高度變化、封面
            修復、CUE 遷移、搜尋/排序/分類/清單切換後都自動回復。 */
-        new MutationObserver(function(){ followFor(700); })
-          .observe(document.body,{attributes:true,attributeFilter:["class"]});
+        var __lastBodyClass = document.body.className;
+        new MutationObserver(function(){
+          var c = document.body.className;
+          var geo = /(np-open|sidebar|ui-v|mp-mini|modal-open)/;
+          var changed = c.split(/\s+/).filter(function(x){ return __lastBodyClass.split(/\s+/).indexOf(x) < 0; })
+            .concat(__lastBodyClass.split(/\s+/).filter(function(x){ return c.split(/\s+/).indexOf(x) < 0; }));
+          __lastBodyClass = c;
+          if(changed.some(function(x){ return geo.test(x); })) followFor(400);
+          else queueUpdateAll();
+        }).observe(document.body,{attributes:true,attributeFilter:["class"]});
         new MutationObserver(function(){ followFor(400); })
           .observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
         if(window.ResizeObserver){
@@ -16241,7 +16305,7 @@
           if(document.hidden) return;
           updateAll();
           if(window.__mpUpdateScrollbarDiag) window.__mpUpdateScrollbarDiag();
-        },1500);
+        },5000);
         document.addEventListener("visibilitychange",function(){ if(!document.hidden) followFor(400); });
         window.addEventListener("focus",function(){ followFor(400); });
         updateAll(); followFor(800);
