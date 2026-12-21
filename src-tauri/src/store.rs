@@ -22,6 +22,10 @@ pub struct StoredTrack {
     pub cover_path: Option<String>,
     /// 釘選封面（單獨加入的圖片）的圖片路徑；無則為 None，由資料夾規則決定。
     pub pinned_cover: Option<String>,
+    /// 釘選封面 512 縮圖（v1.0.47，唔入 DB，載入時即場砌/查快取）；
+    /// 清單/底部用縮圖，全屏可見分頁先用 pinned_cover 原圖。
+    #[serde(default)]
+    pub pinned_cover_thumb: Option<String>,
     /// 歌詞快取（LRC 全文）：淨係編輯 / 新加 / 匯出嗰陣先寫入。
     /// 上網搵返嚟嘅歌詞只有開咗快取開關先寫入（lyrics_online=1）。重掃唔會覆蓋佢（upsert 唔掂呢欄）。
     pub lyrics_text: Option<String>,
@@ -397,6 +401,7 @@ impl Store {
                     bitrate_kbps: r.get(8)?,
                     cover_path: r.get(9)?,
                     pinned_cover: r.get(10)?,
+            pinned_cover_thumb: None,
                     lyrics_text: r.get(11)?,
                     added_at: r.get(12)?,
                     lyrics_online: r.get::<_, Option<i64>>(13)?.map(|v| v != 0),
@@ -850,6 +855,7 @@ mod tests {
                 bitrate_kbps: Some(900),
                 cover_path: Some("D:\\Music\\thumbs\\x.jpg".into()),
                 pinned_cover: None,
+            pinned_cover_thumb: None,
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
@@ -877,6 +883,7 @@ mod tests {
             path: path.into(), title: Some("T".into()), artist: None, album: None,
             duration_secs: None, folder: "D:\\Music".into(), sample_rate_hz: None,
             bit_depth: None, bitrate_kbps: None, cover_path: None, pinned_cover: None,
+            pinned_cover_thumb: None,
             lyrics_text: None, lyrics_online: None, lyrics_offset: None,
             added_at: None, cue_start_secs: no.map(|_| 0.0), cue_end_secs: None, cue_track_no: no,
         };
@@ -930,6 +937,7 @@ mod tests {
                 bitrate_kbps: None,
                 cover_path: None,
                 pinned_cover: None,
+            pinned_cover_thumb: None,
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
@@ -962,6 +970,7 @@ mod tests {
             bitrate_kbps: None,
             cover_path: None,
             pinned_cover: None,
+            pinned_cover_thumb: None,
             lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
@@ -1001,6 +1010,7 @@ mod tests {
                 bitrate_kbps: None,
                 cover_path: None,
                 pinned_cover: None,
+            pinned_cover_thumb: None,
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
@@ -1028,6 +1038,7 @@ mod tests {
                 bitrate_kbps: None,
                 cover_path: None,
                 pinned_cover: None,
+            pinned_cover_thumb: None,
                 lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
@@ -1058,6 +1069,7 @@ mod tests {
             bitrate_kbps: None,
             cover_path: None,
             pinned_cover: None,
+            pinned_cover_thumb: None,
             lyrics_text: None,
                 lyrics_online: None,
                 lyrics_offset: None,
@@ -1114,6 +1126,7 @@ mod tests {
             path: path.into(), title: Some("Song".into()), artist: None, album: None,
             duration_secs: None, folder: "D:\\Music".into(), sample_rate_hz: None,
             bit_depth: None, bitrate_kbps: None, cover_path: None, pinned_cover: None,
+            pinned_cover_thumb: None,
             lyrics_text: None, lyrics_online: None, lyrics_offset: None, added_at: None, cue_start_secs: None, cue_end_secs: None, cue_track_no: None,
         };
         store.upsert_tracks(&[mk(a), mk(b)], true).unwrap();
@@ -1180,6 +1193,7 @@ mod tests {
             bitrate_kbps: None,
             cover_path: None,
             pinned_cover: None,
+            pinned_cover_thumb: None,
             lyrics_text: None,
             lyrics_online: None,
             lyrics_offset: None,

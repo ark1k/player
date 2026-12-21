@@ -69,7 +69,7 @@
         return { path: t.path, folder: t.folder, title: t.title, artist: t.artist,
                  album: t.album, durationSecs: t.duration_secs,
                  sampleRateHz: t.sample_rate_hz, bitDepth: t.bit_depth,
-                 bitrateKbps: t.bitrate_kbps, coverPath: t.cover_path, pinnedCover: t.pinned_cover || null,
+                 bitrateKbps: t.bitrate_kbps, coverPath: t.cover_path, pinnedCover: t.pinned_cover || null, pinnedCoverThumb: t.pinned_cover_thumb || null,
                  lyricsCache: t.lyrics_text || null,
                  lyricsOnline: !!t.lyrics_online,
                  lyricsOffset: (typeof t.lyrics_offset === 'number' ? t.lyrics_offset : null),

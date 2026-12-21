@@ -95,6 +95,11 @@ pub struct FolderImage {
     /// 修改時間，冇變就唔使重查 / 重套封面，refresh 負擔最低。
     #[serde(default)]
     pub modified_ms: Option<i64>,
+    /// v1.0.47：資料夾封面 512px 去重縮圖（%APPDATA% 快取，唔寫入
+    /// 歌曲資料夾）；path 保留原圖，全屏可見分頁先用原圖。本身
+    /// 已夠細 / CMYK 等唔砌縮圖嗰陣為 None，前端用返 path。
+    #[serde(default)]
+    pub thumb_path: Option<String>,
 }
 
 /// 由路徑砌 FolderImage（掃描同 refresh 補封面共用）。
@@ -114,6 +119,7 @@ pub fn folder_image(path: &Path) -> FolderImage {
         is_generic_cover: is_generic_cover_name(&name),
         file_name: name,
         modified_ms,
+        thumb_path: cover_thumb_for_file(path),
     }
 }
 
@@ -502,7 +508,8 @@ pub fn jpeg_component_count(data: &[u8]) -> Option<u8> {
 /// 顏色唔會得咁少。解唔到碼亦當異常。
 pub fn cover_pixels_suspicious(data: &[u8]) -> bool {
     let img = match image::load_from_memory(data) {
-        Ok(img) => img.to_rgb8(),
+        // 先縮到細樣本先轉 RGB 抽樣，唔好成張原圖轉一份像素陣列。
+        Ok(img) => img.thumbnail(64, 64).to_rgb8(),
         Err(_) => return true,
     };
     let (w, h) = img.dimensions();
@@ -530,10 +537,24 @@ pub fn cover_pixels_suspicious(data: &[u8]) -> bool {
 
 /// 已存封面檔像素係咪異常（綠塊爛縮圖）。讀唔到檔當異常。
 pub fn cover_file_pixels_suspicious(path: &Path) -> bool {
-    match std::fs::read(path) {
+    // 原圖有同內容縮圖就驗縮圖，refresh 唔逐張全尺寸解碼原圖。
+    let probe_path = thumb_path_for_orig(path)
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| path.to_path_buf());
+    match std::fs::read(&probe_path) {
         Ok(data) => cover_pixels_suspicious(&data),
         Err(_) => true,
     }
+}
+
+/// 快取原圖路徑推返同內容縮圖路徑（c<hash>-orig.<ext> →
+/// c<hash>-t512v2o<ext>.jpg），推唔到回 None。
+fn thumb_path_for_orig(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_string_lossy().to_string();
+    let pos = name.find("-orig.")?;
+    let ext = &name[pos + 6..];
+    if ext.is_empty() { return None; }
+    Some(path.with_file_name(format!("{}-t512v2o{}.jpg", &name[..pos], ext)))
 }
 
 /// 縮圖檔名係咪舊版格式（-t512o…，v1.0.36 之前砌嘅，
@@ -687,6 +708,46 @@ fn write_embedded_cover(_song_path: &Path, data: &[u8], mime: &str) -> Option<St
     Some(orig.to_string_lossy().to_string())
 }
 
+/// 資料夾 / 釘選封面砌去重 512 縮圖（v1.0.47）：同內嵌封面共用
+/// 內容雜湊檔名同 %APPDATA% thumbs 快取，唔寫入歌曲資料夾，
+/// 亦唔複製原圖入快取（原圖留喺原位，全屏先讀）。本身已夠細、
+/// CMYK（砌縮圖會綠塊）或砌唔到就回 None，呼叫方用返原圖，
+/// 唔好灰格。已存在縮圖先驗完整 + 像素，爛咗刪走重新砌，
+/// 綠塊修復照常。
+pub fn cover_thumb_for_file(path: &Path) -> Option<String> {
+    let data = std::fs::read(path).ok()?;
+    let ext = image_ext_of(&data, "");
+    if ext.is_empty() || data.len() < 16 {
+        return None;
+    }
+    let mut h = DefaultHasher::new();
+    data.hash(&mut h);
+    let content = h.finish();
+    let thumb_name = format!("c{content:016x}-t512v2o{ext}.jpg");
+    let dir = thumb_cache_dir();
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    let thumb_path = dir.join(&thumb_name);
+    if std::fs::metadata(&thumb_path).map(|m| m.len() > 0).unwrap_or(false) {
+        if validate_cover_file(&thumb_path).is_ok()
+            && !cover_file_pixels_suspicious(&thumb_path)
+        {
+            touch_if_old(&thumb_path);
+            return Some(thumb_path.to_string_lossy().to_string());
+        }
+        let _ = std::fs::remove_file(&thumb_path);
+    }
+    let thumb_data = make_cover_thumb(&data)?;
+    // 綠塊原圖砌出嚟嘅縮圖 make_cover_thumb 已擋；呢度再驗一次，
+    // 唔好將異常縮圖當正常封面派出去。
+    if cover_pixels_suspicious(&thumb_data) {
+        return None;
+    }
+    write_cache_file(&dir, &thumb_name, &thumb_data)
+        .map(|p| p.to_string_lossy().to_string())
+}
+
 /// 呢個封面路徑係咪 v1.0.22 新格式（內容去重）。舊格式係
 /// 「歌曲雜湊-內容雜湊.副檔名」逐首一份原圖，repair 嗰陣
 /// 見到就重新抽取遷移去新格式，舊檔之後俾上限清理當無引用刪。
@@ -749,10 +810,12 @@ fn prune_cover_cache_in(
             // 唔會當無引用第一批刪走（但第二批仍然可刪）。
             let is_referenced = referenced.contains(&path.to_string_lossy().to_string())
                 || protected_orig_names.contains(&name);
-            let bucket = if !is_referenced {
-                0
-            } else if name.contains("-orig.") {
-                1
+            // 資料夾封面縮圖唔喺 DB 引用入面，唔好當無引用第一批
+            // 刪走：先刪原圖（無引用再有引用），縮圖最後先刪。
+            let bucket = if name.contains("-orig.") {
+                if is_referenced { 1 } else { 0 }
+            } else if is_referenced {
+                3
             } else {
                 2
             };
@@ -1773,6 +1836,40 @@ mod tests {
         assert!(is_deduped_cover_path(Path::new(&a)));
         let _ = std::fs::remove_file(&a);
         let _ = std::fs::remove_file(&orig);
+    }
+
+    #[test]
+    fn folder_cover_thumb_dedupes_and_keeps_original_in_place() {
+        // 資料夾大圖：砌 512 去重縮圖入快取，原圖留原位唔複製。
+        let dir = std::env::temp_dir().join("mp-test-folder-thumb");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut img = image::RgbImage::new(1200, 900);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            *px = image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8]);
+        }
+        let png = encode_png(img);
+        let a = dir.join("cover.png");
+        let b = dir.join("front.png");
+        std::fs::write(&a, &png).unwrap();
+        std::fs::write(&b, &png).unwrap();
+        let ta = cover_thumb_for_file(&a).expect("thumb a");
+        let tb = cover_thumb_for_file(&b).expect("thumb b");
+        assert_eq!(ta, tb, "同一內容去重同一縮圖");
+        assert!(ta.contains("-t512v2opng.jpg"), "{ta}");
+        assert!(!ta.starts_with(&dir.to_string_lossy().to_string()), "縮圖唔可以寫入歌曲 folder: {ta}");
+        let info = validate_cover_file(Path::new(&ta)).unwrap();
+        assert_eq!((info.width, info.height), (512, 384));
+        // folder_image 帶縮圖、path 保留原圖。
+        let fi = folder_image(&a);
+        assert_eq!(fi.path, a.to_string_lossy().to_string());
+        assert_eq!(fi.thumb_path.as_deref(), Some(ta.as_str()));
+        // 細圖唔砌縮圖，用返原圖。
+        let small = dir.join("small.png");
+        std::fs::write(&small, encode_png(image::RgbImage::from_pixel(100, 100, image::Rgb([10, 20, 30])))).unwrap();
+        assert!(cover_thumb_for_file(&small).is_none());
+        let _ = std::fs::remove_file(&ta);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

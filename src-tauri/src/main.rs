@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{audio_duration_secs, cover_file_pixels_suspicious, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{audio_duration_secs, cover_file_pixels_suspicious, cover_thumb_for_file, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -127,6 +127,7 @@ fn stored_from_meta(t: &TrackMeta) -> StoredTrack {
         sample_rate_hz: t.sample_rate_hz, bit_depth: t.bit_depth,
         bitrate_kbps: t.bitrate_kbps, cover_path: t.cover_path.clone(),
         pinned_cover: None, lyrics_text: None, lyrics_online: None,
+        pinned_cover_thumb: None,
         lyrics_offset: None, added_at: None,
         cue_start_secs: t.cue_start_secs, cue_end_secs: t.cue_end_secs,
         cue_track_no: t.cue_track_no,
@@ -165,6 +166,21 @@ fn scan_folder_cmd(
     Ok(result)
 }
 
+/// 釘選封面縮圖即場補齊（v1.0.47）：同一張圖多首共用，逐路徑
+/// 只砌/查一次快取。唔入 DB，原圖路徑照舊存 pinned_cover。
+fn enrich_pinned_thumbs(tracks: &mut [StoredTrack]) {
+    let mut cache: std::collections::HashMap<String, Option<String>> =
+        std::collections::HashMap::new();
+    for t in tracks.iter_mut() {
+        if let Some(pinned) = t.pinned_cover.clone().filter(|v| !v.is_empty()) {
+            t.pinned_cover_thumb = cache
+                .entry(pinned.clone())
+                .or_insert_with(|| cover_thumb_for_file(std::path::Path::new(&pinned)))
+                .clone();
+        }
+    }
+}
+
 #[tauri::command]
 fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> {
     // CUE 舊庫遷移（v1.0.37）：更新前已入庫嘅整檔一首，開機/重新整理
@@ -201,6 +217,7 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
             whole.cue_start_secs = None; whole.cue_end_secs = None; whole.cue_track_no = None;
             out.push(whole);
         }
+        enrich_pinned_thumbs(&mut out);
         return Ok(out);
     }
     let mut indexes: std::collections::HashMap<String, library::CueFolderIndex> = std::collections::HashMap::new();
@@ -460,7 +477,9 @@ fn load_library_cmd(state: State<AppState>) -> Result<Vec<StoredTrack>, String> 
     if order_changed {
         let _ = state.store.set_library_order(&working_order);
     }
-    if migrated { state.store.load_tracks() } else { Ok(tracks) }
+    let mut out = if migrated { state.store.load_tracks()? } else { tracks };
+    enrich_pinned_thumbs(&mut out);
+    Ok(out)
 }
 
 #[tauri::command]
@@ -987,8 +1006,9 @@ fn read_lyric_cmd(path: String) -> Result<String, String> {
 
 /// 將單獨拖放的圖片釘選為某首歌的封面，並寫入資料庫（重開保留）。
 #[tauri::command]
-fn set_pinned_cover_cmd(song_path: String, cover_path: String, state: State<AppState>) -> Result<(), String> {
-    state.store.set_pinned_cover(&song_path, &cover_path)
+fn set_pinned_cover_cmd(song_path: String, cover_path: String, state: State<AppState>) -> Result<Option<String>, String> {
+    state.store.set_pinned_cover(&song_path, &cover_path)?;
+    Ok(cover_thumb_for_file(std::path::Path::new(&cover_path)))
 }
 
 /// 從音樂庫刪除一首歌（只刪索引，不刪檔案本身），並同步清出播放清單。
