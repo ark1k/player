@@ -1249,7 +1249,7 @@ fn start_drag_cmd(app: AppHandle) -> Result<(), String> {
 }
 
 
-/// 手動重新整理順便釋放 WebView2 快取（v1.0.50-beta.2）：清磁碟/
+/// 手動重新整理順便釋放 WebView2 快取（v1.0.50-beta1.1）：清磁碟/
 /// Cache Storage 快取，並短暫將記憶體目標降至 LOW 促使 renderer
 /// 還返閒置記憶體，2 秒後回復 NORMAL。唔重載頁面、唔郁播放中
 /// 嘅音訊元素，所以播放唔中斷；可能短暫卡頓。舊 WebView2 runtime
