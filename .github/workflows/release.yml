@@ -63,7 +63,11 @@ jobs:
           releaseName: "Music Player ${{ github.ref_name }}"
           releaseBody: "Music Player Windows 版更新。安裝後開機即會自動檢查之後嘅更新。"
           releaseDraft: false
-          prerelease: false
+          # 帶 -beta 等後綴嘅 tag 出 prerelease：GitHub latest
+          # 唔會指向 prerelease，其他人唔會自動更新到測試版；
+          # 正式版（無後綴）先係 latest。beta 用戶之後會收到
+          # 同號正式版更新（semver：1.0.50-beta < 1.0.50）。
+          prerelease: ${{ contains(github.ref_name, '-') }}
           # updater 檔案（latest.json + 安裝程式 .sig）一定要上傳去
           # release，app 先識得檢查更新。tauri-action 預設會上傳，
           # 但前提係 tauri.conf.json 嘅 bundle 開咗
