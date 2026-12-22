@@ -1248,6 +1248,72 @@ fn start_drag_cmd(app: AppHandle) -> Result<(), String> {
     win.start_dragging().map_err(|e| e.to_string())
 }
 
+
+/// 手動重新整理順便釋放 WebView2 快取（v1.0.50-beta.2）：清磁碟/
+/// Cache Storage 快取，並短暫將記憶體目標降至 LOW 促使 renderer
+/// 還返閒置記憶體，2 秒後回復 NORMAL。唔重載頁面、唔郁播放中
+/// 嘅音訊元素，所以播放唔中斷；可能短暫卡頓。舊 WebView2 runtime
+/// 冇 ICoreWebView2_19 就跳過記憶體目標嗰步。
+#[tauri::command]
+async fn clear_webview_cache_cmd(app: AppHandle) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2Profile2, ICoreWebView2_13, ICoreWebView2_19,
+            COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE,
+            COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use webview2_com::ClearBrowsingDataCompletedHandler;
+        use windows_core::Interface;
+        let win = app.get_webview_window("main").ok_or("找不到主視窗")?;
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        win.with_webview(move |wv| {
+            let mut notes: Vec<&str> = Vec::new();
+            unsafe {
+                if let Ok(core) = wv.controller().CoreWebView2() {
+                    if let Ok(c19) = core.cast::<ICoreWebView2_19>() {
+                        if c19.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW).is_ok() {
+                            notes.push("記憶體目標已降至低");
+                        }
+                    }
+                    if let Ok(profile) = core.cast::<ICoreWebView2_13>().and_then(|c| c.Profile()).and_then(|p| p.cast::<ICoreWebView2Profile2>()) {
+                        let kinds = COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE
+                            | COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE;
+                        let handler = ClearBrowsingDataCompletedHandler::create(Box::new(|_| Ok(())));
+                        if profile.ClearBrowsingData(kinds, &handler).is_ok() {
+                            notes.push("快取清理已開始");
+                        }
+                    }
+                }
+            }
+            let _ = tx.send(if notes.is_empty() { "此 WebView2 版本不支援".into() } else { notes.join("、") });
+        }).map_err(|e| e.to_string())?;
+        let note = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| "已要求清理".into());
+        // 2 秒後回復 NORMAL，免長期低記憶體目標拖慢捲動/解碼。
+        let app2 = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            if let Some(w) = app2.get_webview_window("main") {
+                let _ = w.with_webview(|wv| unsafe {
+                    if let Ok(core) = wv.controller().CoreWebView2() {
+                        if let Ok(c19) = core.cast::<ICoreWebView2_19>() {
+                            let _ = c19.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+                        }
+                    }
+                });
+            }
+        });
+        Ok(note)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Ok("非 Windows 版不適用".into())
+    }
+}
+
 #[tauri::command]
 fn minimize_window_cmd(app: AppHandle) -> Result<(), String> {
     let win = app.get_webview_window("main").ok_or("找不到主視窗")?;
@@ -1744,6 +1810,7 @@ fn main() {
             show_main_window_cmd,
             quit_app_cmd,
             minimize_window_cmd,
+            clear_webview_cache_cmd,
             toggle_maximize_window_cmd,
             start_drag_cmd,
             get_app_diag_cmd,

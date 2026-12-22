@@ -1,6 +1,6 @@
 [package]
 name = "music-player"
-version = "1.0.50-beta"
+version = "1.0.50-beta.2"
 description = "Music Player — Windows 桌面版 (Tauri v2 + WebView2)。介面沿用網頁版 v18，後端為原生 Rust：參考式音樂庫、Discord Rich Presence、系統匣、省電背景模式。"
 authors = ["Music Player"]
 edition = "2021"
@@ -40,6 +40,8 @@ panic = "abort"
 # Windows SMTC（系統媒體傳輸控制）：媒體鍵由 Windows 按目前
 # 播放工作階段分派，唔再全域搶鍵。只喺 Windows 編譯。
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 windows = { version = "0.62", features = [
   "Foundation",
   "Media",

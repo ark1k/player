@@ -158,6 +158,7 @@
     checkFolderCovers: function (folders) { return invoke('check_folder_covers_cmd', { folders: folders }); },
     // 封面修復：驗證 DB 封面檔，爛咗重新抽內嵌封面/清走舊路徑。
     repairCovers: function (items) { return invoke('repair_covers_cmd', { items: items }); },
+    clearWebviewCache: function () { return invoke('clear_webview_cache_cmd'); },
     quit: function () { return invoke('quit_app_cmd'); }
   };
 
