@@ -112,6 +112,7 @@
     // 中央歌詞資料夾：編輯 / 新加 / 匯出先寫檔；上網搵返嚟嘅歌詞唔會行呢度。
     getLyricsDir: function () { return invoke('get_lyrics_dir_cmd'); },
     getCentralLyric: function (songPath, artist) { return invoke('get_central_lyric_cmd', { songPath: songPath, artist: artist || '' }); },
+    getEmbeddedLyric: function (songPath) { return invoke('get_embedded_lyric_cmd', { songPath: songPath }); },
     saveCentralLyric: function (songPath, artist, text) { return invoke('save_central_lyric_cmd', { songPath: songPath, artist: artist || '', text: text }); },
     // 在線歌詞快取：只喺用戶開咗「快取在線歌詞」嗰陣先呼叫寫入。
     setOnlineLyricsCache: function (songPath, text) { return invoke('set_online_lyrics_cache_cmd', { songPath: songPath, text: text }); },

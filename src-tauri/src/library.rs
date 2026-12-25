@@ -68,7 +68,7 @@ pub struct TrackMeta {
     /// 「設定 → 診斷 → 資料夾封面診斷」顯示，唔再靜默失敗。
     #[serde(default)]
     pub cover_diag: Option<String>,
-    /// 同資料夾、同檔名的 .lrc/.txt 歌詞檔內容（有則填入）。
+    /// 歌詞原文：掃描時先填內嵌歌詞，同資料夾同名 .lrc/.txt 會覆蓋。
     pub lyrics_text: Option<String>,
     /// .cue 分曲（v1.0.36）：虛擬分曲喺原檔入面嘅開始／結束秒數；
     /// path 係「原檔路徑#cue:曲號」。非分曲三個欄位都係 None。
@@ -192,6 +192,141 @@ fn embedded_cue_text(tagged: &lofty::file::TaggedFile) -> Option<String> {
     }
     None
 }
+
+/// 內嵌歌詞（FLAC/Vorbis LYRICS、MP3 USLT、M4A ©lyr 等）。
+/// 同步版（有時間戳）優先過純文字；多個語言版本並存時唔估邊個啱，
+/// 同類入面揀最完整（最長）嗰份。SYLT 二進位幀另外解析做 LRC。
+fn clean_embedded_lyrics(text: &str) -> Option<String> {
+    let text = text.trim_start_matches('\u{feff}').replace('\0', "");
+    let text = text.trim();
+    if text.is_empty() || text.len() > 200_000 { return None; }
+    Some(text.to_string())
+}
+fn lyrics_timestamp_count(text: &str) -> usize {
+    // 內嵌歌詞可以成段冇換行，逐個 [mm:ss] 數，唔好逐行數。
+    let bytes = text.as_bytes();
+    let mut count = 0;
+    let mut i = 0;
+    while i + 6 < bytes.len() {
+        if bytes[i] == b'['
+            && bytes[i + 1].is_ascii_digit()
+            && bytes[i + 2].is_ascii_digit()
+            && bytes[i + 3] == b':'
+            && bytes[i + 4].is_ascii_digit()
+            && bytes[i + 5].is_ascii_digit()
+            && (bytes[i + 6] == b']' || bytes[i + 6] == b'.' || bytes[i + 6] == b':')
+        {
+            count += 1;
+            i += 6;
+        } else {
+            i += 1;
+        }
+    }
+    count
+}
+fn choose_embedded_lyrics(candidates: Vec<String>) -> Option<String> {
+    let mut best: Option<String> = None;
+    for cand in candidates {
+        let Some(cand) = clean_embedded_lyrics(&cand) else { continue };
+        let better = match &best {
+            None => true,
+            Some(cur) => {
+                let cand_sync = lyrics_timestamp_count(&cand) >= 2;
+                let cur_sync = lyrics_timestamp_count(cur) >= 2;
+                cand_sync && !cur_sync || cand_sync == cur_sync && cand.len() > cur.len()
+            }
+        };
+        if better { best = Some(cand); }
+    }
+    best
+}
+fn decode_id3_text(bytes: &[u8], encoding: u8) -> String {
+    match encoding {
+        1 | 2 => {
+            let mut units: Vec<u16> = bytes.chunks_exact(2)
+                .map(|c| if encoding == 2 { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
+                .collect();
+            if units.first() == Some(&0xFEFF) { units.remove(0); }
+            if units.first() == Some(&0xFFFE) {
+                units = units.into_iter().map(|u| u.swap_bytes()).collect();
+                if units.first() == Some(&0xFEFF) { units.remove(0); }
+            }
+            String::from_utf16_lossy(&units)
+        }
+        3 => String::from_utf8_lossy(bytes).to_string(),
+        _ => bytes.iter().map(|b| *b as char).collect(),
+    }
+}
+fn id3_terminator_len(encoding: u8) -> usize { if encoding == 1 || encoding == 2 { 2 } else { 1 } }
+fn find_id3_terminator(bytes: &[u8], encoding: u8) -> Option<usize> {
+    if encoding == 1 || encoding == 2 {
+        bytes.chunks_exact(2).position(|c| c == [0, 0]).map(|i| i * 2)
+    } else {
+        bytes.iter().position(|b| *b == 0)
+    }
+}
+/// ID3 SYLT：encoding + 語言(3) + 時間格式(1) + 內容類型(1) +
+/// 描述 + (文字 + u32 時間戳)*。時間格式 2 = 毫秒，1 = MPEG 幀
+/// （約 26.122ms/幀，只作近似）；內容類型 1 = 歌詞。
+fn parse_sylt(bytes: &[u8]) -> Option<String> {
+    if bytes.len() < 7 { return None; }
+    let encoding = bytes[0];
+    let timestamp_format = bytes[4];
+    let content_type = bytes[5];
+    if content_type != 0 && content_type != 1 { return None; }
+    let term = id3_terminator_len(encoding);
+    let desc_end = 6 + find_id3_terminator(&bytes[6..], encoding)?;
+    let mut pos = desc_end + term;
+    let mut lines = Vec::new();
+    while pos < bytes.len() {
+        let Some(rel_end) = find_id3_terminator(&bytes[pos..], encoding) else { break };
+        let text = decode_id3_text(&bytes[pos..pos + rel_end], encoding);
+        pos += rel_end + term;
+        if pos + 4 > bytes.len() { break; }
+        let stamp = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as f64;
+        pos += 4;
+        let secs = if timestamp_format == 1 { stamp * 0.026122 } else { stamp / 1000.0 };
+        let text = text.trim();
+        if !text.is_empty() {
+            lines.push(format!("[{:02}:{:05.2}]{}", (secs / 60.0) as u32, secs % 60.0, text));
+        }
+    }
+    if lines.len() >= 2 { Some(lines.join("\n")) } else { None }
+}
+fn embedded_lyrics_text(tagged: &lofty::file::TaggedFile) -> Option<String> {
+    use lofty::tag::{ItemKey, ItemValue};
+    let mut candidates = Vec::new();
+    for tag in tagged.tags() {
+        for item in tag.items() {
+            let is_lyrics = match item.key() {
+                ItemKey::Lyrics => true,
+                ItemKey::Unknown(key) => {
+                    let k = key.trim().to_ascii_uppercase().replace([' ', '_', '-'], "");
+                    if k == "SYLT" {
+                        if let ItemValue::Binary(b) = item.value() {
+                            if let Some(text) = parse_sylt(b) { candidates.push(text); }
+                        }
+                        continue;
+                    }
+                    matches!(k.as_str(), "LYRICS" | "UNSYNCEDLYRICS" | "SYNCEDLYRICS" | "LYRIC" | "\u{a9}LYR")
+                }
+                _ => false,
+            };
+            if !is_lyrics { continue; }
+            match item.value() {
+                ItemValue::Text(t) | ItemValue::Locator(t) => candidates.push(t.clone()),
+                ItemValue::Binary(b) => candidates.push(decode_id3_text(b, 3)),
+            }
+        }
+    }
+    choose_embedded_lyrics(candidates)
+}
+/// 淨讀內嵌歌詞：舊音樂庫切歌嗰陣即時補讀，唔使重新加入／掃描。
+pub fn embedded_lyrics_for_audio(audio: &Path) -> Option<String> {
+    let tagged = Probe::open(audio).and_then(|p| p.read()).ok()?;
+    embedded_lyrics_text(&tagged)
+}
+
 /// 淨讀內嵌 CUE（唔抽封面、唔寫快取）：舊庫遷移/同步逐檔查用。
 /// 回傳揀好嗰段：FILE 名對上呢個檔優先，唔對就第一段有分曲嘅。
 pub fn embedded_cue_for_audio(audio: &Path) -> Option<CueFile> {
@@ -267,6 +402,7 @@ pub fn read_track_meta(path: &Path) -> TrackMeta {
                 meta.album = tag.album().map(|t| t.to_string());
             }
             meta.embedded_cue = embedded_cue_text(&tagged);
+            meta.lyrics_text = embedded_lyrics_text(&tagged);
             /* v1.0.14 修內嵌封面靜默失敗：舊版淨查 primary_tag 第一張
                非空圖。MP3 有 ID3v2 APIC + APE/ID3v1、FLAC 黐住 ID3
                嗰陣，封面可能喺第二個標籤；第一張圖亦可能係歌手圖/
@@ -885,8 +1021,11 @@ pub fn scan_folder_cue(root: &Path, max_depth: usize, cue_enabled: bool) -> Scan
     }
     tracks.sort_by(|a, b| a.path.cmp(&b.path));
     for tr in tracks.iter_mut() {
-        if tr.lyrics_text.is_none() && tr.cue_track_no.is_none() {
-            tr.lyrics_text = lyric_text_for(Path::new(&tr.path));
+        if tr.cue_track_no.is_none() {
+            // 同名歌詞檔優先過內嵌歌詞；冇同名檔先保留內嵌嗰份。
+            if let Some(sidecar) = lyric_text_for(Path::new(&tr.path)) {
+                tr.lyrics_text = Some(sidecar);
+            }
         }
     }
     ScanResult {
@@ -1647,6 +1786,64 @@ mod tests {
         assert_eq!(metas.len(), 1, "{metas:?}");
         assert!(metas[0].path.ends_with("01.flac"));
         assert!(metas[0].cue_track_no.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+
+    #[test]
+    fn embedded_lyrics_prefer_synced_and_parse_sylt() {
+        let chosen = choose_embedded_lyrics(vec![
+            "plain line one\nplain line two".to_string(),
+            "[00:01.00]one\n[00:02.00]two".to_string(),
+        ]).unwrap();
+        assert!(chosen.contains("[00:01.00]one"));
+        let mut sylt = vec![3u8];
+        sylt.extend_from_slice(b"jpn");
+        sylt.extend_from_slice(&[2, 1]);
+        sylt.push(0); // 空描述
+        sylt.extend_from_slice("一行".as_bytes()); sylt.push(0);
+        sylt.extend_from_slice(&1500u32.to_be_bytes());
+        sylt.extend_from_slice("二行".as_bytes()); sylt.push(0);
+        sylt.extend_from_slice(&62500u32.to_be_bytes());
+        assert_eq!(parse_sylt(&sylt).unwrap(), "[00:01.50]一行\n[01:02.50]二行");
+    }
+
+    #[test]
+    fn mp3_uslt_embedded_lyrics_are_read() {
+        fn frame(id: &str, body: &[u8]) -> Vec<u8> {
+            let mut v = id.as_bytes().to_vec();
+            v.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            v.extend_from_slice(&[0, 0]);
+            v.extend_from_slice(body);
+            v
+        }
+        let mut uslt = vec![3u8];
+        uslt.extend_from_slice(b"jpn");
+        uslt.push(0);
+        uslt.extend_from_slice("[00:01.00]内嵌歌詞\n[00:02.00]第二行".as_bytes());
+        let tag = frame("USLT", &uslt);
+        let size = tag.len();
+        let mut mp3 = b"ID3".to_vec();
+        mp3.extend_from_slice(&[3, 0, 0]);
+        mp3.extend_from_slice(&[
+            ((size >> 21) & 0x7F) as u8,
+            ((size >> 14) & 0x7F) as u8,
+            ((size >> 7) & 0x7F) as u8,
+            (size & 0x7F) as u8,
+        ]);
+        mp3.extend_from_slice(&tag);
+        for _ in 0..20 {
+            let mut f = vec![0xFF, 0xFB, 0x90, 0x00];
+            f.resize(417, 0);
+            mp3.extend_from_slice(&f);
+        }
+        let dir = std::env::temp_dir().join("mp-test-uslt");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let song = dir.join("song.mp3");
+        std::fs::write(&song, &mp3).unwrap();
+        assert!(read_track_meta(&song).lyrics_text.unwrap().contains("内嵌歌詞"));
+        assert!(embedded_lyrics_for_audio(&song).unwrap().contains("第二行"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

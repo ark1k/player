@@ -21,7 +21,7 @@ mod store;
 
 use background::{clear_background_image, clear_playlist_cover, save_background_image, save_custom_icon, save_playlist_cover};
 use discord::{Activity, CoverUpload, DiscordClient, DiscordStatus};
-use library::{audio_duration_secs, cover_file_pixels_suspicious, cover_thumb_for_file, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
+use library::{audio_duration_secs, cover_file_pixels_suspicious, cover_thumb_for_file, cue_folder_index, cue_section_splittable, embedded_cue_for_audio, embedded_lyrics_for_audio, embedded_split_cue_remap, expand_cue_tracks, is_cue_path, is_deduped_cover_path, is_old_cover_thumb_path, list_folder_images, orig_is_cmyk_jpeg, prune_cover_cache, read_cue_metas_cue, read_track_meta, read_track_metas_cue, real_path_of, scan_folder_cue, validate_cover_file, FolderImage, ScanResult, TrackMeta, COVER_CACHE_CAP_BYTES};
 use perf::{PerfState, PowerMode, ResourceUsage};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -914,6 +914,17 @@ fn get_central_lyric_cmd(song_path: String, artist: String) -> Result<Option<Cen
     }
 }
 
+
+/// 讀歌曲檔內嵌歌詞（舊音樂庫切歌即時補讀）。CUE 分曲唔套用
+/// 成個檔嘅內嵌歌詞，避免成張專輯歌詞落晒每一首分曲。
+#[tauri::command]
+fn get_embedded_lyric_cmd(song_path: String) -> Result<Option<String>, String> {
+    if song_path.rsplit_once("#cue:").is_some_and(|(_, no)| !no.is_empty() && no.chars().all(|c| c.is_ascii_digit())) {
+        return Ok(None);
+    }
+    Ok(embedded_lyrics_for_audio(&PathBuf::from(&song_path)))
+}
+
 /// 寫入中央歌詞 + DB 快取：只喺編輯 / 新加 / 匯出嗰陣呼叫。
 /// 上網搵返嚟嘅歌詞唔會行呢條路（快取開關開咗都只入 DB，唔寫中央檔）。檔名按防撞規則決定，
 /// 兩首同名唔同資料夾嘅歌唔會共用一個 .lrc 檔。
@@ -1776,6 +1787,7 @@ fn main() {
             read_lyric_cmd,
             get_lyrics_dir_cmd,
             get_central_lyric_cmd,
+            get_embedded_lyric_cmd,
             save_central_lyric_cmd,
             set_online_lyrics_cache_cmd,
             online_lyrics_cache_stats_cmd,
