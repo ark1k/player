@@ -147,6 +147,10 @@
     // 安裝完整性檢查（設定 → 診斷「檢查更新」一併跑）+ 開最新版下載頁。
     installIntegrity: function () { return invoke('install_integrity_cmd'); },
     openLatestRelease: function () { return invoke('open_latest_release_cmd'); },
+    // 原生版遷移（v1.0.52）：查新版安裝/搬移狀態、下載安裝檔、刪舊版程式。
+    nativeMigrationStatus: function () { return invoke('native_migration_status_cmd'); },
+    downloadNativeInstaller: function () { return invoke('download_native_installer_cmd'); },
+    deleteOldProgram: function () { return invoke('delete_old_program_cmd'); },
     noteHtml5Drop: function (count, firstName) { return invoke('note_html5_drop_cmd', { count: count, firstName: firstName }); },
     // Windows 播放裝置原生列舉（WASAPI）：真名 + 預設標記。
     listAudioDevices: function () { return invoke('list_audio_devices_cmd'); },

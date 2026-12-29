@@ -61,7 +61,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Music Player ${{ github.ref_name }}"
-          releaseBody: "Music Player Windows 版更新。安裝後開機即會自動檢查之後嘅更新。"
+          releaseBody: "Music Player Windows 版更新。"
           releaseDraft: false
           # 帶 -beta 等後綴嘅 tag 出 prerelease：GitHub latest
           # 唔會指向 prerelease，其他人唔會自動更新到測試版；

@@ -775,6 +775,265 @@ fn open_latest_release_cmd() -> Result<(), String> {
     }
 }
 
+/// 原生版遷移狀態（v1.0.52）：原生版安裝位置與搬移標記。
+/// 原生版首次開啟完成音樂庫定格搬移後，會在
+/// %APPDATA%\Music Player Native\ 寫入 migration.json 與
+/// library-frozen.json；兩者齊全才算搬移完成，刪除舊版程式
+/// 的守衛以此為準，不以「安裝檔已執行」為準。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct NativeMigrationStatus {
+    installed: bool,
+    migrated: bool,
+}
+
+fn native_migration_status() -> NativeMigrationStatus {
+    let installed = std::env::var_os("LOCALAPPDATA")
+        .map(|d| {
+            PathBuf::from(d)
+                .join("MusicPlayerNative")
+                .join("current")
+                .join("MusicPlayerNative.exe")
+                .is_file()
+        })
+        .unwrap_or(false);
+    let migrated = std::env::var_os("APPDATA")
+        .map(|d| {
+            let dir = PathBuf::from(d).join("Music Player Native");
+            dir.join("migration.json").is_file()
+                && dir.join("library-frozen.json").is_file()
+        })
+        .unwrap_or(false);
+    NativeMigrationStatus { installed, migrated }
+}
+
+#[tauri::command]
+fn native_migration_status_cmd() -> NativeMigrationStatus {
+    native_migration_status()
+}
+
+/// 下載原生版安裝檔並執行（v1.0.52）。
+/// 安裝檔網址不寫死版本：先問 GitHub API 原生版 repo 的最新
+/// release，找 *-Setup.exe 資產，將來原生版出新版本亦跟得到；
+/// API 失敗時退回已知的 v1.0.1 安裝檔網址。只下載安裝檔，
+/// 不上載任何用戶資料。進度經 native-update-progress 事件
+/// 回報前端（downloaded / total bytes，total 0 = 未知）。
+#[tauri::command]
+async fn download_native_installer_cmd(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        download_native_installer(&app)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn resolve_native_installer_url(agent: &ureq::Agent) -> String {
+    const FALLBACK: &str = "https://github.com/ark1k/player-native/releases/download/native-v1.0.1/Music-Player-Native-v1.0.1-Setup.exe";
+    let resp = agent
+        .get("https://api.github.com/repos/ark1k/player-native/releases/latest")
+        .set("User-Agent", "MusicPlayer")
+        .set("Accept", "application/vnd.github+json")
+        .call();
+    if let Ok(resp) = resp {
+        if let Ok(text) = resp.into_string() {
+            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(assets) = json.get("assets").and_then(|a| a.as_array()) {
+                for asset in assets {
+                    let name = asset.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                    if name.ends_with("-Setup.exe") {
+                        if let Some(url) =
+                            asset.get("browser_download_url").and_then(|u| u.as_str())
+                        {
+                            if url.starts_with("https://github.com/ark1k/player-native/") {
+                                return url.to_string();
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+    }
+    FALLBACK.to_string()
+}
+
+fn download_native_installer(app: &AppHandle) -> Result<(), String> {
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("此平台不支援下載新版安裝程式".to_string())
+    }
+    #[cfg(windows)]
+    {
+        use std::io::{Read, Write};
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(60))
+            .build();
+        let url = resolve_native_installer_url(&agent);
+        let resp = agent
+            .get(&url)
+            .set("User-Agent", "MusicPlayer")
+            .call()
+            .map_err(|e| format!("下載失敗：{}", e))?;
+        let total: u64 = resp
+            .header("Content-Length")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let dest = std::env::temp_dir().join("MusicPlayerNative-Setup.exe");
+        let mut file = std::fs::File::create(&dest)
+            .map_err(|e| format!("無法寫入暫存檔案：{}", e))?;
+        let mut reader = resp.into_reader();
+        let mut buf = [0u8; 65536];
+        let mut downloaded: u64 = 0;
+        let mut last_emit: u64 = 0;
+        let mut head = [0u8; 2];
+        loop {
+            let n = reader
+                .read(&mut buf)
+                .map_err(|e| format!("下載中斷：{}", e))?;
+            if n == 0 {
+                break;
+            }
+            if downloaded == 0 && n >= 2 {
+                head = [buf[0], buf[1]];
+            }
+            file.write_all(&buf[..n])
+                .map_err(|e| format!("無法寫入暫存檔案：{}", e))?;
+            downloaded += n as u64;
+            if downloaded - last_emit >= 262144 {
+                last_emit = downloaded;
+                let _ = app.emit(
+                    "native-update-progress",
+                    serde_json::json!({ "downloaded": downloaded, "total": total }),
+                );
+            }
+        }
+        drop(file);
+        let _ = app.emit(
+            "native-update-progress",
+            serde_json::json!({ "downloaded": downloaded, "total": total }),
+        );
+        // 基本完整性把關：安裝檔數十 MB 且為 PE 執行檔（MZ 開頭），
+        // 太細或格式不對即當下載損壞，不執行。
+        if downloaded < 10 * 1024 * 1024 || head != [b'M', b'Z'] {
+            let _ = std::fs::remove_file(&dest);
+            return Err("下載的安裝程式不完整，請稍後再試。".to_string());
+        }
+        std::process::Command::new(&dest)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("無法啟動安裝程式：{}", e))
+    }
+}
+
+/// 刪除舊版程式（v1.0.52，用戶在更新彈窗剔選後才會走到這裡）。
+/// 守衛全部通過才執行：原生版已安裝、音樂庫搬移標記齊全、
+/// 目前執行檔確實是舊版 music-player.exe、同資料夾有 NSIS 的
+/// uninstall.exe（即正式安裝版，不是開發／免安裝副本）、程式
+/// 資料夾不是磁碟根目錄、也不是音樂庫資料所在的
+/// %APPDATA%\Music Player。實際刪除交給延遲 PowerShell 腳本：
+/// 等本程式退出、檔案鎖釋放後，只刪已知的舊版程式檔案
+/// （music-player.exe、uninstall.exe、music-player.exe.old），
+/// 再移除指向該執行檔的桌面／開始功能表捷徑，資料夾空了才
+/// 移除資料夾。歌曲與 %APPDATA%\Music Player 資料永不觸碰。
+/// 路徑經環境變數傳給腳本，不拼入腳本文字，避免引號問題。
+#[tauri::command]
+fn delete_old_program_cmd(app: AppHandle) -> Result<(), String> {
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("此平台不支援刪除舊版程式".to_string())
+    }
+    #[cfg(windows)]
+    {
+        let status = native_migration_status();
+        if !status.installed {
+            return Err("尚未偵測到新版程式，不會刪除舊版。".to_string());
+        }
+        if !status.migrated {
+            return Err("新版尚未完成音樂庫搬移，不會刪除舊版。".to_string());
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe_name = exe
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if exe_name != "music-player.exe" {
+            return Err("目前執行檔不是舊版程式，不會刪除。".to_string());
+        }
+        let dir = exe
+            .parent()
+            .map(|d| d.to_path_buf())
+            .ok_or_else(|| "無法確認舊版程式位置，不會刪除。".to_string())?;
+        if dir.parent().is_none() {
+            return Err("舊版程式位置異常，不會刪除。".to_string());
+        }
+        if !dir.join("uninstall.exe").is_file() {
+            return Err("這不是正式安裝的舊版程式，請自行刪除程式檔案。".to_string());
+        }
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let data_dir = PathBuf::from(appdata).join("Music Player");
+            if dir == data_dir {
+                return Err("程式位置與音樂庫資料重疊，不會刪除。".to_string());
+            }
+        }
+        let script_path = std::env::temp_dir().join("mp-delete-old-program.ps1");
+        let script = concat!(
+            "$ErrorActionPreference='SilentlyContinue'\n",
+            "$exe=$env:MP_OLD_EXE; $dir=$env:MP_OLD_DIR\n",
+            "for($i=0;$i -lt 120;$i++){\n",
+            "  Remove-Item -LiteralPath $exe -Force\n",
+            "  if(-not (Test-Path -LiteralPath $exe)){break}\n",
+            "  Start-Sleep -Seconds 1\n",
+            "}\n",
+            "if(Test-Path -LiteralPath $exe){exit 1}\n",
+            "Remove-Item -LiteralPath (Join-Path $dir 'uninstall.exe') -Force\n",
+            "Remove-Item -LiteralPath (Join-Path $dir 'music-player.exe.old') -Force\n",
+            "$shell=New-Object -ComObject WScript.Shell\n",
+            "$places=@([Environment]::GetFolderPath('Desktop'),",
+            "[Environment]::GetFolderPath('Programs'),",
+            "[Environment]::GetFolderPath('CommonDesktopDirectory'),",
+            "[Environment]::GetFolderPath('CommonPrograms'))\n",
+            "foreach($place in $places){\n",
+            "  if(-not $place){continue}\n",
+            "  Get-ChildItem -LiteralPath $place -Filter '*.lnk' -Recurse -Depth 2 | ForEach-Object {\n",
+            "    try{ if($shell.CreateShortcut($_.FullName).TargetPath -eq $exe){ Remove-Item -LiteralPath $_.FullName -Force } }catch{}\n",
+            "  }\n",
+            "}\n",
+            "if((Get-ChildItem -LiteralPath $dir -Force | Measure-Object).Count -eq 0){\n",
+            "  Remove-Item -LiteralPath $dir -Force\n",
+            "}\n",
+            "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force\n",
+        );
+        std::fs::write(&script_path, script)
+            .map_err(|e| format!("無法建立刪除腳本：{}", e))?;
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+            ])
+            .arg(&script_path)
+            .env("MP_OLD_EXE", &exe)
+            .env("MP_OLD_DIR", &dir)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("無法啟動刪除程序：{}", e))?;
+        // 腳本在等檔案鎖釋放；本程式隨即退出，讓它完成刪除。
+        let app2 = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            app2.exit(0);
+        });
+        Ok(())
+    }
+}
+
 /// 自訂背景圖：前端將 FileReader 讀出嘅 data URL 傳入，Rust 複製到
 /// %APPDATA%/Music Player/backgrounds/custom-bg.<ext> 永久儲存，
 /// 回傳絕對路徑；前端再將呢條路徑存入設定 player.bg_image。
@@ -1841,7 +2100,10 @@ fn main() {
             check_folder_covers_cmd,
             repair_covers_cmd,
             install_integrity_cmd,
-            open_latest_release_cmd
+            open_latest_release_cmd,
+            native_migration_status_cmd,
+            download_native_installer_cmd,
+            delete_old_program_cmd
         ])
         .setup(|app| {
             // ---- 中央歌詞資料夾：啟動嗰陣預先建立（exe 目錄 / lyrics，
